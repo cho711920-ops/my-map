@@ -18,6 +18,7 @@ import { exactCollectorRoadAddress } from "./collector-address.js";
 import { commitCollectorSourceTransaction, isTransientCollectorDatabaseError } from "./collector-source-transaction.js";
 import { listingReadEnv } from "./listing-read-retry.js";
 import { DAANGN_GRAPHQL_URL, DAANGN_LIST_FIRST_HASH, DAANGN_LIST_NEXT_HASH, DAANGN_DETAIL_HASH } from "./daangn-provider-contract.js";
+import { DAANGN_LOCATION_PROOFS_V304, resolveDaangnLocationV304 } from "./daangn-exact-location-v304.js";
 import {
   LISTING_TRADE_TYPES,
   listingTradeTypesCanMerge,
@@ -1960,7 +1961,9 @@ async function attachSource(env, record, listingId, sessionId, existingSource = 
   }
   const snapshotHash = snapshotKey(record.listSnapshot || snapshot);
   const snapshotJson = JSON.stringify(snapshot);
-  const rawJson = JSON.stringify(record.raw || {});
+  const rawJson = JSON.stringify(record.source === "당근"
+    ? {...record.raw, jsLocationProofV304: record[DAANGN_LOCATION_PROOFS_V304] || undefined}
+    : record.raw || {});
   const conditionChanged = Boolean(existingSource) && sourceConditionChanged(previous, snapshot);
   const sourceIsNewToListing = !existingSource || clean(existingSource?.listing_id) !== clean(listingId);
   const reactivated = shouldReactivateCompletedListing(
@@ -2264,6 +2267,16 @@ async function ingestRecords(env, source, values, metadata = {}) {
   const records = [];
   for (const record of normalizedRecords) {
     const existing = existingSources.get(record.sourceId);
+    const exactLocation = source === "당근" && metadata[DAANGN_LOCATION_PROOFS_V304]?.get(
+      collectorProviderSourceId(record.sourceId));
+    if (!record.address && exactLocation && exactLocation.articleId === clean(record.raw?.originalId) &&
+        exactLocation.providerId === clean(record.raw?.id) && exactLocation.matchType === "exact_cor" &&
+        hasPublishableCollectorAddress("당근", exactLocation.address)) {
+      record.address = normalizedAddress(exactLocation.address);
+      record.latitude = exactLocation.latitude;
+      record.longitude = exactLocation.longitude;
+      Object.defineProperty(record, DAANGN_LOCATION_PROOFS_V304, {value: exactLocation});
+    }
     if (!record.address && existing) {
       const previous = parseJson(existing.list_snapshot_json, {});
       const previousAddress = existing.listing_address || previous.address;
@@ -3022,6 +3035,11 @@ async function setDaangnSessionState(env, job, state) {
 function publicDaangnJob(job) {
   if (!job) return null;
   const output = { ...job };
+  if (job.phase === "details" && job.status === "running") {
+    const pending = Array.isArray(job.pendingDetailIds) ? job.pendingDetailIds :
+      (job.detailIds || []).slice(Math.max(0, Number(job.processed || 0)));
+    output.nextDetailIdsV304 = pending.slice(0, Math.max(3, Math.min(8, Number(job.chunkSize || 8))));
+  }
   delete output.ids;
   delete output.entries;
   delete output.providerIds;
@@ -3356,6 +3374,12 @@ async function runDaangnChunk(env, body = {}) {
       : (job.detailIds || []).slice(Math.max(0, Number(job.processed || 0)));
     const activeChunkSize = Math.max(3, Math.min(8, Number(job.chunkSize || 8)));
     const ids = pending.splice(0, activeChunkSize);
+    const browserMetadata = Array.isArray(body.browserLocationsV304) ? body.browserLocationsV304 : [];
+    if (body.locationVersionV304 === 304 && (browserMetadata.length !== ids.length ||
+        new Set(browserMetadata.map(item => clean(item?.articleId))).size !== ids.length ||
+        browserMetadata.some(item => !ids.includes(clean(item?.articleId))))) {
+      throw Object.assign(new Error("당근 위치 조회의 처리 광고번호가 바뀌었습니다. 같은 수집 지점부터 다시 조회해 주세요."), {statusCode: 409});
+    }
     job.detailAttempts = job.detailAttempts && typeof job.detailAttempts === "object"
       ? job.detailAttempts : {};
     job.terminalFailedIds = Array.isArray(job.terminalFailedIds) ? job.terminalFailedIds : [];
@@ -3391,10 +3415,22 @@ async function runDaangnChunk(env, body = {}) {
       }
     });
     job.pendingDetailIds = pending;
+    const locationProofs = new Map();
+    if (body.locationVersionV304 === 304) {
+      const byId = new Map(browserMetadata.map(item => [clean(item.articleId), item]));
+      await mapWithConcurrency(records, 2, async record => {
+        if (record.address) return;
+        const proof = await resolveDaangnLocationV304(env, record.raw,
+          byId.get(clean(record.raw?.originalId)));
+        if (proof) locationProofs.set(proof.articleId, proof);
+      });
+      job.exactLocationsV304 = Number(job.exactLocationsV304 || 0) + locationProofs.size;
+    }
     const writeStarted = Date.now();
+    const ingestionMetadata = {sessionId: job.sessionId, validationVersion: 3, ...daangnPresenceProof(job)};
+    if (locationProofs.size) ingestionMetadata[DAANGN_LOCATION_PROOFS_V304] = locationProofs;
     const result = records.length
-      ? await ingestRecords(env, "당근", records, { sessionId: job.sessionId, validationVersion: 3,
-        ...daangnPresenceProof(job) })
+      ? await ingestRecords(env, "당근", records, ingestionMetadata)
       : { created: 0, merged: 0, updated: 0, review: 0, duplicate: 0, failed: 0, errors: [],
         newSourceAds: 0, newSourceAdsReported: true };
     job.lastWriteMs = Date.now() - writeStarted;

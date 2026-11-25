@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { hasExactLotAddress, hasPublishableCollectorAddress, isMonthlyCollectorRecord, mergeDaangnDetailWithList, normalizedRecord } from "../cloudflare/src/collector-api.js";
 import { exactCollectorRoadAddress } from "../cloudflare/src/collector-address.js";
+import { DAANGN_LOCATION_PROOFS_V304 } from "../cloudflare/src/daangn-exact-location-v304.js";
 
 const samples = [
   {
@@ -153,6 +154,7 @@ test("ingestion does not resurrect a rejected parcel from an existing source sna
     list_snapshot_json: JSON.stringify({ address: sample.previousAddress })
   }]));
   const context = vm.createContext({
+    DAANGN_LOCATION_PROOFS_V304,
     normalizedRecord, isMonthlyCollectorRecord, hasExactLotAddress, hasPublishableCollectorAddress, exactCollectorRoadAddress,
     resolveCollectorOfferIds: async (_env, _source, records) => records,
     ensureSession: async () => "test-session", loadExistingSources: async () => rows,

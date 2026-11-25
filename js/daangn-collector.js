@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "1.5.10";
+  var VERSION = "1.5.11";
   var PANEL_ID = "js-daangn-collector-panel";
   var STYLE_ID = "js-daangn-collector-style";
   var COLLECTOR_API_URL = "https://js-map.com/api/collector";
@@ -722,7 +722,12 @@
       }, 1000);
     }
     try {
-      var result = await callServer("danggeunRunJobChunk", {});
+      var locationRequest = {};
+      if (state.job.phase === "details" && Array.isArray(state.job.nextDetailIdsV304)) {
+        locationRequest = {locationVersionV304: 304,
+          browserLocationsV304: await currentBrowserLocationsV304(state.job.nextDetailIdsV304)};
+      }
+      var result = await callServer("danggeunRunJobChunk", locationRequest);
       if (waitTimer) window.clearInterval(waitTimer);
       state.job = result.job || state.job;
       if (Number(state.job.processed || 0) > previousProcessed || state.job.status === "complete") {
@@ -743,6 +748,31 @@
       state.busy = false;
       showError(error);
     }
+  }
+
+  async function currentBrowserLocationsV304(ids) {
+    if (!window.__JS_DAANGN_PROVIDER_V304__) {
+      await new Promise(function (resolve, reject) {
+        var script = document.createElement("script");
+        script.src = "https://js-map.com/js/daangn-provider-session-v304.js";
+        script.onload = resolve;
+        script.onerror = function () {reject(new Error("당근 로그인 조회 모듈을 불러오지 못했습니다."));};
+        document.head.appendChild(script);
+      });
+    }
+    var provider = window.__JS_DAANGN_PROVIDER_V304__;
+    if (!provider || !provider.ready()) {
+      throw new Error("당근 로그인 조회가 준비되지 않았습니다. 로그인된 당근 지도를 새로 연 뒤 수집을 이어가 주세요.");
+    }
+    var result = new Array(ids.length);
+    var cursor = 0;
+    await Promise.all([0, 1].map(async function () {
+      while (cursor < ids.length) {
+        var index = cursor++;
+        result[index] = await provider.metadata(ids[index]);
+      }
+    }));
+    return result;
   }
 
   function showActiveChunkWait(startedAt) {

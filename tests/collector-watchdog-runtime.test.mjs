@@ -121,17 +121,28 @@ test('failed thaw preserves the checkpoint and cannot renew heartbeat or count a
   assert.equal(h.data[REPORT].items[3].status,'running');assert.equal(h.navigation.length,0);
 });
 
-test('frozen recovery never activates unrelated providers, lease runs, healthy tabs, or expired targets',async()=>{
-  for(const mode of ['foreign','lease','healthy','expired']){
+test('frozen recovery never activates unrelated providers, inactive runs, healthy tabs, or expired targets',async()=>{
+  for(const mode of ['foreign','inactive','healthy','expired']){
     const h=frozenSaleHarness();
     if(mode==='foreign')h.context.chrome.tabs.get=async id=>({id,url:'https://example.com',frozen:true});
-    if(mode==='lease')h.data[RUN].market='lease';
+    if(mode==='inactive')h.data[RUN].active=false;
     if(mode==='healthy')h.context.chrome.tabs.get=async id=>({id,url:h.data[RUN].targets[3].url,status:'complete',frozen:false});
     if(mode==='expired'){h.data[RUN].targetStartedAt=clock-181*minute;h.data[REPORT].items[3].startedAt=clock-181*minute;}
     await h.context.recoverAutomaticRun();
     assert.equal(h.updates.filter(value=>value.active).length,0,mode);
     assert.equal(h.windows.length,0,mode);
   }
+});
+
+test('the already-installed lease freeze guard retains the same owned target and checkpoint',async()=>{
+  const h=frozenSaleHarness();h.data[RUN].market='lease';
+  h.data[RUN].targets.forEach(target=>{target.tradeType='lease';});
+  const before=structuredClone(h.data[RUN]);
+  await h.context.recoverAutomaticRun();
+  assert.deepEqual(h.updates.filter(value=>value.active),[{id:42,active:true}]);
+  assert.equal(h.data[RUN].targetRunId,before.targetRunId);
+  assert.equal(h.data[RUN].index,before.index);
+  assert.equal(h.navigation.length,0);
 });
 
 test("upgrade settles proven address holds and excludes removed Gongsil without restarting completed regions", async () => {
@@ -609,7 +620,7 @@ test("a throttled background heartbeat is confirmed by direct tab probe without 
   assert.equal(h.data[RUN].progressMessage, "상세 저장 진행 확인");
 });
 
-test("sale collection protects only its provider tab and persists the previous policy before applying it", async () => {
+test("both collection markets protect only their provider tab and persist its previous policy before applying it", async () => {
   const h = harness({market: "sale"});
   h.data[RUN].targets.forEach(target => { target.tradeType = "sale"; });
   const calls = [];
@@ -624,10 +635,11 @@ test("sale collection protects only its provider tab and persists the previous p
   h.data[RUN].market = "lease";
   h.data[RUN].targets.forEach(target => { target.tradeType = "lease"; });
   await h.context.protectSaleCollectorTab(h.data[RUN], {id: 43, url: "https://realty.daangn.com/"});
+  assert.deepEqual(calls[2],[43,{autoDiscardable:false}]);
   h.data[RUN].market = "sale";
   h.data[RUN].targets.forEach(target => { target.tradeType = "sale"; });
   await h.context.protectSaleCollectorTab(h.data[RUN], {id: 43, url: "https://unrelated.example/"});
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
 });
 
 test("persisted sale tab policy restores after a cold worker and respects an already protected tab", async () => {
@@ -866,7 +878,7 @@ test("status polling repairs missing watchdog and detects a stuck run without re
   const h = harness();
   const response = await h.dispatch({ type: "JS_AUTO_GET_STATE" });
   await h.flush();
-  assert.equal(response.backgroundBuild, "1.1.27");
+  assert.equal(response.backgroundBuild, "1.1.29");
   assert.equal(h.alarmMap.get("js-auto-collector-watchdog").periodInMinutes, 1);
   assert.equal(h.data[RUN].index, 4);
   assert.equal(h.data[RUN].summary.completed, 3);

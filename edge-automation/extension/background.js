@@ -2,7 +2,7 @@
 
 // A code build ID, deliberately independent of getManifest(): an unpacked
 // extension may show a new manifest while an old worker is still in memory.
-const BACKGROUND_BUILD = "1.1.27";
+const BACKGROUND_BUILD = "1.1.29";
 let mutationQueue = Promise.resolve();
 let healthCheckPending = false;
 let lastHealthCheckAt = 0;
@@ -1099,7 +1099,7 @@ async function updateTargetHeartbeat(message, senderTabId) {
 
 async function thawFrozenSaleTarget(state, tab) {
   const target = state?.targets?.[state.index];
-  if (!state?.active || marketForRun(state) !== "sale" || !state.targetRunId ||
+  if (!state?.active || !state.targetRunId ||
       !["loading", "starting-collector", "collecting"].includes(state.phase) ||
       !Number.isInteger(tab?.id) || tab.id !== state.currentTabId || tab.frozen !== true || tab.discarded ||
       !target || providerSourceFromTab(tab) !== cleanSource(target.source) ||
@@ -1125,10 +1125,9 @@ async function thawFrozenSaleTarget(state, tab) {
 }
 
 async function probeCurrentTarget(state, knownTab = null) {
-  if (!state || !Number.isInteger(state.currentTabId) || !state.targetRunId) return false;
+  if (!state?.active || !Number.isInteger(state.currentTabId) || !state.targetRunId) return false;
   const tab = knownTab || await chrome.tabs.get(state.currentTabId).catch(() => null);
-  const sale = marketForRun(state) === "sale";
-  if (sale) state.connectionIssueV42 = !tab ? "tab_missing" : tab.discarded ? "tab_discarded"
+  state.connectionIssueV42 = !tab ? "tab_missing" : tab.discarded ? "tab_discarded"
     : tab.frozen ? "tab_frozen" : tab.status === "loading" ? "tab_loading" : "no_response";
   if (!tab || tab.discarded) return false;
   if (tab.frozen && !await thawFrozenSaleTarget(state, tab)) return false;
@@ -1145,10 +1144,10 @@ async function probeCurrentTarget(state, knownTab = null) {
       })
     ]).catch(() => null);
     if (!response || response.ok !== true || response.active !== true) {
-      if (sale && response && response.ok === true && response.active !== true) state.connectionIssueV42 = "runtime_missing";
+      if (response && response.ok === true && response.active !== true) state.connectionIssueV42 = "runtime_missing";
       return false;
     }
-    if (sale) state.connectionIssueV42 = "";
+    state.connectionIssueV42 = "";
     await updateTargetHeartbeat({
       runId: state.runId,
       targetRunId: state.targetRunId,
@@ -1265,7 +1264,7 @@ function providerSourceFromTab(tab) {
 }
 
 async function protectSaleCollectorTab(state, tab) {
-  if (marketForRun(state) !== "sale" || !Number.isInteger(tab && tab.id) || !providerSourceFromTab(tab)) return;
+  if (!state?.active || !Number.isInteger(tab && tab.id) || !providerSourceFromTab(tab)) return;
   if (!state.saleTabPolicyV42 || state.saleTabPolicyV42.tabId !== tab.id) {
     state.saleTabPolicyV42 = {tabId: tab.id, autoDiscardable: tab.autoDiscardable !== false};
   }
@@ -1273,7 +1272,7 @@ async function protectSaleCollectorTab(state, tab) {
   // must not turn a temporary collection guard into a permanent tab setting.
   await saveRunState(state);
   await chrome.tabs.update(tab.id, {autoDiscardable: false}).catch(() => appendLog({
-    level: "warning", market: "sale", message: "매매 수집 탭의 메모리 회수 방지를 적용하지 못했습니다. 진행 신호를 계속 확인합니다."
+    level: "warning", market: marketForRun(state), message: "수집 탭의 메모리 회수 방지를 적용하지 못했습니다. 진행 신호를 계속 확인합니다."
   }));
 }
 
@@ -1981,12 +1980,12 @@ async function recoverAutomaticRun({ allowPendingSchedule = false } = {}) {
     now - Number(state.lastHeartbeatAt || state.runtimeStartedAt || targetStartedAt) > COLLECTION_HEARTBEAT_TIMEOUT_MS;
   const targetRuntimeExceeded = ["loading", "starting-collector", "collecting"].includes(state.phase) &&
     elapsed > MAX_TARGET_RUNTIME_MS;
-  // A frozen page cannot send its own heartbeat. Check the owned sale tab on
+  // A frozen page cannot send its own heartbeat. Check the owned collector tab on
   // each worker alarm instead of waiting eight minutes before attempting thaw.
-  const saleTab = marketForRun(state) === "sale" && knownRunningPhase && !missingTargetIdentity && !targetRuntimeExceeded
+  const providerTab = knownRunningPhase && !missingTargetIdentity && !targetRuntimeExceeded
     ? await chrome.tabs.get(state.currentTabId).catch(() => null) : null;
-  if ((disconnectedCollection || stalledCollection || saleTab?.frozen === true) &&
-      !targetRuntimeExceeded && await probeCurrentTarget(state, saleTab)) {
+  if ((disconnectedCollection || stalledCollection || providerTab?.frozen === true) &&
+      !targetRuntimeExceeded && await probeCurrentTarget(state, providerTab)) {
     // A minimized page may have advanced without delivering its timer-based
     // heartbeat. Re-read actual progress before restarting a healthy target.
     const refreshed = await getRunState();
@@ -2012,7 +2011,7 @@ async function recoverAutomaticRun({ allowPendingSchedule = false } = {}) {
     const connectionLabels = {tab_missing: "수집 탭 종료", tab_discarded: "브라우저 메모리 회수",
       tab_frozen: "브라우저 탭 동결", tab_loading: "공급처 화면 다시 로딩 중",
       runtime_missing: "화면은 열려 있으나 수집 연결 없음", no_response: "수집 탭 직접 확인에도 응답 없음"};
-    if (marketForRun(state) === "sale" && disconnectedCollection && connectionLabels[state.connectionIssueV42]) {
+    if (disconnectedCollection && connectionLabels[state.connectionIssueV42]) {
       recoveryMessage += " · " + connectionLabels[state.connectionIssueV42];
     }
     if (now - Number(state.lastRecoveryNotificationAt || 0) > 15 * 60 * 1000) {
@@ -2101,7 +2100,7 @@ chrome.tabs.onUpdated?.addListener((tabId, changeInfo) => {
   if (changeInfo?.frozen !== true) return;
   serializeMutation(async () => {
     const state = await getRunState();
-    if (state?.active && state.currentTabId === tabId && marketForRun(state) === "sale") {
+    if (state?.active && state.currentTabId === tabId) {
       return recoverAutomaticRun();
     }
   }).catch(logAutomationError);
