@@ -1,0 +1,43 @@
+당근 미반영 조사 v301 — 2026-11-25 KST (제품 변경·배포 없음)
+
+사용자 재현: 5132952 및 5081592. 최신 체크아웃 b751201f, 공개 G 메뉴 배포 유지.
+1. 두 광고 모두 오늘 수집됐다. 5132952 11:05:41 KST / 5081592 11:10:55 KST.
+   collector_raw는 정확한 건물번호 주소 없음으로 error. listing_sources에는 두 번호의
+   기존/qualified lease 원본 모두 없음. 수집 목록에서 광고 자체를 못 찾은 사례가 아니다.
+2. 현재 공개 상세 API 및 당근 현재 웹(202611251253)의 ArticleDetailQuery로 재조회:
+   두 광고 ON_GOING, isHideAddress=true, 주소는 각각 유성구 장대동 / 서구 괴정동.
+   buildingName=null, complex=null, exact jibun/road/direct coordinate 없음.
+   사진 19장/18장, 현재 수집 보관 원본과 같은 공개 좌표. 설명에도 매물 정확 지번 없음.
+   기존 수집 hash와 현재 웹 hash가 두 광고에서 동일한 주소·좌표·complex 결손을 반환.
+3. 과거에는 숨김 광고의 연결 건물 complex.buildingsForAddress에서 지번이 제공된
+   실제 저장 원본이 있었다. 2763580/2956794/4097602/4268100/4492989의 과거 원본에는
+   건물 지번이 있고 현재 공개 상세 응답은 모두 complex=null. 2758653 아파트 단지의
+   건물 정보는 현재도 남아 있음. 이 표본으로 전체 공급처 정책/변경일을 단정하지 않는다.
+4. 위 6건의 현재 publicCoordinate와 기존 건물 지번에 저장된 위치의 거리:
+   2758653 400m / 2763580 391m / 2956794 420m / 4097602 340m /
+   4268100 377m / 4492989 344m. 공개 좌표 역변환은 정확한 매물 지번 복구가 아니다.
+   이전 원본과 현재 공개 좌표도 달라진 사례가 있다. 오래된 위치를 현재 확정으로 사용하지 않는다.
+5. 오늘 5구 임대 세션 manifest 합계 10,732건, 주소 미확인 합계 2,198건.
+   오늘 처리된 해당 raw 2,198개 source_listing_id는 전부 hidden/publicCoordinate 있음,
+   direct coordinate 0 / complex 객체 2 / 현 정규화 exact address 0.
+   legacy/qualified lease 원본 대조 시 기존 listing_sources 이력 있음 202 / 없음 1,996.
+   2,198 전체를 신규 누락 매물 수로 부르거나 통합 원장 개수로 간주하지 않는다.
+6. 코드 이력: bcf7ce40(08-11)은 숨김 publicCoordinate를 저장하지 않고 정확 주소의
+   정방향 geocode를 사용. 61f7ce4d(09-18)는 층/면적을 지번으로 오인하는 파싱과
+   근거 없는 옛 주소 fallback을 차단. 현재 보유 이력에서 당근 전체를 공개 좌표로
+   역변환해 정확한 지번으로 자동 확정하는 경로는 확인되지 않았다.
+7. description 지번처럼 보이는 47건은 중개사 사무소/주변 안내가 섞일 수 있으므로
+   자동 매물 주소로 채택하지 않았다. 타 광고 사진/동일 금액/주변 건물로 추정 연결 없음.
+
+검수: 공개 API 조회와 운영 D1 SELECT만, 운영 원장 임의 변경/재수집/주소 보정 없음.
+실제 Edge 원래 주소에서 두 번호 카드와 실제 첫/다음 사진 표시를 확인(세부 outputs).
+현재 해결 상태: 원인 확인. 정확 지번 지도 연동 복구는 미해결이며 수정 완료가 아니다.
+사용자의 기존 결정(주소 미확인 광고는 지도 제외, 번호 검색 때만 원본 표시) 유지.
+번호를 모르는 타사 광고도 찾아야 하는 요구는 별도 대기 목록 등 처리 방식 조정이 필요.
+내 광고는 작성자에게 확인한 주소 또는 확인된 원장과의 명시 연결이 있어야 정확 지도 등록 가능.
+
+근거(비공개 원문은 outputs에만 보존, 커밋/외부 전송 없음):
+v301-targets-private.json / sourceTargets-private.json / held-private.json /
+sessions-private.json / previous-private.json / coverage-private.json /
+current-web-5132952-private.json / current-web-5081592-private.json /
+v301-operating-proof.json. 제품 및 수집 확장/예약/인증 변경 없음, 전체 검사를 실행했다고 주장하지 않음.
