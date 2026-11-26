@@ -5,6 +5,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {mergeSelectedMasters,remapMergedListKey} from '../cloudflare/src/selected-master-merge.js';
 import {handleD1GetAction} from '../cloudflare/src/d1-api.js';
 import {handlePersonalListingCover} from '../cloudflare/src/personal-listing-cover.js';
+import {createListingQueryRuntimeV151} from '../cloudflare/generated/query-runtime-v151.js';
 
 const owner={email:'merge@test.invalid'};
 function fixture(t) {
@@ -47,6 +48,43 @@ test('selected merge moves every original in one transaction, preserves distinct
   const replay=await mergeSelectedMasters(f.env,owner,f.body);assert.equal(replay.replayed,true);
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM listing_history').get().n,1);
   await assert.rejects(mergeSelectedMasters(f.env,{email:'other@test.invalid'},f.body),/요청이 변경/);
+});
+
+for(const legacy of [false,true])test(`lease query and detail keep the chosen original after ${legacy?'a legacy':'a new'} selected merge`,async t=>{
+  const f=fixture(t);
+  const primaryUrl='https://new.land.naver.com/articles/10001';
+  const duplicateUrl='https://realty.daangn.com/articles/10002';
+  f.db.prepare("UPDATE listings SET source_url=?,deposit=5000,monthly_rent=280 WHERE id='A'")
+    .run(legacy?primaryUrl:'https://new.land.naver.com/articles/old-master-link');
+  f.db.prepare("UPDATE listings SET source_url=?,main_source='당근',deposit=5000,monthly_rent=320 WHERE id='B'").run(duplicateUrl);
+  const setSource=f.db.prepare("UPDATE listing_sources SET source=?,source_url=?,list_snapshot_json=? WHERE id=?");
+  for(const [id,source,url,rent] of [['A','네이버',primaryUrl,280],['B','당근',duplicateUrl,320]]) {
+    setSource.run(source,url,JSON.stringify({tradeType:'lease',deposit:5000,rent,photoCount:1,thumbnail:`https://photos.test/${id}.jpg`}),`O-${id}`);
+    f.db.prepare('INSERT INTO listing_media(id,listing_id,source_id,external_url) VALUES(?,?,?,?)')
+      .run(`photo-${id}`,id,`O-${id}`,`https://photos.test/${id}.jpg`);
+  }
+  const request={...f.body,duplicateMasterIds:['public-B'],...(legacy?{}:{primaryOriginalIdV306:'O-A'})};
+  if(!legacy)await assert.rejects(mergeSelectedMasters(f.env,owner,{...request,primaryOriginalIdV306:'O-B'}),/남길 원본 광고가 변경/);
+  await mergeSelectedMasters(f.env,owner,request);
+  assert.equal(f.db.prepare("SELECT monthly_rent FROM listings WHERE id='A'").get().monthly_rent,280);
+  const read=await handleD1GetAction(f.env,owner,{action:'listingOriginals',ids:'public-A'});
+  const helper=createListingQueryRuntimeV151([],null);
+  const metadata=helper.expand(read.unified);
+  const runtime=createListingQueryRuntimeV151(read.items.map((item,index)=>helper.rawMaster(item,index)),metadata);
+  const query={mode:'lease',filters:{},ignoreMapBounds:true,includeUnlocated:true};
+  const [card]=runtime.query(query);
+  assert.equal(card.rent,280);
+  assert.equal(card.unifiedDisplayOriginalsV2[0].originalId,'O-A');
+  assert.equal(card.thumbnailV8,'https://photos.test/A.jpg');
+  const [alternate]=runtime.query({...query,filters:{minRent:'300'}});
+  assert.equal(alternate.rent,320);
+  assert.equal(alternate.unifiedDisplayOriginalsV2[0].originalId,'O-B');
+  const detail=await handleD1GetAction(f.env,owner,{action:'unifiedListingDetail',propertyId:'public-A'});
+  assert.deepEqual(detail.originals.map(original=>[original.originalId,original.rent,!!original.selectedMergeRepresentativeV306]),
+    [['O-A',280,true],['O-B',320,false]]);
+  f.db.prepare("UPDATE listing_sources SET active=0 WHERE id='O-A'").run();
+  const newDetail=await handleD1GetAction(f.env,owner,{action:'unifiedListingDetail',propertyId:'public-A'});
+  assert.equal(newDetail.originals.some(original=>original.selectedMergeRepresentativeV306),false);
 });
 
 test('v181 manual master merge preserves each private attachment, upload date, bytes key and trash state',async t=>{

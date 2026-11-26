@@ -75,7 +75,7 @@ const BROWSER_REVALIDATED_ACTIONS = new Set(["unifiedListings", "geocodeCache"])
 const UNIFIED_COMPACT_FIELDS = [
   "originalId", "source", "link", "room", "deposit", "rent", "fee", "premium", "area",
   "thumbnail", "photoCount", "contactCount", "revision", "sourceUnavailable", "missingCount", "active",
-  "candidateEligible", "availabilityKind", "manualDisplayFields", "type", "absenceConfirmedAt", "addressDisclosure", "photoPathsV119"
+  "candidateEligible", "availabilityKind", "manualDisplayFields", "type", "absenceConfirmedAt", "addressDisclosure", "photoPathsV119", "selectedMergeRepresentativeV306"
 ];
 const IMAGE_CACHE_HOSTS = new Set([
   "img.kr.gcp-karroter.net",

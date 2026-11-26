@@ -31,8 +31,11 @@ export async function mergeSelectedMasters(env,user,body){
     throw fail('서로 다른 매물을 2~51개 선택해 주세요.',400);
   const ids=[primaryId,...raw.map(clean)];
   const expected=body.expectedSourceKeysV225;
+  const primaryOriginalId=clean(body.primaryOriginalIdV306);
+  if(primaryOriginalId&&!/^[A-Za-z0-9_-]{1,100}$/.test(primaryOriginalId))throw fail('남길 원본 광고를 확인해 주세요.',400);
   if(expected&&(typeof expected!=='object'||Array.isArray(expected)||Object.keys(expected).length!==ids.length||ids.some(id=>!/^sha256-v1:[a-f0-9]{64}$/.test(expected[id]||''))))throw fail('선택 매물의 원본 기준을 확인해 주세요.',400);
-  const fingerprint=JSON.stringify([primaryId,ids.slice(1).sort(),...(expected?[ids.slice().sort().map(id=>[id,expected[id]])]:[])]);
+  const fingerprint=JSON.stringify([primaryId,ids.slice(1).sort(),...(expected?[ids.slice().sort().map(id=>[id,expected[id]])]:[]),
+    ...(primaryOriginalId?[{primaryOriginalIdV306:primaryOriginalId}]:[])]);
   async function replay(){
     const row=await env.DB.prepare('SELECT owner_email,action,state,result_json FROM mutation_results WHERE request_id=?1').bind(requestId).first();
     if(!row)return null;
@@ -52,6 +55,10 @@ export async function mergeSelectedMasters(env,user,body){
   const market=selectedMergeMarket(primary);
   if(!market||duplicates.some(row=>selectedMergeMarket(row)!==market))
     throw fail('상가임대·건물매매·토지매매는 같은 거래유형끼리만 병합할 수 있습니다.',400);
+  if(primaryOriginalId&&(market!=='lease'||!await env.DB.prepare(`SELECT id FROM listing_sources
+    WHERE id=?1 AND listing_id=?2 AND active=1 AND trade_type='lease'`).bind(primaryOriginalId,primary.id).first())) {
+    throw Object.assign(fail('남길 원본 광고가 변경됐습니다. 최신 목록에서 다시 선택해 주세요.'),{code:'selected_merge_source_changed'});
+  }
   const duplicateIds=JSON.stringify(duplicates.map(row=>row.id)),targetId=publicId(primary),now=new Date().toISOString();
   const keyMap=Object.create(null);
   for(const row of duplicates)for(const key of [legacyKey(row),'property:'+row.id,'property:'+publicId(row)])keyMap[key]='property:'+targetId;
@@ -106,14 +113,15 @@ export async function mergeSelectedMasters(env,user,body){
   const args=[requestId,owner,JSON.stringify({fingerprint,result}),
     JSON.stringify(selected.map(row=>({id:row.id,version:row.version,updated:row.updated_at,...(expected?{proof:row.selected_source_proof}:{})}))),
     JSON.stringify([...cloudWrites.map(item=>item.before),...coverCopies.map(item=>item.source)].map(row=>({owner:row.owner_email,scope:row.scope,key:row.record_key,version:row.version}))),
-    JSON.stringify(coverCopies.map(row=>row.owner)),targetId];
+    JSON.stringify(coverCopies.map(row=>row.owner)),targetId,primaryOriginalId,primary.id];
   const valid=`NOT EXISTS(SELECT 1 FROM json_each(?4) e LEFT JOIN listings l ON l.id=json_extract(e.value,'$.id')
       WHERE l.id IS NULL OR l.status='deleted' OR l.version<>json_extract(e.value,'$.version') OR l.updated_at<>json_extract(e.value,'$.updated')
         OR (json_extract(e.value,'$.proof') IS NOT NULL AND ${sourceSnapshotProofSql('l')}<>json_extract(e.value,'$.proof')))
     AND NOT EXISTS(SELECT 1 FROM json_each(?5) e LEFT JOIN cloud_state c
       ON c.owner_email=json_extract(e.value,'$.owner') AND c.scope=json_extract(e.value,'$.scope') AND c.record_key=json_extract(e.value,'$.key')
       WHERE c.owner_email IS NULL OR c.version<>json_extract(e.value,'$.version'))
-    AND NOT EXISTS(SELECT 1 FROM cloud_state c WHERE c.scope='personalListingCoverV85' AND c.record_key=?7 AND c.owner_email IN (SELECT value FROM json_each(?6)))`;
+    AND NOT EXISTS(SELECT 1 FROM cloud_state c WHERE c.scope='personalListingCoverV85' AND c.record_key=?7 AND c.owner_email IN (SELECT value FROM json_each(?6)))
+    AND (?8='' OR EXISTS(SELECT 1 FROM listing_sources WHERE id=?8 AND listing_id=?9 AND active=1 AND trade_type='lease'))`;
   // A NULL state violates the existing NOT NULL constraint and rolls back the
   // entire D1 batch when a listing or personal record changed after validation.
   const statements=[env.DB.prepare(`INSERT INTO mutation_results(request_id,owner_email,action,state,result_json)
@@ -127,7 +135,8 @@ export async function mergeSelectedMasters(env,user,body){
     env.DB.prepare('UPDATE listings SET operating_memo=?1,version=version+1,updated_at=?2 WHERE id=?3').bind(memo,now,primary.id),
     env.DB.prepare(`UPDATE listings SET status='deleted',version=version+1,updated_at=?1 WHERE id IN (SELECT value FROM json_each(?2))`).bind(now,duplicateIds),
     env.DB.prepare(`INSERT INTO listing_history(listing_id,action,actor_email,before_json,after_json)
-      VALUES(?1,'consolidateSelectedMasters',?2,?3,?4)`).bind(primary.id,owner,JSON.stringify({selected}),JSON.stringify({primaryId:primary.id,duplicateIds:duplicates.map(row=>row.id),requestId,confirmedVisit,operatingMemo:memo}))];
+      VALUES(?1,'consolidateSelectedMasters',?2,?3,?4)`).bind(primary.id,owner,JSON.stringify({selected}),JSON.stringify({primaryId:primary.id,duplicateIds:duplicates.map(row=>row.id),requestId,confirmedVisit,operatingMemo:memo,
+        ...(primaryOriginalId?{primaryOriginalIdV306:primaryOriginalId}:{})}))];
   // A manually registered card may have no source row. Preserve that card as
   // an explicit internal snapshot, rather than silently dropping its terms.
   let snapshotInsertion=1;

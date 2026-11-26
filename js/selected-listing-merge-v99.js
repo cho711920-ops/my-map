@@ -124,7 +124,13 @@
       return [key,item.key].some(function(value) { return pending[value] || Object.prototype.hasOwnProperty.call(drafts,value) && drafts[value] !== String(item.memo || ''); });
     })) { global.alert('작성 중인 메모를 먼저 저장한 뒤 병합해 주세요.'); return; }
     if (members.some(function(item) { return market(item) !== selectedMarket; })) { global.alert('선택 카드의 거래유형이 변경됐습니다. 다시 선택해 주세요.'); return; }
-    snapshot = rows.map(function(row) { return {id:row.master.propertyId,key:selectionKey(row.master),signature:signature(row.master)}; });
+    snapshot = rows.map(function(row) {
+      var item = row.item, original = item.unifiedFilterOriginalV2;
+      var id = selectedMarket === 'lease' && !item.sourceAllUnavailableV1 && !item.unifiedCandidateOriginalCountV2 &&
+        (item.querySelectedOriginalIdV152 || original?.originalId);
+      return {id:row.master.propertyId,key:selectionKey(row.master),signature:signature(row.master),
+        originalId:id && !String(id).startsWith('master:') ? String(id) : ''};
+    });
     memberSnapshot = members.map(function(item) { return {id:item.propertyId,signature:signature(item)}; });
     scopeSnapshot = JSON.stringify(memberSnapshot.map(function(row) { return row.id; }).sort());
     account = email(); primary = snapshot[0].id; requestId = ''; choices.replaceChildren();
@@ -159,8 +165,10 @@
       previewV225=global.JSQueryListingsV152?.beginSourceMutationV225?.({sourceIds:memberSnapshot.map(function(row){return row.id;}).filter(function(id){return id!==primary;}),targetId:primary,whole:true});
       previewChecksV276=(global.selectedPrintKeys||[]).slice();previewIntentV276=global.jsQueryListIntentV152;
       if(previewV225)dialog.close();
+      var primaryOriginalId = snapshot.find(function(row){return row.id===primary;})?.originalId;
       saved = await global.JSDataAccessV6.mutate('consolidateExistingMasters', {
         selectedMerge:true,expectedAccountEmail:account,requestId:requestId,primaryMasterId:primary,
+        ...(primaryOriginalId?{primaryOriginalIdV306:primaryOriginalId}:{}),
         duplicateMasterIds:memberSnapshot.map(function(row) { return row.id; }).filter(function(id) { return id !== primary; }),
         ...(global.JSQueryListingsV152?.active?.()?{expectedSourceKeysV225:Object.fromEntries(members.map(function(item){return[item.propertyId,item.sourceSnapshotKey];}))}:{})
       }, {errorMessage:'선택매물 병합 저장 실패'});

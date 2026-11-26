@@ -23,7 +23,8 @@ import { NAVER_MEASUREMENT_FIELDS, NAVER_MEASUREMENT_PATHS } from "./sale-measur
 import { withSaleFinancialDisplay } from "./sale-financial-display.js";
 import { salePropertyEditPatch } from "./sale-property-edit.js";
 import { newListingPeriod } from "./new-listing-period.js";
-import { loadManualRoomOverrides, loadManualRepresentativeFields, withSourceOriginalMetadata, withManualOriginalPresentation } from "./source-original-display.js";
+import { loadManualRoomOverrides, loadManualRepresentativeFields, withSourceOriginalMetadata, withManualOriginalPresentation,
+  loadOriginalPresentation, selectedLeaseMergeOriginal } from "./source-original-display.js";
 import { sourceSnapshotParentSql, sourceSnapshotProofSql, hashSourceSnapshotRows, createSourceSnapshotReadAccumulator } from "./source-snapshot-proof.js";
 import {
   SOURCE_CANDIDATE_POLICY_VERSION, availabilityKindSql, absenceMetadataSql, candidateSourceWhereSql,
@@ -35,7 +36,7 @@ const UNIFIED_FIELDS = [
   "latitude", "longitude", "thumbnail", "photoCount", "contactCount", "revision", "preserveRepresentative",
   "masterFallback", "sourceUnavailable", "missingCount", "tradeType", "saleCategory", "salePrice", "saleSummary",
   "sourceListingId", "providerSourceId", "active", "floor", "literalRoom", "sourceFloor", "sourceRoom",
-  "hasManualRoomOverride", "roomManuallyEditedV1", "lastCheckedAt", "endedAt", "candidateEligible", "availabilityKind", "manualDisplayFields", "type", "absenceConfirmedAt", "addressDisclosure", "photoPathsV119"
+  "hasManualRoomOverride", "roomManuallyEditedV1", "lastCheckedAt", "endedAt", "candidateEligible", "availabilityKind", "manualDisplayFields", "type", "absenceConfirmedAt", "addressDisclosure", "photoPathsV119", "selectedMergeRepresentativeV306"
 ];
 
 const D1_GET_ACTIONS = new Set([
@@ -648,23 +649,24 @@ async function unifiedListings(env, listingIds = null, onReadPage = null, deferP
       }
     }, onReadPage
   );
-  // Exactly two narrow manual-history reads after ALL source pages. Apply to
+  // Read manual fields and merge choices after ALL source pages. Apply to
   // compact presentation only; the final parent proof still rejects any edit
-  // racing these reads. Avoid two extra network round trips for every page.
+  // racing these reads. Do not repeat history lookups on every source page.
   // First-screen reads have at most six masters. Overlap independent small
   // lookups without increasing query count; full background scans stay serial.
   // Parent proofs are still read after every dependent source/manual/photo read.
   const firstScreenV156 = scopedIds && scopedIds.length <= 6;
-  let manualRooms, manualFields;
+  let manualRooms, presentation;
   if (firstScreenV156) {
-    [manualRooms, manualFields] = await Promise.all([
-      loadManualRoomOverrides(env, scopedIds), loadManualRepresentativeFields(env, scopedIds),
+    [manualRooms, presentation] = await Promise.all([
+      loadManualRoomOverrides(env, scopedIds), loadOriginalPresentation(env, scopedIds, !saleOnlyV152),
       deferPhotoLists ? Promise.resolve() : appendUnifiedPhotoLists(env, {fields: UNIFIED_FIELDS, groups}, scopedIds)
     ]);
   } else {
     manualRooms = await loadManualRoomOverrides(env, scopedIds);
-    manualFields = await loadManualRepresentativeFields(env, scopedIds);
+    presentation = await loadOriginalPresentation(env, scopedIds, !saleOnlyV152);
   }
+  const {manualFields, mergePreferences} = presentation;
   const positions = Object.fromEntries(UNIFIED_FIELDS.map((field, i) => [field, i]));
   for (const id of new Set([...manualRooms.keys(), ...manualFields.keys()])) {
     for (const values of groups[id] || []) {
@@ -678,6 +680,17 @@ async function unifiedListings(env, listingIds = null, onReadPage = null, deferP
         values[positions[field]] = value ?? "";
       }
       while (values.length && values.at(-1) === "") values.pop();
+    }
+  }
+  for (const [id, preference] of mergePreferences) {
+    const candidates = (groups[id] || []).map(values => ({ values,
+      originalId: values[positions.originalId], link: values[positions.link],
+      sourceListingId: values[positions.sourceListingId], active: values[positions.active],
+      tradeType: values[positions.tradeType] || 'lease' }));
+    const chosen = selectedLeaseMergeOriginal(candidates, id, preference);
+    if (chosen) {
+      while (chosen.values.length <= positions.selectedMergeRepresentativeV306) chosen.values.push("");
+      chosen.values[positions.selectedMergeRepresentativeV306] = true;
     }
   }
   // Read parents after the last source page; concurrent edits still invalidate
@@ -781,7 +794,7 @@ export function masterFallbackOriginal(row, images = []) {
 }
 
 async function unifiedDetail(env, propertyId) {
-  const parent = await env.DB.prepare("SELECT id, property_id FROM listings WHERE ((property_id=?1 AND property_id<>'') OR id=?1) AND status<>'deleted' LIMIT 1")
+  const parent = await env.DB.prepare("SELECT id, property_id, trade_type FROM listings WHERE ((property_id=?1 AND property_id<>'') OR id=?1) AND status<>'deleted' LIMIT 1")
     .bind(propertyId).first();
   if (!parent) return { ok: true, action: "unifiedListingDetail", propertyId, originals: [], source: "D1" };
   const listingId = clean(parent.id);
@@ -810,7 +823,7 @@ async function unifiedDetail(env, propertyId) {
     if (url && !mediaBySource[sourceId].includes(url)) mediaBySource[sourceId].push(url);
   }
   const manualRooms = await loadManualRoomOverrides(env, [listingId]);
-  const manualFields = await loadManualRepresentativeFields(env, [listingId]);
+  const {manualFields, mergePreferences} = await loadOriginalPresentation(env, [listingId], parent.trade_type === 'lease');
   const originals = (sourceResult?.results || []).map((row) => {
     const raw = parseJson(row.raw_json, {});
     // The raw provider payload stays on the server. Photos, sale display and
@@ -831,6 +844,8 @@ async function unifiedDetail(env, propertyId) {
     original.saleSummary = compactSaleSummary(original);
     return original;
   });
+  const chosenMergeOriginal = selectedLeaseMergeOriginal(originals, listingId, mergePreferences.get(listingId));
+  if (chosenMergeOriginal) chosenMergeOriginal.selectedMergeRepresentativeV306 = true;
   if (!originals.length) {
     const master = await env.DB.prepare(`SELECT id, property_id, main_source, title, building_name, status,
         address, room, deposit, monthly_rent, maintenance_fee, premium, area_m2,

@@ -8,21 +8,38 @@ export const MANUAL_REPRESENTATIVE_FIELDS = ["title", "building_name", "room", "
   "maintenance_fee", "premium", "area_m2", "sale_price", "listing_type", "sale_category", "sale_details_json", "landlord_phone", "tenant_phone"];
 
 export async function loadManualRepresentativeFields(env, listingIds) {
+  return (await loadOriginalPresentation(env, listingIds, false)).manualFields;
+}
+
+export async function loadOriginalPresentation(env, listingIds, includeLeaseMerge = true) {
   const ids = Array.isArray(listingIds) ? [...new Set(listingIds.map(clean).filter(Boolean))] : null;
-  if (ids && !ids.length) return new Map();
+  const manualFields = new Map(), mergePreferences = new Map();
+  if (ids && !ids.length) return { manualFields, mergePreferences };
   const scope = ids ? " AND listing_id IN (SELECT value FROM json_each(?1))" : "";
   const projection = prefix => `json_object(${MANUAL_REPRESENTATIVE_FIELDS.map(key =>
     `'${key}',json_extract(${prefix},'$.${key}')`).join(",")})`;
+  const merges = includeLeaseMerge ? `UNION ALL SELECT h.listing_id,h.action,NULL,NULL,NULL,NULL,
+      CASE WHEN json_valid(h.after_json) THEN json_extract(h.after_json,'$.primaryOriginalIdV306') END,
+      CASE WHEN json_valid(h.before_json) THEN json_extract(h.before_json,'$.selected[0].source_url') END,h.id
+    FROM listing_history h JOIN listings l ON l.id=h.listing_id
+    WHERE h.action='consolidateSelectedMasters' AND l.trade_type='lease' AND l.status<>'deleted'
+      AND h.id=(SELECT last.id FROM listing_history last WHERE last.listing_id=h.listing_id
+        AND last.action='consolidateSelectedMasters' ORDER BY last.id DESC LIMIT 1)
+      ${ids ? "AND h.listing_id IN (SELECT value FROM json_each(?1))" : ""}` : "";
   const rows = await env.DB.prepare(`SELECT listing_id, action, ${projection("before_json")} AS before_fields,
       ${projection("after_json")} AS after_fields,
       json_extract(after_json,'$.manualRoomOverrideV130') AS manual_room_override,
-      json_extract(after_json,'$.manualDisplayFieldsV131') AS manual_display_fields
+      json_extract(after_json,'$.manualDisplayFieldsV131') AS manual_display_fields,
+      NULL AS original_id,NULL AS legacy_url,id
     FROM listing_history WHERE (action='updateProperty' OR action='separateOriginalListing') AND json_valid(before_json) AND json_valid(after_json)
-      ${scope} ORDER BY listing_id, id`).bind(...(ids ? [JSON.stringify(ids)] : [])).all();
-  const result = new Map();
+      ${scope} ${merges} ORDER BY listing_id, id`).bind(...(ids ? [JSON.stringify(ids)] : [])).all();
   for (const row of rows?.results || []) {
+    if (row.action === 'consolidateSelectedMasters') {
+      mergePreferences.set(row.listing_id, { originalId: clean(row.original_id), legacyUrl: clean(row.legacy_url) });
+      continue;
+    }
     const before = parsed(row.before_fields), after = parsed(row.after_fields);
-    const fields = result.get(clean(row.listing_id)) || new Set();
+    const fields = manualFields.get(clean(row.listing_id)) || new Set();
     if (row.manual_room_override === 1) fields.add("room");
     const confirmed = parsed(row.manual_display_fields);
     if (Array.isArray(confirmed)) for (const field of confirmed) {
@@ -32,7 +49,7 @@ export async function loadManualRepresentativeFields(env, listingIds) {
     }
     if (row.action === "separateOriginalListing") {
       fields.add("__separatedV55");
-      result.set(clean(row.listing_id), fields);
+      manualFields.set(clean(row.listing_id), fields);
       continue;
     }
     for (const field of MANUAL_REPRESENTATIVE_FIELDS) {
@@ -41,9 +58,22 @@ export async function loadManualRepresentativeFields(env, listingIds) {
       fields.add(field);
       if (field === "title" || field === "building_name") { fields.add("title"); fields.add("building_name"); }
     }
-    if (fields.size) result.set(clean(row.listing_id), fields);
+    if (fields.size) manualFields.set(clean(row.listing_id), fields);
   }
-  return result;
+  return { manualFields, mergePreferences };
+}
+
+export function selectedLeaseMergeOriginal(originals, listingId, preference) {
+  if (!preference) return null;
+  const active = originals.filter(original => original.active === 1 && (original.tradeType || 'lease') === 'lease');
+  if (preference.originalId) {
+    return active.find(original => original.originalId === preference.originalId) || null;
+  }
+  // Old receipts identify the original on the surviving master by exact URL.
+  // A source-less directly registered primary gets its own merge snapshot.
+  const matches = active.filter(original => preference.legacyUrl ? original.link === preference.legacyUrl
+    : original.sourceListingId === `merged-master:${listingId}`);
+  return matches.length === 1 ? matches[0] : null;
 }
 
 // Only explicitly edited room fields are protected. Editing a memo or price

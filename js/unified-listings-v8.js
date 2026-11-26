@@ -379,6 +379,7 @@
       return {original: original, index: index};
     }).sort(function(left, right) {
       return Number(isSourceUnavailable(left.original)) - Number(isSourceUnavailable(right.original)) ||
+        Number(right.original.selectedMergeRepresentativeV306 === true) - Number(left.original.selectedMergeRepresentativeV306 === true) ||
         sourcePriority(left.original, hasDaangn) - sourcePriority(right.original, hasDaangn) ||
         left.index - right.index;
     }).map(function(entry) { return entry.original; });
