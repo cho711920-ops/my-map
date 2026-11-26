@@ -78,6 +78,68 @@ test("a public-only or approximate unit never reaches the parcel service", async
   assert.equal(result, null); assert.equal(calls, 1);
 });
 
+test("the current exact_detail_optional result resolves the same registry parcel and preserves its provider match type", async () => {
+  const calls = [];
+  const observed = {...unit(), matchType: "exact_detail_optional"};
+  observed.unit.building = {buildingApprovalDate: article().buildingApprovalDate, topFloor: 6};
+  const proof = await resolveDaangnLocationV304({KAKAO_JAVASCRIPT_KEY: "fixture"}, article(), evidence(), async (url, init) => {
+    calls.push({url, init});
+    return calls.length === 1 ? Response.json({data: {unitByAddress: observed}}) : Response.json({documents: [document()]});
+  });
+  assert.equal(proof?.address, "유성구 장대동 375-1");
+  assert.equal(proof.matchType, "exact_detail_optional");
+  assert.equal(calls.length, 2);
+  assert.equal(new URL(calls[1].url).searchParams.get("y"), observed.unit.location.lat);
+  for (const alter of [u => u.unit.corRealtyId = "16012003004161", u => u.unit.originalId = "",
+    u => u.unit.location = null, u => u.unit.building.topFloor = 7,
+    u => u.unit.building.buildingApprovalDate = "1990-01-01"]) {
+    const invalid = structuredClone(observed); alter(invalid);
+    assert.equal(exactUnitCoordinateV304(article(), evidence().corRealtyId, invalid), null);
+  }
+  for (const matchType of ["exact_detail_required", "coordinate_nearby", "nearby", "similar", "", null]) {
+    assert.equal(exactUnitCoordinateV304(article(), evidence().corRealtyId, {...unit(), matchType}), null);
+  }
+});
+
+const registryBuilding = () => ({__typename: "PropBuilding", id: "building-305",
+  jibunAddress: "대전광역시 유성구 장대동 375-1", coordinate: {...unit().unit.location}});
+for (const scenario of ["public dong differs", "advertised building facts differ", "part_dong with same registry identity"]) {
+  test(`an independently matching building address and coordinate verifies the parcel: ${scenario}`, async () => {
+    const a = article(), e = evidence(), u = unit();
+    u.unit.building = {id: "building-305", buildingApprovalDate: a.buildingApprovalDate, topFloor: 6};
+    if (scenario === "public dong differs") {a.region.name3 = "봉명동"; a.publicAddress = e.publicAddress = "대전광역시 유성구 봉명동";}
+    if (scenario === "advertised building facts differ") u.unit.building.topFloor = 7;
+    if (scenario.startsWith("part_dong")) u.matchType = "part_dong";
+    let calls = 0;
+    const proof = await resolveDaangnLocationV304({KAKAO_JAVASCRIPT_KEY: "fixture"}, a, e, async () => {
+      calls++;
+      return calls === 1 ? Response.json({data: {unitByAddress: u}}) : calls === 2
+        ? Response.json({documents: [document()]}) : Response.json({data: {node: registryBuilding()}});
+    });
+    assert.equal(proof?.address, "유성구 장대동 375-1");
+    assert.equal(proof.registryBuildingIdV305, "building-305");
+    assert.equal(proof.registryParcelAddressV305, proof.address);
+    assert.equal(proof.registryCoordinateValidatedV305, true);
+    assert.equal(proof.matchType, u.matchType);
+    assert.equal(calls, 3);
+  });
+}
+for (const alter of [b => b.id = "another-building", b => b.__typename = "OtherNode",
+  b => b.coordinate.lon = "127.34", b => b.jibunAddress = "대전광역시 유성구 장대동 376-1",
+  b => b.jibunAddress = "대전광역시 서구 장대동 375-1", b => b.jibunAddress = "서울특별시 유성구 장대동 375-1"]) {
+  test(`registered address reconciliation keeps identity, coordinate and jurisdiction guards: ${alter}`, async () => {
+    const a = article(), e = evidence(), u = unit(), b = registryBuilding();
+    a.region.name3 = "봉명동";a.publicAddress = e.publicAddress = "대전광역시 유성구 봉명동";
+    u.unit.building = {id: "building-305"};alter(b);
+    let calls = 0;
+    const proof = await resolveDaangnLocationV304({KAKAO_JAVASCRIPT_KEY: "fixture"}, a, e, async () => {
+      calls++;return calls === 1 ? Response.json({data: {unitByAddress: u}}) : calls === 2
+        ? Response.json({documents: [document()]}) : Response.json({data: {node: b}});
+    });
+    assert.equal(proof, null);
+  });
+}
+
 test("a current exact registry match also supports an advertisement without photos or optional building facts", () => {
   const a = {...article(), images: [], buildingApprovalDate: null, topFloor: null, area: null};
   const e = {...evidence(), photoPaths: [], approvalDate: "", topFloor: null, area: null};
@@ -152,7 +214,8 @@ test("automatic extension observes normal provider authentication before the web
   assert.deepEqual(entry.matches, ["https://realty.daangn.com/*"]);
 });
 
-test("verified current coordinates survive ingestion only for their exact advertisement and preserve unrelated edits", async () => {
+for (const matchType of ["exact_cor", "exact_detail_optional", "part_dong"]) {
+test(`verified current coordinates survive ingestion only for their exact advertisement and preserve unrelated edits: ${matchType}`, async () => {
   const url = new URL("../cloudflare/src/collector-api.js", import.meta.url);
   const source = readFileSync(url, "utf8").replace(/\bfrom\s+(["'])(\.\/[^"']+)\1/g,
     (_, quote, path) => `from ${quote}${new URL(path, url).href}${quote}`) + "\nexport {ingestRecords};";
@@ -177,13 +240,24 @@ test("verified current coordinates survive ingestion only for their exact advert
       catch (error) {db.exec("ROLLBACK"); throw error;}
     }}};
     let step = 0;
-    const proof = await resolveDaangnLocationV304({KAKAO_JAVASCRIPT_KEY: "fixture"}, article(), evidence(), async () =>
-      ++step === 1 ? Response.json({data: {unitByAddress: unit()}}) : Response.json({documents: [document()]}));
+    const observed = {...unit(), matchType};
+    if (matchType === "part_dong") observed.unit.building = {id: "building-305"};
+    const proof = await resolveDaangnLocationV304({KAKAO_JAVASCRIPT_KEY: "fixture"}, article(), evidence(), async () => {
+      step++;return step === 1 ? Response.json({data: {unitByAddress: observed}}) : step === 2
+        ? Response.json({documents: [document()]}) : Response.json({data: {node: registryBuilding()}});
+    });
     // A JSON/raw payload cannot grant itself the server-only proof capability.
     const forged = {...article(), jsLocationProofV304: proof};
     const rejected = await ingestRecords(env, "당근", [forged], {sessionId: "unverified-304"});
     assert.equal(rejected.addressMissing, 1);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM listing_sources").get().n, 0);
+    if (matchType === "part_dong") {
+      const incomplete = {...proof, registryCoordinateValidatedV305: false};
+      const incompleteResult = await ingestRecords(env, "당근", [article()], {sessionId: "incomplete-proof-305",
+        [DAANGN_LOCATION_PROOFS_V304]: new Map([["304001", incomplete]])});
+      assert.equal(incompleteResult.addressMissing, 1);
+      assert.equal(db.prepare("SELECT COUNT(*) n FROM listing_sources").get().n, 0);
+    }
     const saved = await ingestRecords(env, "당근", [article()], {sessionId: "verified-304",
       [DAANGN_LOCATION_PROOFS_V304]: new Map([["304001", proof]])});
     assert.equal(saved.addressMissing, 0);
@@ -195,10 +269,11 @@ test("verified current coordinates survive ingestion only for their exact advert
     assert.equal(row.latitude, proof.latitude); assert.equal(row.longitude, proof.longitude);
     const raw = JSON.parse(row.raw_json);
     assert.equal(raw.complex, null, "original provider address fields stay unchanged");
-    assert.equal(raw.jsLocationProofV304.matchType, "exact_cor");
+    assert.equal(raw.jsLocationProofV304.matchType, matchType);
     assert.deepEqual(db.prepare("SELECT * FROM listings WHERE id='unrelated-master'").get(), before);
   } finally {db.close();}
 });
+}
 
 for (const stale of [false, true]) {
   test(`automatic server chunk binds the current browser lookup to its own pending advertisement: stale=${stale}`, async () => {

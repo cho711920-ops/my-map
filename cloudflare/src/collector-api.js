@@ -18,7 +18,7 @@ import { exactCollectorRoadAddress } from "./collector-address.js";
 import { commitCollectorSourceTransaction, isTransientCollectorDatabaseError } from "./collector-source-transaction.js";
 import { listingReadEnv } from "./listing-read-retry.js";
 import { DAANGN_GRAPHQL_URL, DAANGN_LIST_FIRST_HASH, DAANGN_LIST_NEXT_HASH, DAANGN_DETAIL_HASH } from "./daangn-provider-contract.js";
-import { DAANGN_LOCATION_PROOFS_V304, resolveDaangnLocationV304 } from "./daangn-exact-location-v304.js";
+import { DAANGN_LOCATION_PROOFS_V304, resolveDaangnLocationV304, isDaangnLocationProofV305 } from "./daangn-exact-location-v304.js";
 import {
   LISTING_TRADE_TYPES,
   listingTradeTypesCanMerge,
@@ -2270,7 +2270,7 @@ async function ingestRecords(env, source, values, metadata = {}) {
     const exactLocation = source === "당근" && metadata[DAANGN_LOCATION_PROOFS_V304]?.get(
       collectorProviderSourceId(record.sourceId));
     if (!record.address && exactLocation && exactLocation.articleId === clean(record.raw?.originalId) &&
-        exactLocation.providerId === clean(record.raw?.id) && exactLocation.matchType === "exact_cor" &&
+        exactLocation.providerId === clean(record.raw?.id) && isDaangnLocationProofV305(exactLocation) &&
         hasPublishableCollectorAddress("당근", exactLocation.address)) {
       record.address = normalizedAddress(exactLocation.address);
       record.latitude = exactLocation.latitude;
