@@ -42,7 +42,8 @@ function representativeBody() {
         floor: 1, literalRoom: "1층", sourceFloor: 1, sourceRoom: "1층", hasManualRoomOverride: false,
         roomManuallyEditedV1: false, lastCheckedAt: "2026-10-15T03:00:00Z", candidateEligible: id <= 6320,
         availabilityKind: id <= 6320 ? "census_missing" : "active", type: "일반상가",
-        absenceConfirmedAt: id <= 6320 ? "2026-10-15T03:00:00Z" : ""
+        absenceConfirmedAt: id <= 6320 ? "2026-10-15T03:00:00Z" : "",
+        selectedMergeRepresentativeV306: id === 7000 ? true : ""
       })[field] ?? "");
       originals.push(JSON.stringify(row));
     }
@@ -53,10 +54,11 @@ function representativeBody() {
     ',"groups":{' + groups.join(",") + '},"sourceSearchIds":{},"originalCount":48200,"unavailableCount":6320,"source":"D1"}';
 }
 
-test("the current large D1 compact frame skips full parsing and preserves all 41 wire fields unchanged", () => {
+test("the current large D1 compact frame skips full parsing and preserves all 42 wire fields unchanged", () => {
   const body = representativeBody();
   assert.ok(Buffer.byteLength(body) >= 24_000_000, "Exercise a representative cache at least as large as the observed 23.7 MB body");
-  assert.equal(fields.length, 41);
+  assert.equal(fields.length, 42);
+  assert.deepEqual(fields.slice(-2), ['photoPathsV119','selectedMergeRepresentativeV306']);
   const h = harness({ forbidParse: true });
   assert.equal(h.convert(body), body);
   assert.equal(h.calls(), 0);

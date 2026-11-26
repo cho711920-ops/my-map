@@ -794,7 +794,7 @@ export function masterFallbackOriginal(row, images = []) {
 }
 
 async function unifiedDetail(env, propertyId) {
-  const parent = await env.DB.prepare("SELECT id, property_id, trade_type FROM listings WHERE ((property_id=?1 AND property_id<>'') OR id=?1) AND status<>'deleted' LIMIT 1")
+  const parent = await env.DB.prepare("SELECT id, property_id FROM listings WHERE ((property_id=?1 AND property_id<>'') OR id=?1) AND status<>'deleted' LIMIT 1")
     .bind(propertyId).first();
   if (!parent) return { ok: true, action: "unifiedListingDetail", propertyId, originals: [], source: "D1" };
   const listingId = clean(parent.id);
@@ -823,7 +823,7 @@ async function unifiedDetail(env, propertyId) {
     if (url && !mediaBySource[sourceId].includes(url)) mediaBySource[sourceId].push(url);
   }
   const manualRooms = await loadManualRoomOverrides(env, [listingId]);
-  const {manualFields, mergePreferences} = await loadOriginalPresentation(env, [listingId], parent.trade_type === 'lease');
+  const {manualFields, mergePreferences} = await loadOriginalPresentation(env, [listingId]);
   const originals = (sourceResult?.results || []).map((row) => {
     const raw = parseJson(row.raw_json, {});
     // The raw provider payload stays on the server. Photos, sale display and

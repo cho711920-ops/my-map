@@ -18,14 +18,14 @@ export async function loadOriginalPresentation(env, listingIds, includeLeaseMerg
   const scope = ids ? " AND listing_id IN (SELECT value FROM json_each(?1))" : "";
   const projection = prefix => `json_object(${MANUAL_REPRESENTATIVE_FIELDS.map(key =>
     `'${key}',json_extract(${prefix},'$.${key}')`).join(",")})`;
-  const merges = includeLeaseMerge ? `UNION ALL SELECT h.listing_id,h.action,NULL,NULL,NULL,NULL,
-      CASE WHEN json_valid(h.after_json) THEN json_extract(h.after_json,'$.primaryOriginalIdV306') END,
-      CASE WHEN json_valid(h.before_json) THEN json_extract(h.before_json,'$.selected[0].source_url') END,h.id
-    FROM listing_history h JOIN listings l ON l.id=h.listing_id
-    WHERE h.action='consolidateSelectedMasters' AND l.trade_type='lease' AND l.status<>'deleted'
-      AND h.id=(SELECT last.id FROM listing_history last WHERE last.listing_id=h.listing_id
+  const merges = includeLeaseMerge ? `UNION ALL SELECT choice.listing_id,choice.action,NULL,NULL,NULL,NULL,
+      CASE WHEN json_valid(choice.after_json) THEN json_extract(choice.after_json,'$.primaryOriginalIdV306') END,
+      CASE WHEN json_valid(choice.before_json) THEN json_extract(choice.before_json,'$.selected[0].source_url') END,choice.id
+    FROM listing_history choice JOIN listings l ON l.id=choice.listing_id
+    WHERE choice.action='consolidateSelectedMasters' AND l.trade_type='lease' AND l.status<>'deleted'
+      AND choice.id=(SELECT last.id FROM listing_history last WHERE last.listing_id=choice.listing_id
         AND last.action='consolidateSelectedMasters' ORDER BY last.id DESC LIMIT 1)
-      ${ids ? "AND h.listing_id IN (SELECT value FROM json_each(?1))" : ""}` : "";
+      ${ids ? "AND choice.listing_id IN (SELECT value FROM json_each(?1))" : ""}` : "";
   const rows = await env.DB.prepare(`SELECT listing_id, action, ${projection("before_json")} AS before_fields,
       ${projection("after_json")} AS after_fields,
       json_extract(after_json,'$.manualRoomOverrideV130') AS manual_room_override,
