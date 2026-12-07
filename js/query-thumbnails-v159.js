@@ -40,14 +40,33 @@
       var obsolete=Array.from(pool.values()).filter(function(entry){return entry.background&&entry.state!=='decoded'&&!wanted.has(entry.key);});
       obsolete.forEach(function(entry){pool.delete(entry.key);});obsolete.forEach(discard);
     }
+    var foreground=[];
     (items||[]).slice(0,limit).forEach(function(item){
       var photo=descriptor(item);if(!photo?.url||!item.sourceSnapshotKey)return;
-      var id=key(item,photo);if(pool.has(id)){if(!settings.background){pool.get(id).background=false;pool.get(id).image.fetchPriority='high';}return;}
+      var id=key(item,photo),existing=pool.get(id);
+      if(existing){
+        if(!settings.background){
+          existing.background=false;existing.image.fetchPriority='high';
+          if(existing.state==='queued')foreground.push(existing);
+        }
+        return;
+      }
       var image=new global.Image();image.decoding='async';image.referrerPolicy='no-referrer';image.fetchPriority=settings.background?'low':'high';
       image.setAttribute('data-thumbnail-source-v8144',photo.source);
       if(photo.cover){image.setAttribute('data-cover-image-v85',photo.cover);image.setAttribute('data-cover-fallback-v85',photo.originalUrl);}
-      var entry={key:id,photo,image,state:'queued',generation,pixels:0,taken:false,background:!!settings.background};pool.set(id,entry);queue.push(entry);
-    });trim();pump();
+      var entry={key:id,photo,image,state:'queued',generation,pixels:0,taken:false,background:!!settings.background};
+      pool.set(id,entry);
+      if(settings.background)queue.push(entry);else foreground.push(entry);
+    });
+    if(foreground.length){
+      var promoted=new Set(foreground);
+      queue=foreground.concat(queue.filter(function(entry){return !promoted.has(entry);}));
+      if(active>=3){
+        var download=Array.from(pool.values()).find(function(entry){return entry.background&&entry.state==='loading'&&!entry.taken;});
+        if(download){pool.delete(download.key);discard(download);}
+      }
+    }
+    trim();pump();
   }
   function take(item){
     if(account!==owner()){clear();return null;}

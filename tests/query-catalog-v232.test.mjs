@@ -6,7 +6,7 @@ import {queryBridgeV152} from '../cloudflare/src/query-bridge-v152.js';
 import {privateListingQueryV151} from '../cloudflare/src/query-worker-v151.js';
 
 for(const mode of ['lease','building_sale','land_sale'])test('v232 warm current complete view never rebuilds all masters merely to prepare unused filtered inputs '+mode,async()=>{
- const reads=[],heads=[],key='api-cache/query-view-'+(mode==='building_sale'?'v184-':'v215-')+mode+'.json';
+ const reads=[],heads=[],key='api-cache/query-view-v310-'+mode+'.json';
  const env={DB:{prepare(){throw Error('No operational SQL');}},MEDIA:{async get(path){reads.push(path);if(path==='api-cache/revision/listings.json')return{body:new Response('{"revision":"current-v232"}').body};throw Error('No master or source read');},async head(path){heads.push(path);return path===key?{customMetadata:{revision:'current-v232'}}:null;}}};
  const response=await privateListingQueryV151(new Request('https://internal.invalid/',{method:'POST',headers:{'x-js-query-warm-v152':'1'},body:JSON.stringify({revision:'current-v232',spec:{mode}})}),env,{});
  assert.equal(response.status,204);assert.deepEqual(heads,[key]);assert.deepEqual(reads,['api-cache/revision/listings.json']);

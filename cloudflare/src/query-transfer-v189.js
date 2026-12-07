@@ -22,9 +22,13 @@ async function storeCompressedV189(bucket,key,source,revision,originalKey){
   }catch(error){await upload.abort().catch(()=>{});throw error;}
   finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
 }
+export function queryViewKey(mode){
+  return 'api-cache/query-view-v310-'+mode+'.json';
+}
+
 export function queryTransferKeyV189(mode){
   if(!['building_sale','land_sale'].includes(mode))throw failure('매매 조회 범위를 확인해 주세요.',400);
-  return 'api-cache/query-view-'+(mode==='building_sale'?'v184-':'v215-')+mode+'.json';
+  return queryViewKey(mode);
 }
 // Derived compressed bytes only. The original prepared projection is retained;
 // no writable master, advertisement or collection state is changed.

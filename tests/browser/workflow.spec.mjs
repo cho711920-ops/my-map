@@ -79,7 +79,7 @@ test("both screen sizes share the market and sale-filter controls", async ({page
   await listView(page, isMobile);
   await expect(page.locator("#list .item")).toHaveCount(1);
   await expect(page.locator("#list")).toContainText("테스트 건물매매");
-  const trigger = page.locator(isMobile ? '#jsMobileSearchFormV1 [data-mobile-action="filter"]' : "#detailBtn");
+  const trigger = {click: () => openDetailedFilters(page)};
   await trigger.click();
   const price = page.locator(isMobile ? "#v6DetailSheet_minDeposit" : "#minDeposit");
   await expect(price).toHaveAttribute("placeholder", /매매가/);
@@ -90,11 +90,11 @@ test("both screen sizes share the market and sale-filter controls", async ({page
     await page.locator("#saleLandMin").fill("9999");
     await page.keyboard.press("Escape");
     await expect(page.locator("#v6DetailSheetPortal")).not.toHaveClass(/open/);
-    await expect(trigger).toBeFocused();
+    await expect(page.locator('[data-mobile-view="more"]')).toBeFocused();
     await expect(page.locator("#detailFilter #saleFiltersV1")).toHaveCount(1);
     await expect(page.locator("#saleLandMin")).toHaveValue("");
   } else {
-    await trigger.click();
+    await page.locator("#detailFilter .detail-close-v313").click();
   }
   await market(page, isMobile).selectOption("land_sale");
   await trigger.click();
@@ -175,3 +175,4 @@ test("desktop to mobile resizing preserves the visible keyword and market", asyn
   await expect(page.locator("#list .item")).toHaveCount(1);
   await expect(page.locator("#list")).toContainText("테스트 건물매매");
 });
+import {openDetailedFilters} from './open-detailed-filters.mjs';

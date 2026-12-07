@@ -11,7 +11,10 @@ const collector = fs.readFileSync("cloudflare/src/collector-api.js", "utf8");
 
 assert.match(html, /<title>J S 부 동 산<\/title>/);
 assert.match(auth, /<h1 id="jsAuthTitle">JS부동산<\/h1>/);
-assert.ok(html.indexOf('id="detailBtn"') < html.indexOf('id="topResetBtn"'));
+assert.ok(html.indexOf('class="customer-shortcut-v287"') < html.indexOf('id="listToolbar"'));
+assert.match(html, /id="listMasterCheckbox"[\s\S]*?id="listSearchV313"[\s\S]*?id="typeFilter"/);
+assert.match(html, /id="mapQuickPopoverMoreV249"[^>]*>\s*<button id="detailBtn"/);
+assert.doesNotMatch(html, /id="topResetBtn"/);
 assert.match(unifiedCss, /grid-template-columns:\s*92px minmax\(0, 1fr\) !important/);
 assert.match(unifiedCss, /grid-template-columns:\s*minmax\(500px, 600px\) max-content !important/);
 assert.match(css, /--cluster-fill:\s*rgba\(35, 132, 245, \.52\)/);

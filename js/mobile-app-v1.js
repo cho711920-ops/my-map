@@ -111,7 +111,6 @@
         '<form class="jsm-search-v1" id="jsMobileSearchFormV1">' +
           '<select id="jsMobileTradeModeV1" aria-label="매물 시장"><option value="lease">상가임대</option><option value="building_sale">건물매매</option><option value="land_sale">토지매매</option></select>' +
           '<input id="jsMobileKeywordV1" type="search" aria-label="지역, 건물 또는 호실 검색" autocomplete="off" placeholder="지역 · 건물 · 호실 검색">' +
-          '<button type="button" data-mobile-action="filter" aria-label="상세 필터">' + icon("filter") + '</button>' +
           '<a class="customer-shortcut-v287" href="https://js-customer-call-notes.cubiccake256.chatgpt.site/" target="_blank" rel="noopener noreferrer" aria-label="고객관리 (새 탭)" title="고객관리 (새 탭)">고객관리</a>' +
         '</form>' +
       '</header>' +
@@ -131,7 +130,8 @@
           '<div class="jsm-more-grid-v1">' +
             moreButton("favorites", "찜목록", "저장한 매물", "heart") +
             moreButton("dashboard", "운영현황", "수집·검증 현황", "chart") +
-            moreButton("filter", "상세필터", "금액·평수·층", "filter") +
+            moreButton("filter", "상세 조건", "금액·평수·층", "filter") +
+            moreButton("site-notes", "현장 메모 핀", "지도에 표시·숨기기", "map") +
             moreButton("reset", "검색 초기화", "전체 매물 보기", "map") +
           '</div>' +
         '</section>' +
@@ -328,8 +328,14 @@
     if (action === "quick-add" && typeof global.openQuickAddModal === "function") global.openQuickAddModal();
     if (action === "filter") {
       closeMoreForNavigation();
+      chrome.querySelector('[data-mobile-view="more"]')?.focus({preventScroll: true});
       var detailButton = document.getElementById("detailBtn");
       if (detailButton) detailButton.click();
+    }
+    if (action === "site-notes") {
+      closeMoreForNavigation();
+      setView("map");
+      document.getElementById("mapSiteNotesV313")?.click();
     }
     if (action === "favorites" && typeof global.openListManager === "function") {
       closeMoreForNavigation();

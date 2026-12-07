@@ -106,7 +106,8 @@
       packet:framePacket};
   }
   function restoreInitial(current){
-    var account=owner(),fence=epoch(),mode=global.JSListingTradeV1?.getMode?.()||document.getElementById('listingTradeModeSelectV1')?.value||'lease';
+    var account=owner(),fence=epoch(),mode=global.JSListingTradeV1?.getMode?.()||
+      document.documentElement.dataset.listingTradeMode||document.getElementById('listingTradeModeSelectV1')?.value||'lease';
     if(!account||!global.indexedDB)return Promise.resolve(false);
     return new Promise(function(resolve){
       var open=indexedDB.open('js-query-scopes-v152',1),database=null,finished=false;

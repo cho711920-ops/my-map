@@ -59,6 +59,54 @@ for(const layout of ['default','tablet'])test('v242 frequent selection actions s
 });
 function response(primary,duplicates){return {ok:true,persisted:true,consolidated:duplicates.length,primaryPropertyId:primary,duplicatePropertyIds:duplicates,
  affectedPropertyIds:[primary,...duplicates],keyMap:Object.fromEntries(duplicates.map(id=>['property:'+id,'property:'+primary]))};}
+for(const action of ['selected','original','whole','separate'])test('pending '+action+' leaves an unrelated detail usable even without a preview',async({page,context,isMobile})=>{
+ await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+ await setup(page,isMobile);
+ const source='FIXTURE-LEASE-1',target='FIXTURE-LEASE-2',neighbor='UNRELATED-PENDING-DETAIL';
+ await page.evaluate(id=>{
+   const copy={...allItems[0],propertyId:id,key:'property:'+id, name:'다른 매물'};
+   allItems.push(copy);showList(allItems.filter(i=>i.tradeType==='lease'));
+ },neighbor);
+ const writes=[];
+ let release;const gate=new Promise(resolve=>{release=resolve;});
+ await page.route('**/api/data',async route=>{
+   if(route.request().method()!=='POST')return route.fallback();
+   const body=route.request().postDataJSON();
+   if(!['moveOriginalListing','consolidateExistingMasters'].includes(body.action))return route.fallback();
+   writes.push(body);await gate;
+   if(action==='selected')return route.fulfill({json:response(target,[source])});
+   return route.fulfill({status:409,json:{ok:false,message:'가상 저장 충돌'}});
+ });
+ await page.route('**/api/data?*',route=>new URL(route.request().url()).searchParams.get('action')==='mutationStatus'?route.fulfill({json:{ok:true,ready:false}}):route.fallback());
+ try{
+   if(action==='selected'){
+     for(const id of [source,target])await page.locator('#list [data-property-id="'+id+'"] .action-select-check').check();
+     await page.locator('#mergeSelectedListingsBtnV99').click();
+     await page.locator('input[value="'+target+'"]').check();
+     await routeScoped(page,[]);
+     await page.locator('#selectedMergeDialogV99 [data-submit]').click();
+     await expect(page.locator('#selectedMergeDialogV99')).not.toBeVisible();
+   }else{
+     page.on('dialog',event=>event.accept());
+     await page.evaluate(({source,action})=>{
+       JSUnifiedListingsV8.open(source);
+       if(action==='whole')JSUnifiedListingsV8.startWholeMasterMove(source);
+       else if(action==='original')JSUnifiedListingsV8.startMove('FIXTURE-LEASE-1-ORIGINAL',1);
+       else void JSUnifiedListingsV8.separate('FIXTURE-LEASE-1-ORIGINAL',1);
+     },{source,action});
+     if(action!=='separate')await page.evaluate(target=>JSUnifiedListingsV8.handleCardClick(allItems.find(i=>i.propertyId===target)),target);
+     await expect(page.locator('#unifiedMoveBannerV8')).not.toBeVisible();
+   }
+   await expect.poll(()=>writes.length).toBe(1);
+   await expect(page.locator('#unifiedMergeNoticeV8139')).toContainText('저장 중');
+   await page.locator('#list [data-property-id="'+neighbor+'"] .item-address-text').click();
+   await expect.poll(()=>page.evaluate(id=>JSUnifiedListingsV8.isOpenForProperty(id),neighbor)).toBe(true);
+   release();
+   await expect(page.locator('#unifiedMergeNoticeV8139')).toContainText(action==='selected'?/완료|동기화/:/가상 저장 충돌/);
+   expect(await page.evaluate(id=>JSUnifiedListingsV8.isOpenForProperty(id),neighbor)).toBe(true);
+   expect(writes).toHaveLength(1);
+ }finally{release();}
+});
 async function routeScoped(page,readActions){
  await page.route('**/api/data?*',async route=>{
    const url=new URL(route.request().url()),action=url.searchParams.get('action');readActions.push(action);

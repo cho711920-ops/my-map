@@ -18,6 +18,7 @@
   var navigationReadsV228=new Set();
   var catalogReadsV232=new Map(),preparedFiltersV232=new WeakMap();
   var availabilityJobsV259=new Map(),availabilityRowsV259=new WeakMap();
+  var defaultNavigationV316=new WeakSet(),pendingFilterV316=null,typeBasisV316='';
   function cancelOtherMarketProjectionV228(mode){catalogReadsV232.forEach(function(job){if(job.mode!==mode||job.account!==owner()||job.fence!==storageEpoch())job.controller.abort();});projectionReadsV228.forEach(function(job){
     if(job.mode!==mode||job.account!==owner()||job.fence!==storageEpoch())job.controller.abort();
   });navigationReadsV228.forEach(function(job){if(job.mode!==mode||job.account!==owner()||job.fence!==storageEpoch())job.controller.abort();});}
@@ -27,10 +28,16 @@
   var stateWritesV225=0,stateWaitersV225=[];
   function stateSlotV225(){return new Promise(function(resolve){function start(){stateWritesV225++;var released=false;resolve(function(){if(released)return;released=true;stateWritesV225--;stateWaitersV225.shift()?.();});}if(stateWritesV225<3)start();else stateWaitersV225.push(start);});}
   function paintMutationV225(){var before=global.preserveActionSelectionDuringRender;global.preserveActionSelectionDuringRender=true;try{global.applyFilter();}finally{global.preserveActionSelectionDuringRender=before;}paintStatePendingV225();}
-  function sourcePreviewV225(row){var change=sourceChangesV225.get(row?.previewOperationV225);return change?.account===owner()&&change.rows.some(function(value){return value.propertyId===row.propertyId;})?change:null;}
+  function sourceWritePendingV323(id){
+    if(!id||!sourceChangesV225.size)return null;
+    var account=owner(),key=String(id);
+    for(var change of sourceChangesV225.values())if(change.account===account&&change.ids.includes(key))return change;
+    return null;
+  }
+  function sourcePreviewV225(row){var change=sourceChangesV225.get(row?.previewOperationV225);return change?.account===owner()&&change.rows.some(function(value){return value.propertyId===row.propertyId;})?change:sourceWritePendingV323(row?.propertyId);}
   function previewByIdV225(id){var found=null;sourceChangesV225.forEach(function(change){if(change.account===owner())found=change.rows.find(function(row){return String(row.propertyId)===String(id);})||found;});return found;}
   function overlaySourcesV225(rows){
-    sourceChangesV225.forEach(function(change){if(change.account!==owner()||change.signature!==JSON.stringify(spec()))return;
+    sourceChangesV225.forEach(function(change){if(change.lockOnly||change.account!==owner()||change.signature!==JSON.stringify(spec()))return;
       var replacements=new Map(change.rows.map(function(row){return[String(row.propertyId),row];})),extra=change.rows.filter(function(row){return !change.ids.includes(String(row.propertyId));}),inserted=false;
       rows=rows.flatMap(function(row){if(!change.ids.includes(String(row.propertyId)))return[row];var next=replacements.has(String(row.propertyId))?[replacements.get(String(row.propertyId))]:[];if(!inserted){inserted=true;next=next.concat(extra);}return next;});
     });return rows;
@@ -52,27 +59,32 @@
     if(!active())return null;
     var view=controller.snapshot(),who=owner(),token='source-preview-'+global.crypto.randomUUID(),target=String(settings.targetId||''),ids=(settings.sourceIds||[]).map(String);
     if(!ids.length&&settings.originalId){var found=(global.allItems||[]).find(function(item){return(item.unifiedAllOriginalsV1||[]).some(function(ad){return ad.originalId===settings.originalId;});});if(found)ids=[String(found.propertyId)];}
-    if(!ids.length||ids.some(function(id){return !view.byId.has(id);})||target!=='NEW'&&!view.byId.has(target))return null;
+    if(!ids.length||!target)return null;
     var affected=Array.from(new Set(ids.concat(target==='NEW'?[]:[target])));
-    if(affected.some(function(id){return stateChangesV225.get(id)?.pending;})||Array.from(sourceChangesV225.values()).some(function(change){return change.account===who&&change.ids.some(function(id){return affected.includes(id);});}))throw new Error('이 매물의 이전 변경을 저장 중입니다.');
-    var preview=[];
+    if(affected.some(function(id){return stateChangesV225.get(id)?.pending||global.memoSavePendingKeysV655?.['property:'+id]||global.propertyEditPendingV226?.has(id)||sourceWritePendingV323(id);}))throw new Error('이 매물의 이전 변경을 저장 중입니다.');
+    var preview=[], parents=master(ids[0])?.unifiedAllOriginalsV1||[];
+    var moving=settings.whole?null:parents.find(function(ad){return ad.originalId===settings.originalId;});
+    var lockOnly=ids.some(function(id){return !view.byId.has(id);})||target!=='NEW'&&!view.byId.has(target)||!settings.whole&&!moving;
     function row(value,id){return Object.assign({},overlayStateV225(value),{propertyId:id,key:'property:'+id,queryRowV152:true,previewOperationV225:token,queryGroupKeyV152:'',wholeBuildingMembersV55:undefined});}
-    if(settings.whole){
-      var primary=view.byId.get(target),count=affected.reduce(function(total,id){return total+Number(view.byId.get(id)?.queryMatchedOriginalCountV152||view.byId.get(id)?.unifiedOriginalCountV8||0);},0);
-      preview.push(Object.assign(row(primary,target),{queryMatchedOriginalCountV152:count,unifiedOriginalCountV8:count}));
-    }else{
-      var parent=master(ids[0]),originals=parent?.unifiedAllOriginalsV1||[],moving=originals.find(function(ad){return ad.originalId===settings.originalId;});
-      if(!moving)return null;
-      var remaining=originals.filter(function(ad){return ad.originalId!==settings.originalId;});
+    if(!lockOnly&&settings.whole){
+      var primary=row(view.byId.get(target),target),selected=affected.map(function(id){return overlayStateV225(view.byId.get(id));});
+      var count=selected.reduce(function(total,item){return total+Number(item.queryMatchedOriginalCountV152||item.unifiedOriginalCountV8||0);},0);
+      if(primary.state!=='계약완료'&&selected.some(function(item){
+        return item.state!=='계약완료'&&item.state!=='보류'&&(global.isConfirmedVisitItem(item)||
+          !global.isFieldVisitItem(item)&&global.isGongsilBoxItem(item));
+      }))primary.state='확인';
+      preview.push(Object.assign(primary,{queryMatchedOriginalCountV152:count,unifiedOriginalCountV8:count}));
+    }else if(!lockOnly){
+      var parent=master(ids[0]),remaining=parents.filter(function(ad){return ad.originalId!==settings.originalId;});
       if(remaining.length){var projected=global.getFilteredItems({items:[Object.assign({},parent,{unifiedAllOriginalsV1:remaining})],queryLegacyV152:true,ignoreMapBounds:true,includeUnlocated:true})[0];if(projected)preview.push(row(projected,ids[0]));}
       if(target==='NEW'){
         var newId='pending-'+global.crypto.randomUUID(),newRow=global.JSUnifiedListingsV8.filterItemForView(Object.assign({},parent,{unifiedAllOriginalsV1:[moving]}),function(){return true;},'active');previewIdsV225.add(newId);
         preview.push(Object.assign(row(newRow,newId),{queryMatchedOriginalCountV152:1,unifiedOriginalCountV8:1,querySelectedOriginalIdV152:moving.originalId,querySelectedPhotoCountV157:Number(moving.photoCount)||null}));
       }else{var targetRow=view.byId.get(target),n=Number(targetRow.queryMatchedOriginalCountV152||targetRow.unifiedOriginalCountV8||0)+1;preview.push(Object.assign(row(targetRow,target),{queryMatchedOriginalCountV152:n,unifiedOriginalCountV8:n}));}
     }
-    var change={account:who,mode:view.spec.mode,signature:view.signature,ids:affected,rows:preview,proofs:new Map(affected.map(function(id){return[id,view.byId.get(id)?.sourceSnapshotKey];})),label:settings.whole?'병합':target==='NEW'?'분리':'원본 이동',saved:false};
-    sourceChangesV225.set(token,change);paintMutationV225();
-    return {saved:function(){change.saved=true;paintStatePendingV225();},finish:function(){sourceChangesV225.delete(token);if(who===owner()){if(!change.saved)global.includeSeparatedMasterInPinnedSelectionV225?.(ids[0],ids[0],change.rows.filter(function(row){return previewIdsV225.has(String(row.propertyId));}).map(function(row){return row.propertyId;}));paintMutationV225();}}};
+    var change={account:who,mode:view.spec.mode,signature:view.signature,ids:affected,rows:preview,lockOnly:lockOnly,proofs:new Map(affected.map(function(id){return[id,view.byId.get(id)?.sourceSnapshotKey];})),label:settings.whole?'병합':target==='NEW'?'분리':'원본 이동',saved:false};
+    sourceChangesV225.set(token,change);if(lockOnly)paintStatePendingV225();else paintMutationV225();
+    return {saved:function(){change.saved=true;paintStatePendingV225();},finish:function(){if(!sourceChangesV225.delete(token)||who!==owner())return;if(!lockOnly&&!change.saved)global.includeSeparatedMasterInPinnedSelectionV225?.(ids[0],ids[0],change.rows.filter(function(row){return previewIdsV225.has(String(row.propertyId));}).map(function(row){return row.propertyId;}));if(lockOnly)paintStatePendingV225();else paintMutationV225();}};
   }
   function overlayStateV225(row){
     var change=stateChangesV225.get(String(row.propertyId));
@@ -119,8 +131,9 @@
         var item=master(entry.id);if(item)item.state=next;
         try{Promise.resolve(global.JSInitialListingsCacheV1?.commitItem(item||{propertyId:entry.id},receipt)).catch(function(error){console.warn('상태 저장 후 기기 캐시 갱신 지연',error.message);});}
         catch(error){console.warn('상태 저장 후 기기 캐시 갱신 지연',error.message);}
-      }catch(error){failed.push(entry.id);if(stateChangesV225.get(entry.id)===entry){if(entry.previous?.account===account)stateChangesV225.set(entry.id,entry.previous);else stateChangesV225.delete(entry.id);}console.warn('선택 매물 상태 저장 확인 지연',error.message);}
-      finally{releaseSlot();if(owner()===account){paintMutationV225();}}
+        paintStatePendingV225();
+      }catch(error){failed.push(entry.id);if(stateChangesV225.get(entry.id)===entry){if(entry.previous?.account===account)stateChangesV225.set(entry.id,entry.previous);else stateChangesV225.delete(entry.id);}if(owner()===account)paintMutationV225();console.warn('선택 매물 상태 저장 확인 지연',error.message);}
+      finally{releaseSlot();}
     }}));}finally{end();}
     if(owner()!==account)return false;
     global.selectedPrintKeys=(global.selectedPrintKeys||[]).filter(function(key){return !rows.some(function(row){return saved.includes(String(row.propertyId))&&global.actionSelectionKeyV660(row)===key;});});
@@ -166,7 +179,7 @@
   function owner(){return String(global.JSAuthenticatedAccountEmail||'').trim().toLowerCase();}
   function epochKey(){return 'js-query-epoch-v152:'+owner();}
   function storageEpoch(){try{return localStorage.getItem(epochKey())||'';}catch{return '';}}
-  function spec(){var filters={},mode=global.JSListingTradeV1?.getMode()||'lease';inputs.forEach(function(id){
+  function spec(){var filters={},mode=global.JSListingTradeV1?.getMode()||document.documentElement.dataset.listingTradeMode||'lease';inputs.forEach(function(id){
       var value=id==='sortFilter'?'latest':String(document.getElementById(id)?.value||'');
       if(id==='keyword')value=global.JSBuildingRegistryV164?.searchKeyword(value)??value;
       // A comma-formatted price must not reuse a pre-fix unbounded query cache.
@@ -343,6 +356,8 @@
   }
   async function firstFilterPacketV232(value,revalidate){
     var account=owner(),fence=storageEpoch(),signature=JSON.stringify(value),abort=new AbortController();
+    var job={signature:signature,controller:abort};
+    pendingFilterV316=job;
     var local=completeFirstFilterV238(value,revalidate);
     // A first filter needs the small matching result, not the entire catalog.
     // A prepared-only miss cannot start a full source reconstruction.
@@ -354,7 +369,7 @@
     });
     try{return await Promise.any([local,compact]);}
     catch(error){throw error.errors?.find(function(value){return value.name!=='AbortError'&&value.status!==425;})||error.errors?.[0]||error;}
-    finally{abort.abort();}
+    finally{if(pendingFilterV316===job)pendingFilterV316=null;abort.abort();}
   }
   async function completeFirstFilterV238(value,revalidate){
     // Changing a filter while default navigation is in flight must not abandon
@@ -393,6 +408,8 @@
       if(base.recentQueryBaseV154||base.perPropertyOverridesV152)throw error;
       packet=await catalogPacketForV232(base,baseSpec);
     }
+    if(JSON.stringify(value)!==JSON.stringify(spec()))
+      throw new DOMException('이전 필터 조건이 변경되었습니다.','AbortError');
     var prepared=global.JSQueryNumericV177.prepare(packet);
     if(!prepared||prepared.mode!==value.mode||account!==owner()||fence!==storageEpoch()||value.mode!==spec().mode)throw Error('필터 준비 기준이 변경되었습니다.');
     var result=global.JSQueryNumericV177.filter(prepared,value);if(!result)throw Error('필터 조건을 확인하지 못했습니다.');
@@ -449,7 +466,7 @@
       }}
     if(deferred)packet=await catalogBasisV291(view.packet);
     else if(filteredV238){var base=await remoteQuery(baseSpec);packet=base.numericCatalogV177?base:await catalogBasisV291(base);}
-    else packet=await global.JSDataAccessV6.read('listingQuery',{spec:baseSignature},{cache:'no-store',signal:projectionControllerV228.signal,priority:'low'});
+    else packet=await catalogBasisV291(view.packet);
     if(!eligible()){document.documentElement.dataset.queryNumericPreparationV220='authority-after-read';return;}
     var preparedView=global.JSQueryCollectionV152.decode(packet);
     // The follow-up can prepare filters only for this exact complete view.
@@ -474,9 +491,23 @@
     return true;
     }catch(error){document.documentElement.dataset.queryNumericPreparationV220='failed';document.documentElement.dataset.queryNumericErrorV232=String(error.message||error.name).slice(0,160);throw error;}finally{projectionJobsV220.delete(job);projectionReadsV228.delete(job);}
   }
+  function numericBasisProblemV308(saved,current){
+    if(!saved)return 'absent';
+    if(!current?.fresh||current.overridden)return 'unverified';
+    if(current.revision!==saved.revision)return 'revision';
+    if(saved.account!==owner())return 'account';
+    return saved.fence!==storageEpoch()?'save-fence':'';
+  }
+  function canApplyLeaseRangesV308(values){
+    if(!enabled()||numericBasisProblemV308(numericCatalogV177,controller?.snapshot()))return false;
+    var value=spec();
+    if(value.mode!=='lease'||numericCatalogV177.prepared.mode!==value.mode)return false;
+    Object.assign(value.filters,values);
+    return global.JSQueryNumericV177?.supported(value)===true;
+  }
   function numericPacketV177(value){
     var saved=numericCatalogV177,current=controller?.snapshot();
-    var reason=!saved?'absent':!current?.fresh||current.overridden?'unverified':current.revision!==saved.revision?'revision':saved.account!==owner()?'account':saved.fence!==storageEpoch()?'save-fence':'';
+    var reason=numericBasisProblemV308(saved,current);
     if(reason){document.documentElement.dataset.queryNumericMissV220=reason;return null;}
     var signature=JSON.stringify(value);
     if(saved.signature===signature)return saved.packet;
@@ -510,6 +541,34 @@
     }finally{navigationReadsV228.delete(job);}})();
   }
   function ownedPacketV193(packet){return!!packet&&parcelOwnersV193.get(packet)===owner()&&String(packet.clientCacheEpochV152||'')===storageEpoch();}
+  function listingMemoScopeV315(){
+    var view=controller?.snapshot(),account=owner();
+    return account&&view?.revision&&hasCurrentData()
+      ? JSON.stringify([account,storageEpoch(),view.spec.mode,view.revision]) : '';
+  }
+  async function readKeywordIdsV315(value,revision,signal){
+    var result=await global.JSDataAccessV6.read('listingQuery',{
+      spec:JSON.stringify(value),keyword:'289',basis:revision
+    },{cache:'no-store',signal:signal,priority:'high'});
+    if(result?.ok!==true||result.keywordIdsV289!==true||result.revision!==revision||result.mode!==value.mode||
+      !Array.isArray(result.rows)||result.total!==result.rows.length||result.rows.length>50000)throw Error('Invalid search basis');
+    return result.rows;
+  }
+  async function searchListingMemosV315(term,signal){
+    var scope=listingMemoScopeV315(),view=controller?.snapshot();
+    if(!scope)throw new DOMException('Search changed','AbortError');
+    // This response carries only memo hits and source proofs. The sidebar
+    // intersects them with its current map, filters and selected cards.
+    var value={mode:view.spec.mode,filters:{keyword:term,sortFilter:'latest'},hideDone:true};
+    var rows=await readKeywordIdsV315(value,view.revision,signal),matches=new Map();
+    if(scope!==listingMemoScopeV315())throw new DOMException('Search changed','AbortError');
+    for(var row of rows){
+      if(!Array.isArray(row)||row.length!==3||typeof row[0]!=='string'||!row[0]||matches.has(row[0])||
+        !/^sha256-v1:[a-f0-9]{64}$/.test(row[1])||row[2]!==1)throw Error('Invalid memo match');
+      matches.set(row[0],row[1]);
+    }
+    return matches;
+  }
   function keywordPacketV289(value){
     var keyword=String(value.filters.keyword||'').trim(),groups=keyword.split(',').map(function(s){return s.trim();}).filter(Boolean);
     var terms=Array.from(new Set(keyword.toLowerCase().split(/[,\s]+/).filter(Boolean)));
@@ -522,11 +581,10 @@
     var job={mode:value.mode,account:account,fence:fence,controller:new AbortController()};navigationReadsV228.add(job);
     document.documentElement.dataset.queryKeywordIdsV289='pending';
     return (async function(){try{
-      var ids=await global.JSDataAccessV6.read('listingQuery',{spec:signature,keyword:'289',basis:revision},{cache:'no-store',signal:job.controller.signal,priority:'high'});
+      var ids=await readKeywordIdsV315(value,revision,job.controller.signal);
       if(account!==owner()||fence!==storageEpoch()||signature!==JSON.stringify(spec())||numericCatalogV177!==saved||controller?.snapshot()?.revision!==revision)throw new DOMException('Search changed','AbortError');
-      if(ids?.ok!==true||ids.keywordIdsV289!==true||ids.revision!==revision||ids.mode!==value.mode||!Array.isArray(ids.rows)||ids.total!==ids.rows.length||ids.rows.length>50000)throw Error('Invalid search basis');
       var expected=new Map(saved.prepared.rows.map(function(row){return[row.propertyId,row.sourceSnapshotKey];})),seen=new Set(),memos=new Map(),repairs=[];
-      ids.rows.forEach(function(row){
+      ids.forEach(function(row){
         if(!Array.isArray(row)||row.length!==3||typeof row[0]!=='string'||!row[0]||seen.has(row[0])||!/^sha256-v1:[a-f0-9]{64}$/.test(row[1])||!Number.isSafeInteger(row[2])||row[2]<0||row[2]>=Math.pow(2,terms.length))throw Error('Invalid search identity');
         seen.add(row[0]);if(!expected.has(row[0]))return;
         if(expected.get(row[0])!==row[1]){repairs.push(row[0]);return;}
@@ -612,6 +670,7 @@
     if(settings?.revalidateV232)return prepareFilter?firstFilterPacketV232(value,true):remoteQuery(value);
     var queryOwnerV193=owner(),queryFenceV193=storageEpoch();
     var numeric=numericPacketV177(value);if(numeric)return numeric;
+    var verified=verifiedDefaultNavigationV316(value);if(verified)return verified;
     var industry=industryPacketV238(value);if(industry)return industry;
     var parcel=localParcelPacketV193(value);if(parcel)return parcel;
     var keywordPacket=keywordPacketV289(value);if(keywordPacket)return keywordPacket;
@@ -678,6 +737,12 @@
     preserveType(selected);return applied;
   }
   function rememberBase(key,packet){parcelOwnersV193.set(packet,owner());baseViews.delete(key);baseViews.set(key,packet);while(baseViews.size>9)baseViews.delete(baseViews.keys().next().value);}
+  function verifiedDefaultNavigationV316(value){
+    if(!availabilityBaseSpecV259(value))return null;
+    var signature=JSON.stringify(value),current=controller?.snapshot(),packet=baseViews.get(signature);
+    return current?.fresh&&current.signature!==signature&&!current.overridden&&ownedPacketV193(packet)&&
+      packet.revision===current.revision&&defaultNavigationV316.has(packet)?packet:null;
+  }
   var database=null;
   function db(){if(database)return database;database=new Promise(function(resolve){
     if(!global.indexedDB)return resolve(null);
@@ -789,7 +854,10 @@
           parcelOwnersV193.set(preparedFilter.prepared.packet,owner());rememberBase(preparedFilter.baseSignatureV232,preparedFilter.prepared.packet);
           cache.writeCatalogV220(owner(),Object.assign({},view,{signature:preparedFilter.baseSignatureV232,spec:baseSpecV232(view.spec),packet:preparedFilter.prepared.packet}),function(){return controller?.snapshot()===view&&preparedFilter.account===owner()&&preparedFilter.fence===storageEpoch();}).catch(function(){});
         }else if(view.packet.numericLocalV177!==true)installNumericV177(view);
-        if(!view.spec.filters.keyword&&Object.keys(view.spec.filters).every(function(name){return name==='sortFilter'||!view.spec.filters[name];}))rememberBase(view.signature,view.packet);
+        if(!view.spec.filters.keyword&&Object.keys(view.spec.filters).every(function(name){return name==='sortFilter'||!view.spec.filters[name];})){
+          rememberBase(view.signature,view.packet);
+          if(!flags.cached&&view.fresh&&!view.overridden&&availabilityBaseSpecV259(view.spec))defaultNavigationV316.add(view.packet);
+        }
         global.jsListingsCompleteBaseV1=false;global.jsListingsRevisionV682=view.revision;global.jsListingsDatasetScopeV123='query-v152';
         global.isLoadingSheet=false;global.pendingAutoUpdate=false;
         clearTimeout(retryTimer);if(!flags.cached)retries=0;freshness(flags.cached||view.recent?'checking':view.overridden?'per-property':'verified');
@@ -797,7 +865,10 @@
         document.documentElement.dataset.queryMasterCountV152=String(view.rows.length);
         if(typeof global.setListingsLoadStatusV65==='function')global.setListingsLoadStatusV65('ready');
         var selectedType=document.getElementById('typeFilter')?.value;
-        global.updateTypeOptions?.(view.rows.concat(global.allItems||[]));preserveType(selectedType);
+        var typeBasis=JSON.stringify([owner(),storageEpoch(),view.spec.mode,view.revision]);
+        global.updateTypeOptions?.(view.rows.concat(global.allItems||[]),
+          !availabilityBaseSpecV259(view.spec)&&typeBasis===typeBasisV316);
+        typeBasisV316=typeBasis;preserveType(selectedType);
         var before=(global.allItems||[]).map(function(item){return {propertyId:item.propertyId,key:item.key,sheetRow:item.sheetRow};});
         (global.allItems||[]).forEach(function(item){var nav=view.byId.get(String(item.propertyId));
           if(nav&&nav.sourceSnapshotKey===item.sourceSnapshotKey)item.sheetRow=nav.sheetRow;});
@@ -836,20 +907,21 @@
     if(Number(global.newListingDays||0)===1)return Promise.resolve(true);
     var core=setup(),value=spec(),signature=JSON.stringify(value);
     cancelOtherMarketProjectionV228(value.mode);
+    if(pendingFilterV316&&(pendingFilterV316.signature!==signature||force))pendingFilterV316.controller.abort();
     if((force||mergeReadsV211)&&verificationBatchesV210&&hasCurrentData()){verificationRefreshV210=true;return Promise.resolve(true);}
     if(loading&&loading.signature===signature&&!force)return loading.promise;
     if(core.snapshot()?.signature!==signature&&filterPaintV220?.signature!==signature){filterPaintV220={signature:signature,started:performance.now(),account:owner(),fence:storageEpoch()};
       document.documentElement.dataset.queryFilterPaintV220='waiting';delete document.documentElement.dataset.queryFilterListMsV220;delete document.documentElement.dataset.queryFilterPhotosMsV220;}
     if(force){initialWarm=null;}
     global.isLoadingSheet=true;global.jsListingsCompleteBaseV1=false;
-    if(!hasCurrentData()&&(force||!numericPacketV177(value)&&!localParcelPacketV193(value)&&!availabilityCachedV259(value))){
+    var localNumeric=!force&&(numericPacketV177(value)||verifiedDefaultNavigationV316(value)||localParcelPacketV193(value)||availabilityCachedV259(value));
+    if(!hasCurrentData()&&!localNumeric){
       global.jsInitialFullListingsLoadingV1=true;global.setListingsLoadStatusV65?.('loading');
       if(core.snapshot()){
         global.currentItems=[];global.showList?.([]);global.drawItems?.([]);
         var title=document.getElementById('mapListTitleV1');if(title)title.textContent='선택한 조건의 목록 확인 중';
       }
     }
-    var localNumeric=!force&&(numericPacketV177(value)||localParcelPacketV193(value)||availabilityCachedV259(value));
     // A just-completed local catalog supersedes a same-condition remote read
     // that may still be waiting. Its late response keeps the normal token guard.
     var task=core.load(value,{force:!!force||!!localNumeric,revalidateV232:!!force,cache:!localNumeric}).finally(function(){if(loading?.promise===task){loading=null;global.isLoadingSheet=false;
@@ -857,7 +929,7 @@
     loading={signature:signature,promise:task};return task;
   }
   function filtered(options){var view=controller?.snapshot();return view&&view.spec.mode!==spec().mode?[]:localRows(view,options);}
-  function ready(item){return idsFor([item]).every(function(id){return confirmed.has(id)||controller?.ready(id);});}
+  function ready(item){return !sourcePreviewV225(item)&&idsFor([item]).every(function(id){return confirmed.has(id)||controller?.ready(id);});}
   function materialize(item){
     if(sourcePreviewV225(item))return null;
     if(!item?.queryRowV152)return item;
@@ -931,7 +1003,7 @@
   var phoneCardsV171=new Map();
   var memoCardsV227=new Map();
   var interactiveQueueV230=new Map(),interactiveTimerV230=0,interactiveBusyV230=0,detailQueueV230=[],detailBusyV230=false,detailPreparedV230=new Map();
-  function sourceGesturePendingV230(){return global.JSUnifiedListingsV8?.hasPendingMoveV225?.()||Array.from(sourceChangesV225.values()).some(function(change){return change.account===owner()&&!change.saved;});}
+  function sourceGesturePendingV230(){return global.JSUnifiedListingsV8?.hasPendingMoveV225?.();}
   function detailCurrentV232(entry,id){var current=controller?.snapshot();return hasCurrentData()&&entry.account===owner()&&entry.fence===storageEpoch()&&entry.proof===current?.byId.get(id)?.sourceSnapshotKey&&entry.view.spec.mode===current.spec.mode;}
   function detailKeyV232(account,id){return account+'|detail-v232|'+id;}
   function savedDetailV232(entry,id){return Promise.race([new Promise(function(_resolve,reject){setTimeout(function(){reject(Error('상세 저장소 읽기 지연'));},500);}),db().then(function(database){
@@ -958,7 +1030,7 @@
     var work=[];
     while(detailQueueV230.length&&work.length<6){
       var job=detailQueueV230.shift(),core=controller,id=String(job.item.propertyId);
-      if(job.account!==owner()||job.fence!==storageEpoch()||!hasCurrentData()||job.item.sourceSnapshotKey!==core?.snapshot()?.byId.get(id)?.sourceSnapshotKey||core.ready(id))continue;
+      if(job.account!==owner()||job.fence!==storageEpoch()||!hasCurrentData()||sourcePreviewV225(job.item)||job.item.sourceSnapshotKey!==core?.snapshot()?.byId.get(id)?.sourceSnapshotKey||core.ready(id))continue;
       var prior=detailPreparedV230.get(id);
       if(prior&&detailCurrentV232(prior,id))continue;
       work.push(job);
@@ -1014,7 +1086,7 @@
       var key=interactiveQueueV230.keys().next().value,job=interactiveQueueV230.get(key);interactiveQueueV230.delete(key);
       var card=Array.from(document.querySelectorAll('#list .item[data-property-id]')).find(function(node){return node.dataset.propertyId===String(job.item.propertyId);});
       var box=card?.getBoundingClientRect(),listBox=document.getElementById('list')?.getBoundingClientRect();
-      if(!box||!listBox||box.bottom<listBox.top||box.top>Math.min(listBox.bottom,innerHeight)||
+      if(!box||!listBox||sourcePreviewV225(job.item)||box.bottom<listBox.top||box.top>Math.min(listBox.bottom,innerHeight)||
         job.view!==controller?.snapshot()||job.account!==owner()||job.fence!==storageEpoch()||!hasCurrentData())continue;
       interactiveBusyV230++;
       (function(work){
@@ -1140,7 +1212,7 @@
       if(event.target.closest?.('.item-memo-panel'))return;
       if(global.JSUnifiedListingsV8?.hasPendingMoveV225?.()){global.JSUnifiedListingsV8.handleCardClick(item,event);return;}
       if(event.target.closest?.('.item-action-select'))return;
-      if(event.target.closest?.('.lease-state-button-v283,.lease-more-button-v283')){
+      if(event.target.closest?.('.lease-state-button-v283')){
         if(!hasCurrentData()||controller?.snapshot()?.byId.get(String(item.propertyId))?.sourceSnapshotKey!==item.sourceSnapshotKey){event.preventDefault();event.stopImmediatePropagation();}
         return;
       }
@@ -1267,7 +1339,7 @@
   }
   function guardIds(ids,run){
     if(!active())return false;
-    if(ids.some(function(id){return previewIdsV225.has(id)||!!previewByIdV225(id);}))return true;
+    if(ids.some(function(id){return previewIdsV225.has(id)||!!previewByIdV225(id)||!!sourceWritePendingV323(id);}))return true;
     var intent=++actionIntent;
     var view=controller.snapshot();
     var unknown=ids.map(String).filter(function(id){return !view.byId.has(id)&&
@@ -1461,11 +1533,13 @@
       sourceSnapshotKeys:keys,sourceSnapshotPropertyIds:ids,sourceSearchIds:search});
   }
   global.JSQueryListingsV152={enabled:enabled,active:active,needsQuery:needsQuery,hasCurrentData:hasCurrentData,load:load,filtered:filtered,materialize:materialize,prepareAvailabilityV259:prepareAvailabilityV259,
+    canApplyLeaseRangesV308:canApplyLeaseRangesV308,
+    listingMemoScopeV315:listingMemoScopeV315,searchListingMemosV315:searchListingMemosV315,
     dataEpochV299:function(){return owner()+'|'+storageEpoch()+'|'+String(controller?.snapshot()?.revision||indexView?.revision||'');},
     paintCachedPreview:function(current){var warm=previewWarm||initialCacheWarm;previewWarm=null;if(!enabled()||!warm)return Promise.resolve(false);
       return warm.promise.then(function(value){return warm.account===owner()&&warm.epoch===storageEpoch()&&global.JSQueryPreviewV154?.show(value,warm.signature,current)===true;}).catch(function(error){console.warn('초기 목록 캐시 읽기 실패',error.name,error.message);return false;});},
     prepare:prepare,ready:ready,prepareList:prepareList,prepareWindow:prepareDisplayed,canRenderSummary:canRenderSummary,bindSummaryCard:bindSummaryCard,
-    beginPropertyEditV225:beginPropertyEditV225,beginSourceMutationV225:beginSourceMutationV225,refreshMergeSelectionV276:refreshMergeSelectionV276,mutationRowV225:function(id){return controller?.snapshot()?.byId.get(String(id))||master(id);},
+    beginPropertyEditV225:beginPropertyEditV225,beginSourceMutationV225:beginSourceMutationV225,sourceWritePendingV323:sourceWritePendingV323,refreshMergeSelectionV276:refreshMergeSelectionV276,mutationRowV225:function(id){return controller?.snapshot()?.byId.get(String(id))||master(id);},
     setSelectedStateV225:setSelectedStateV225,beginVerificationBatchV210:beginVerificationBatchV210,prefetch:prefetch,warmClustersV159:warmClustersV159,navigationItems:navigationItems,lookup:lookup,guardKey:guardKey,
     editorContactsV227:phoneCardV171,memoItemV227:memoItemV227,contactEpochV171:contactEpochV171,guardIds:guardIds,guardSelected:guardSelected,selectedRows:selectedRows,readMastersForBuildingV164:readMastersForBuildingV164,poll:poll,afterMutation:afterMutation,metadata:metadata,typeItems:function(){return(indexView?.rows||[]).concat(global.allItems||[]);}};
   global.addEventListener('js-auth-required',function(){catalogReadsV232.forEach(function(job){job.controller.abort();});catalogReadsV232.clear();clearTimeout(interactiveTimerV230);interactiveTimerV230=0;interactiveQueueV230.clear();detailQueueV230.length=0;detailPreparedV230.clear();projectionReadsV228.forEach(function(job){job.controller.abort();});navigationReadsV228.forEach(function(job){job.controller.abort();});previewIdsV225.clear();sourceChangesV225.clear();stateChangesV225.clear();phoneCardsV171.clear();memoCardsV227.clear();global.closeListContactPopupV654?.();});

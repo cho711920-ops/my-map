@@ -1359,7 +1359,7 @@ async function loadExistingSources(env, source, records) {
     const result = await env.DB.prepare(`SELECT s.id, s.listing_id, s.source, s.source_listing_id, s.source_url,
         s.snapshot_hash, s.list_snapshot_json, s.raw_json, s.active, s.missing_count, s.first_collected_at, s.created_at, s.last_collected_at, s.updated_at,
         s.trade_type, s.sale_category, s.sale_price,
-        l.address AS listing_address, l.room AS listing_room, l.trade_type AS listing_trade_type
+        l.address AS listing_address, l.room AS listing_room, l.trade_type AS listing_trade_type, l.status AS listing_status
       FROM listing_sources s LEFT JOIN listings l ON l.id=s.listing_id
       WHERE s.source=?1 AND s.source_listing_id IN (${placeholders})`)
       .bind(source, ...chunk).all();
@@ -1942,7 +1942,10 @@ async function attachSource(env, record, listingId, sessionId, existingSource = 
   const previous = existingSource ? parseJson(existingSource.list_snapshot_json, {}) : null;
   const observed = record.firstObservedAdvertisementV1 || firstObservedAdvertisement({ source: record.source,
     sourceId: record.sourceId, tradeType: record.tradeType, sourceRows: existingSource ? [existingSource] : [], now });
-  const currentListing = creation ? creation.listing : await env.DB.prepare("SELECT main_source, operating_memo, status, trade_type, listing_type FROM listings WHERE id=?1")
+  if (existingSource?.listing_status === "계약완료" && existingSource.listing_id !== listingId) {
+    throw new Error("계약완료 매물의 원본을 다른 매물로 옮기려면 먼저 계약완료를 해제해 주세요.");
+  }
+  const currentListing = creation ? creation.listing : await env.DB.prepare("SELECT main_source, trade_type, listing_type FROM listings WHERE id=?1")
     .bind(listingId).first();
   if (!currentListing) throw new Error("연결할 대표매물을 찾지 못했습니다.");
   assertSourceTradeBoundary(record, currentListing.trade_type, existingSource);
@@ -1965,11 +1968,8 @@ async function attachSource(env, record, listingId, sessionId, existingSource = 
     ? {...record.raw, jsLocationProofV304: record[DAANGN_LOCATION_PROOFS_V304] || undefined}
     : record.raw || {});
   const conditionChanged = Boolean(existingSource) && sourceConditionChanged(previous, snapshot);
-  const sourceIsNewToListing = !existingSource || clean(existingSource?.listing_id) !== clean(listingId);
-  const reactivated = shouldReactivateCompletedListing(
-    currentListing?.status, existingSource, true, sourceIsNewToListing
-  );
-  const reactivatedMemo = removeCompletedListingMemo(currentListing?.operating_memo);
+  // Provider visibility belongs to the original ad. Collector writes do not
+  // reopen the master or remove a manually recorded contract-completion memo.
   let sourceChanged = !existingSource || clean(existingSource.snapshot_hash) !== snapshotHash ||
     clean(existingSource.source_url) !== clean(record.link) || Number(existingSource.active) !== 1 ||
     Number(existingSource.missing_count || 0) !== 0 ||
@@ -2023,16 +2023,6 @@ async function attachSource(env, record, listingId, sessionId, existingSource = 
   const historyNeeded = !existingSource || sourceChanged || assets.changed || updateCondition;
   const finalStatements = sourceStatements;
   if (update) finalStatements.push(update);
-  if (reactivated) {
-    finalStatements.push(env.DB.prepare(`UPDATE listings SET status='active', operating_memo=?1,
-      version=version+1, last_collected_at=?2, updated_at=?2 WHERE id=?3 AND status='계약완료'`)
-      .bind(reactivatedMemo, now, listingId));
-    finalStatements.push(env.DB.prepare(`INSERT INTO listing_history (
-        listing_id, source_id, action, actor_email, before_json, after_json
-      ) VALUES (?1, ?2, 'sourceReappeared', ?3, ?4, ?5)`)
-      .bind(listingId, sourceRowId, actor, JSON.stringify({ status: "계약완료" }),
-        JSON.stringify({ status: "active", reason: sourceIsNewToListing ? "새 원본 광고 확인" : "미노출 원본 재노출" })));
-  }
   if (historyNeeded) finalStatements.push(env.DB.prepare(`INSERT INTO listing_history (listing_id, source_id, action, actor_email, before_json, after_json)
       VALUES (?1, ?2, ?3, ?4, ?5, ?6)`).bind(listingId, sourceRowId,
         existingSource ? "sourceUpdated" : "sourceMerged", actor, JSON.stringify(previous || {}), snapshotJson));
@@ -2050,7 +2040,6 @@ async function attachSource(env, record, listingId, sessionId, existingSource = 
   return { sourceRowId, changed: sourceChanged || assets.changed || updateCondition || promoteRepresentative,
     conditionChanged: conditionChanged || updateCondition || promoteRepresentative,
     representativePromoted: promoteRepresentative,
-    reactivated,
     sourceChanged, mediaChanged: assets.mediaChanged, contactsChanged: assets.contactsChanged };
 }
 
@@ -2079,7 +2068,7 @@ async function createListing(env, record, sessionId, actor = "collector", existi
   // assets and creation history instead of leaving an orphan after a disconnect.
   await attachSource(env, record, id, sessionId, existingSource, false, actor, existingAssets, false, onNewSource, {
     statements: [insert], history,
-    listing: {main_source: record.source, operating_memo: record.memo, status: "active", trade_type: tradeType, listing_type: record.category}
+    listing: {main_source: record.source, trade_type: tradeType, listing_type: record.category}
   });
   return id;
 }
@@ -2087,18 +2076,22 @@ async function createListing(env, record, sessionId, actor = "collector", existi
 async function detachSourceForAddressReview(env, record, existingSource, actor = "collector") {
   const listingId = clean(existingSource?.listing_id);
   const sourceRowId = clean(existingSource?.id);
-  if (!listingId || !sourceRowId) return false;
+  if (!listingId || !sourceRowId || existingSource.listing_status === "계약완료") return false;
   const now = nowIso();
-  await env.DB.batch([
-    env.DB.prepare("UPDATE listing_sources SET listing_id=NULL, updated_at=?1 WHERE id=?2 AND listing_id=?3")
+  const detached = `EXISTS (SELECT 1 FROM listing_sources
+    WHERE id=?2 AND listing_id IS NULL AND updated_at=?1)`;
+  const result = await env.DB.batch([
+    env.DB.prepare(`UPDATE listing_sources SET listing_id=NULL, updated_at=?1
+      WHERE id=?2 AND listing_id=?3 AND EXISTS
+        (SELECT 1 FROM listings WHERE id=?3 AND status<>'계약완료')`)
       .bind(now, sourceRowId, listingId),
-    env.DB.prepare("UPDATE listing_media SET listing_id=NULL, updated_at=?1 WHERE source_id=?2")
-      .bind(now, sourceRowId),
-    env.DB.prepare("UPDATE listing_contacts SET listing_id=NULL, updated_at=?1 WHERE source_id=?2")
-      .bind(now, sourceRowId),
+    env.DB.prepare(`UPDATE listing_media SET listing_id=NULL, updated_at=?1
+      WHERE source_id=?2 AND listing_id=?3 AND ${detached}`).bind(now, sourceRowId, listingId),
+    env.DB.prepare(`UPDATE listing_contacts SET listing_id=NULL, updated_at=?1
+      WHERE source_id=?2 AND listing_id=?3 AND ${detached}`).bind(now, sourceRowId, listingId),
     env.DB.prepare(`INSERT INTO listing_history (listing_id, source_id, action, actor_email, before_json, after_json)
-      VALUES (?1, ?2, 'sourceAddressReclassification', ?3, ?4, ?5)`)
-      .bind(listingId, sourceRowId, clean(actor), JSON.stringify({
+      SELECT ?3, ?2, 'sourceAddressReclassification', ?4, ?5, ?6 WHERE ${detached}`)
+      .bind(now, sourceRowId, listingId, clean(actor), JSON.stringify({
         listingId,
         address: normalizedAddress(existingSource?.listing_address)
       }), JSON.stringify({
@@ -2107,6 +2100,7 @@ async function detachSourceForAddressReview(env, record, existingSource, actor =
         reason: "원본의 정확한 지번이 기존 대표매물과 달라 재분류"
       }))
   ]);
+  if (Number(result?.[0]?.meta?.changes || 0) !== 1) return false;
   existingSource.listing_id = null;
   return true;
 }
@@ -2321,10 +2315,6 @@ async function ingestRecords(env, source, values, metadata = {}) {
       if (existing?.listing_id && !sourceReclassification) {
         const result = await attachSource(env, record, existing.listing_id, sessionId, existing, false,
           "collector", sourceAssets.get(clean(existing.id)));
-        if (result.reactivated) {
-          affectedListingIds.add(existing.listing_id);
-          totals.reactivated += 1;
-        }
         if (result.changed) {
           totals.updated += 1;
           if (result.conditionChanged) totals.conditionUpdated += 1;
@@ -2335,8 +2325,12 @@ async function ingestRecords(env, source, values, metadata = {}) {
         salePublications.push({ record, listingId: existing.listing_id });
         continue;
       }
-      if (sourceReclassification) {
-        await detachSourceForAddressReview(env, record, existing, "collector-address-reclassification@js-map.com");
+      if (sourceReclassification && !await detachSourceForAddressReview(env, record, existing,
+        "collector-address-reclassification@js-map.com")) {
+        // The provider still owns the ad record, but a change in its address
+        // must not publish a new active listing from a completed original.
+        totals.duplicate += 1;
+        continue;
       }
       const candidates = (candidatesByAddress.get(record.address) || []).filter((candidate) =>
         listingTradeTypesCanMerge(candidate.trade_type, record.tradeType));
@@ -2349,22 +2343,18 @@ async function ingestRecords(env, source, values, metadata = {}) {
       // Uncertain identity is published separately, never forced into another unit.
       let publishedListingId = "";
       if (classified.decision === "merge") {
-        const consolidated = await consolidateClassifiedCandidateDuplicates(env, {
+        const consolidatedIds = await consolidateClassifiedCandidateDuplicates(env, {
           email: "collector-duplicate-master-repair@js-map.com"
         }, classified);
-        if (consolidated > 0) {
-          const removedIds = new Set(classified.duplicateCandidateIds || []);
+        if (consolidatedIds.length) {
+          const removedIds = new Set(consolidatedIds);
           candidatesByAddress.set(record.address, (candidatesByAddress.get(record.address) || [])
-            .filter((candidate) => !removedIds.has(clean(candidate.id || candidate.property_id))));
+            .filter((candidate) => !removedIds.has(clean(candidate.property_id || candidate.id))));
           affectedListingIds.add(classified.candidate.id);
         }
-        const result = await attachSource(env, record, classified.candidate.id, sessionId, existing, false,
+        await attachSource(env, record, classified.candidate.id, sessionId, existing, false,
           "collector", existing ? sourceAssets.get(clean(existing.id)) : null, sourceReclassification,
           () => { totals.newSourceAds += 1; });
-        if (result.reactivated) {
-          affectedListingIds.add(classified.candidate.id);
-          totals.reactivated += 1;
-        }
         totals.merged += 1;
         publishedListingId = classified.candidate.id;
       } else {
@@ -2540,21 +2530,6 @@ export function validatedGongsilPresenceScope(value) {
     level: value.level, btype: value.btype, filtersHash: value.filtersHash };
 }
 
-
-export function shouldReactivateCompletedListing(status, sourceState, observed, sourceIsNew = false) {
-  if (clean(status) !== "계약완료" || !observed) return false;
-  if (sourceIsNew) return true;
-  const active = Number(sourceState?.active) !== 0;
-  const missingCount = Math.max(0, Number(sourceState?.missingCount ?? sourceState?.missing_count) || 0);
-  return !active || missingCount >= 3;
-}
-
-export function removeCompletedListingMemo(value) {
-  return clean(value)
-    .replace(/(?:\s*\/\s*)?\[거래완료\s+\d{4}-\d{2}-\d{2}\]/g, "")
-    .replace(/\s*\/\s*$/, "")
-    .trim();
-}
 
 function replayFinalizedSession(row, sessionId) {
   const totals = parseJson(row?.totals_json, {});
@@ -3996,43 +3971,53 @@ async function applyReviewBatch(env, user, body) {
     operationRefresh: Number(remaining?.count || 0) === 0, source: "D1" };
 }
 
-async function consolidateExisting(env, user, body) {
+async function consolidateExisting(env, user, body, automatic = false) {
   if (body.selectedMerge === true) return mergeSelectedMasters(env, user, body);
   const primaryId = clean(body.primaryMasterId);
   const duplicates = [...new Set((Array.isArray(body.duplicateMasterIds) ? body.duplicateMasterIds : []).map(clean).filter((id) => id && id !== primaryId))].slice(0, 50);
-  const primary = await env.DB.prepare("SELECT id, property_id, operating_memo, trade_type FROM listings WHERE id=?1 OR property_id=?1 LIMIT 1")
+  const primary = await env.DB.prepare("SELECT id, property_id, operating_memo, trade_type, status FROM listings WHERE id=?1 OR property_id=?1 LIMIT 1")
     .bind(primaryId).first();
   if (!primary) throw new Error("대표매물을 찾지 못했습니다.");
   let primaryMemo = clean(primary.operating_memo);
   let consolidated = 0;
   const affectedPropertyIds = [clean(primary.property_id) || primary.id];
   for (const duplicateId of duplicates) {
-    const duplicate = await env.DB.prepare("SELECT id, property_id, operating_memo, trade_type FROM listings WHERE id=?1 OR property_id=?1 LIMIT 1")
+    const duplicate = await env.DB.prepare("SELECT id, property_id, operating_memo, trade_type, status FROM listings WHERE id=?1 OR property_id=?1 LIMIT 1")
       .bind(duplicateId).first();
     if (!duplicate || duplicate.id === primary.id) continue;
+    if (automatic && (primary.status === "계약완료" || duplicate.status === "계약완료")) continue;
     if (!listingTradeTypesCanMerge(primary.trade_type, duplicate.trade_type)) {
       throw new Error("상가임대 대표매물과 매매 대표매물은 서로 합칠 수 없습니다.");
     }
     const mergedMemo = carryConfirmedVisitMemo(primaryMemo, duplicate.operating_memo);
     const confirmationTransferred = mergedMemo !== primaryMemo;
+    const now = nowIso();
+    // Check again inside the D1 transaction in case the operator completed
+    // either master after the collector read its candidates.
+    const guard = automatic ? ` AND (SELECT COUNT(*) FROM listings
+        WHERE id IN (?1,?3) AND status NOT IN ('deleted','계약완료'))=2` : "";
     const statements = [
       env.DB.prepare(`UPDATE listing_sources SET listing_id=?1,
         list_snapshot_json=json_set(list_snapshot_json, '$.propertyId', ?1), updated_at=?2
-        WHERE listing_id=?3`).bind(primary.id, nowIso(), duplicate.id),
-      env.DB.prepare("UPDATE listing_media SET listing_id=?1, updated_at=?2 WHERE listing_id=?3").bind(primary.id, nowIso(), duplicate.id),
-      env.DB.prepare("UPDATE listing_contacts SET listing_id=?1, updated_at=?2 WHERE listing_id=?3").bind(primary.id, nowIso(), duplicate.id),
-      env.DB.prepare("UPDATE listings SET status='deleted', updated_at=?1 WHERE id=?2").bind(nowIso(), duplicate.id),
+        WHERE listing_id=?3${guard}`).bind(primary.id, now, duplicate.id),
+      env.DB.prepare(`UPDATE listing_media SET listing_id=?1, updated_at=?2 WHERE listing_id=?3${guard}`)
+        .bind(primary.id, now, duplicate.id),
+      env.DB.prepare(`UPDATE listing_contacts SET listing_id=?1, updated_at=?2 WHERE listing_id=?3${guard}`)
+        .bind(primary.id, now, duplicate.id),
+      env.DB.prepare(`UPDATE listings SET status='deleted', updated_at=?2 WHERE id=?3${guard}`)
+        .bind(primary.id, now, duplicate.id),
       env.DB.prepare(`INSERT INTO listing_history (listing_id, action, actor_email, before_json, after_json)
-        VALUES (?1, 'consolidateExistingMasters', ?2, ?3, ?4)`)
+        SELECT ?1, 'consolidateExistingMasters', ?2, ?3, ?4 WHERE changes()=1`)
         .bind(primary.id, clean(user?.email),
           JSON.stringify({ duplicateId: duplicate.id, primaryMemo, duplicateMemo: clean(duplicate.operating_memo) }),
           JSON.stringify({ primaryId: primary.id, operatingMemo: mergedMemo, confirmationTransferred }))
     ];
     if (confirmationTransferred) {
-      statements.unshift(env.DB.prepare(`UPDATE listings SET operating_memo=?1,
-        version=version+1, updated_at=?2 WHERE id=?3`).bind(mergedMemo, nowIso(), primary.id));
+      statements.unshift(env.DB.prepare(`UPDATE listings SET operating_memo=?4,
+        version=version+1, updated_at=?2 WHERE id=?1${guard}`).bind(primary.id, now, duplicate.id, mergedMemo));
     }
-    await env.DB.batch(statements);
+    const results = await env.DB.batch(statements);
+    if (Number(results?.at(-2)?.meta?.changes || 0) !== 1) continue;
     primaryMemo = mergedMemo;
     consolidated += 1;
     affectedPropertyIds.push(clean(duplicate.property_id) || duplicate.id);
@@ -4045,12 +4030,12 @@ async function consolidateClassifiedCandidateDuplicates(env, user, classified) {
   const primaryMasterId = clean(classified?.candidate?.id || classified?.candidate?.property_id);
   const duplicateMasterIds = [...new Set((classified?.duplicateCandidateIds || [])
     .map(clean).filter((id) => id && id !== primaryMasterId))];
-  if (!primaryMasterId || !duplicateMasterIds.length) return 0;
+  if (!primaryMasterId || !duplicateMasterIds.length) return [];
   const result = await consolidateExisting(env, user, {
     primaryMasterId,
     duplicateMasterIds
-  });
-  return Number(result?.consolidated || 0);
+  }, true);
+  return result.affectedPropertyIds.slice(1);
 }
 
 async function mergeSingleCandidateReviews(env, user, options = {}) {
@@ -4312,12 +4297,12 @@ async function repairExactReviews(env, user, options = {}) {
       const existingSource = existingSourcesByKey.get(`${clean(record.source)}:${clean(record.sourceId)}`) || null;
       const existingAssets = existingSource ? existingAssetsBySource.get(clean(existingSource.id)) : null;
       if (classified.decision === "merge") {
-        const consolidatedNow = await consolidateClassifiedCandidateDuplicates(env, user, classified);
-        if (consolidatedNow > 0) {
-          consolidated += consolidatedNow;
-          const removedIds = new Set(classified.duplicateCandidateIds || []);
+        const consolidatedIds = await consolidateClassifiedCandidateDuplicates(env, user, classified);
+        if (consolidatedIds.length) {
+          consolidated += consolidatedIds.length;
+          const removedIds = new Set(consolidatedIds);
           candidatesByAddress.set(record.address, allCandidates
-            .filter((candidate) => !removedIds.has(clean(candidate.id || candidate.property_id))));
+            .filter((candidate) => !removedIds.has(clean(candidate.property_id || candidate.id))));
           affectedListingIds.add(classified.candidate.id);
         }
         await attachSource(env, record, classified.candidate.id, row.session_id, existingSource, false,

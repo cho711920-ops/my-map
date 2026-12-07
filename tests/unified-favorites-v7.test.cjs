@@ -13,7 +13,7 @@ assert.match(html, /unified-favorites-v7\.css\?v=7\.0\.15-ai-visit-entry/);
 assert.match(html, /unified-favorites-v7\.js\?v=7\.0\.15-ai-visit-entry[^"']*favorite-folder-filter-v1=1/);
 assert.match(html, /list-manager-v6\.js\?v=6\.4\.35-shared-data-only[^"']*favorite-folder-filter-v1=1/);
 assert.match(html, /class="selection-favorite-btn"[^>]+openSelectedFavoritesManagerV7/);
-assert.match(html, /id="mapQuickListBtn"[\s\S]*?openListManager\('favorite'\)[\s\S]*?<span>찜목록<\/span>/);
+assert.match(html, /id="mapQuickListBtn"[^>]*onclick="openUnifiedFavoritesV7\(\); closeMapQuickPopoversV657\(\)"[^>]*>[\s\S]*?<span>찜목록<\/span>/);
 assert.doesNotMatch(html, /openListManager\('visit'\)/);
 
 assert.match(favorites, /api\.save\("favorite", lists\)/);

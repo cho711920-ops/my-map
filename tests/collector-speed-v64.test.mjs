@@ -28,7 +28,7 @@ test('new listing uses one bounded master/source/assets/history transaction with
   assert.ok(transaction.some(sql=>/INSERT INTO listing_media/.test(sql)));
   assert.ok(transaction.some(sql=>/collectorCreated/.test(sql)));
   assert.ok(transaction.length<=80);
-  assert.equal(f.calls.filter(call=>/SELECT main_source, operating_memo, status, trade_type, listing_type FROM listings/.test(call.sql||'')).length,0);
+  assert.equal(f.calls.filter(call=>/SELECT main_source, trade_type, listing_type FROM listings/.test(call.sql||'')).length,0);
 });
 
 test('legacy Gongsil receipts without a running claim still save their session counters', async t => {

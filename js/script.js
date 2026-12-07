@@ -239,6 +239,9 @@ var sharedGeocodeFlushInProgress = false;
 var sharedGeocodeFlushFailures = 0;
 var selectedPrintKeys = [];
 var visibleListItems = [];
+var listSearchBaseItemsV313 = [];
+var listSearchTermV313 = "";
+var listMemoSearchV315 = null;
 
 function postSafeMutationV654(action, payload) {
   var body = Object.assign({}, payload || {}, {
@@ -696,6 +699,7 @@ function positionDetailFilter() {
     Number(document.documentElement && document.documentElement.clientHeight) || 0
   );
   var btnRect = detailBtn.getBoundingClientRect();
+  if (!btnRect.width) btnRect = (document.getElementById("mapMoreBtnV249") || detailBtn).getBoundingClientRect();
   var margin = 12;
   var gap = 8;
 
@@ -977,20 +981,19 @@ function getListingTypeLabelV1(item) {
     ? window.JSListingTradeV1.displayType(item) : String(item && item.type || "");
 }
 
-function updateTypeOptions(items) {
+function updateTypeOptions(items, keepCurrentOptions) {
   var select = document.getElementById("typeFilter");
   var currentValue = select.value;
-  var types = [];
+  var foundTypes = new Set(keepCurrentOptions
+    ? Array.from(select.options, function(option) { return option.value; }).filter(Boolean) : []);
 
   items.forEach(function(item) {
     if (window.JSListingTradeV1 && !window.JSListingTradeV1.matchesItem(item)) return;
     var label = getListingTypeLabelV1(item);
-    if (label && !types.includes(label)) {
-      types.push(label);
-    }
+    if (label) foundTypes.add(label);
   });
 
-  types.sort();
+  var types = Array.from(foundTypes).sort();
 
   select.innerHTML = '<option value="">구분</option>';
 
@@ -2656,8 +2659,92 @@ function refreshTypingMemoFactsV132(typing) {
   }
 }
 
+function updateListingSearchV313(event) {
+  if (event.isComposing) return;
+  setListingSearchV315(event.target.value, false);
+}
+
+function submitListingSearchV315(event) {
+  event.preventDefault();
+  setListingSearchV315(document.getElementById("listSearchV313").value, true);
+}
+
+function setListingSearchV315(value, submitted) {
+  var term = normalizeSearchComparableText(value.normalize("NFC"));
+  if (term === listSearchTermV313 && !submitted) return;
+  listSearchTermV313 = term;
+  syncListingMemoSearchV315(listSearchBaseItemsV313, submitted);
+  showList(listSearchBaseItemsV313);
+}
+
+function syncListingMemoSearchV315(items, submitted) {
+  var api = window.JSQueryListingsV152;
+  var term = listSearchTermV313;
+  var scope = term && items.some(function(item) { return item.queryRowV152; })
+    ? api?.listingMemoScopeV315?.() : "";
+  var search = listMemoSearchV315;
+  if (search?.scope !== scope || search?.term !== term) {
+    clearTimeout(search?.timer);
+    search?.controller?.abort();
+    listMemoSearchV315 = search = scope ? {scope:scope, term:term} : null;
+  }
+  if (!search || search.matches || search.controller || (!submitted && (search.timer || search.failed))) return;
+  if (term.includes(",") || Array.from(term).some(function(ch) {
+    return ch.charCodeAt(0) > 127 && ch.toUpperCase() !== ch.toLowerCase();
+  })) {
+    search.failed = "이 검색어는 건물명으로 검색했습니다.";
+    return;
+  }
+  clearTimeout(search.timer);
+  search.failed = "";
+  function loadMemos() {
+    search.timer = 0;
+    var controller = search.controller = new AbortController();
+    api.searchListingMemosV315(term, controller.signal).then(function(matches) {
+      search.matches = matches;
+    }).catch(function() {
+      search.failed = "메모 검색 지연 · 돋보기로 다시 검색";
+    }).finally(function() {
+      if (listMemoSearchV315 !== search) return;
+      search.controller = null;
+      showList(listSearchBaseItemsV313);
+    });
+  }
+  if (submitted) loadMemos();
+  else search.timer = setTimeout(loadMemos, 225);
+}
+
+function listingSearchMessageV315(count) {
+  if (!listSearchTermV313) return "";
+  var search = listMemoSearchV315;
+  if (search?.timer || search?.controller) return "현재 목록 " + count + "개 · 메모 검색 중";
+  if (search?.failed) return "현재 목록 " + count + "개 · " + search.failed;
+  return count ? "현재 목록에서 " + count + "개 찾음" : "현재 목록에 일치하는 매물이 없습니다.";
+}
+
+function filterListingSearchV313(items) {
+  if (!listSearchTermV313) return items;
+  var memos = listMemoSearchV315?.matches;
+  return items.filter(function(item) {
+    if (item.sourceSnapshotKey && memos?.get(String(item.propertyId)) === item.sourceSnapshotKey) return true;
+    var name = window.JSBuildingRegistryV164?.displayName(item);
+    return [name, item.name, item.buildingName, item.memo].some(function(value) {
+      return value && normalizeSearchComparableText(String(value).normalize("NFC")).includes(listSearchTermV313);
+    });
+  });
+}
+
 function showList(items, queryListSettingsV156) {
   queryListSettingsV156 = queryListSettingsV156 || {};
+  if (items !== visibleListItems) listSearchBaseItemsV313 = items;
+  syncListingMemoSearchV315(listSearchBaseItemsV313, false);
+  items = filterListingSearchV313(listSearchBaseItemsV313);
+  var searchStatus = document.getElementById("listSearchStatusV315");
+  var searchMessage = listingSearchMessageV315(items.length);
+  if (searchStatus) {
+    searchStatus.hidden = !searchMessage || !items.length;
+    if (searchStatus.textContent !== searchMessage) searchStatus.textContent = searchMessage;
+  }
   if (queryListSettingsV156.startAtTop && window.JSQueryListingsV152?.active?.()) {
     if (!queryListSettingsV156.startedAt) queryListSettingsV156.startedAt = window.performance.now();
     if (!queryListSettingsV156.paintIntentV158) {
@@ -2679,7 +2766,7 @@ function showList(items, queryListSettingsV156) {
     }
     var queryListIntentV152 = window.jsQueryListIntentV152;
     if (window.JSQueryListingsV152.prepareList(items, function() {
-      if (window.jsQueryListIntentV152 === queryListIntentV152) showList(items, queryListSettingsV156);
+      if (window.jsQueryListIntentV152 === queryListIntentV152) showList(listSearchBaseItemsV313, queryListSettingsV156);
     }, queryListSettingsV156)) return;
   }
   if (window.JSMapListPanelV1) window.JSMapListPanelV1.syncTitle(items);
@@ -2779,12 +2866,14 @@ function showList(items, queryListSettingsV156) {
   if (
     list &&
     !visibleListItems.length &&
-    (document.documentElement.classList.contains("js-mobile-app-v1") || newListingDays === 1)
+    (listSearchTermV313 || document.documentElement.classList.contains("js-mobile-app-v1") || newListingDays === 1)
   ) {
     var todayEmptyV1 = window.JSTodayListingsV1 && typeof window.JSTodayListingsV1.emptyMessage === "function"
       ? window.JSTodayListingsV1.emptyMessage() : null;
-    list.innerHTML = '<div class="jsm-list-empty-v1"><b>' + escapeHtml(todayEmptyV1 ? todayEmptyV1.title : "검색 결과가 없습니다.") +
-      '</b><span>' + escapeHtml(todayEmptyV1 ? todayEmptyV1.description : "검색어를 줄이거나 필터를 초기화해 보세요.") + '</span></div>';
+    list.innerHTML = listSearchTermV313
+      ? '<div class="jsm-list-empty-v1" role="status"><b>' + escapeHtml(searchMessage) + '</b></div>'
+      : '<div class="jsm-list-empty-v1"><b>' + escapeHtml(todayEmptyV1 ? todayEmptyV1.title : "검색 결과가 없습니다.") +
+        '</b><span>' + escapeHtml(todayEmptyV1 ? todayEmptyV1.description : "검색어를 줄이거나 필터를 초기화해 보세요.") + '</span></div>';
     syncListVirtualMetadataV1(list);
     listCardReusePoolV6521 = null;
     listThumbnailReusePoolV112 = null;
@@ -4989,6 +5078,10 @@ function saveItemMemo(encodedKey) {
   }
 
   if (memoSavePendingKeysV655[key] || memoConflictsV209[key]) return;
+  if (window.JSQueryListingsV152?.sourceWritePendingV323?.(item.propertyId)) {
+    showMemoStatusV655(key, "이 매물의 이전 변경을 저장 중입니다. 입력 내용은 유지됩니다.", "info", 0);
+    return;
+  }
 
   if (!String(item.propertyId || "").trim()) {
     showMemoStatusV655(key, "매물ID가 없어 저장할 수 없습니다.", "error", 0);
@@ -5804,8 +5897,9 @@ function addListItem(item, appendTarget) {
         'onclick="event.stopPropagation(); openPropertyEditModalV630(\'' + encodedEditTargetV648 + '\')"><span class="item-action-text-v661">수정</span>' + buildCardActionIconV662('settings') + '</button>';
     if (saleCardV1)
         editButtonV721 = editButtonV721.replace(/임대조건 수정/g, "매매정보 수정");
-    var regularActionButtonsV721 = actionContactButtonV654 + navButtonV721 + roadviewButtonV721 +
-        registerButtonV721 + favoriteButtonV721 + editButtonV721 + sourceLinkButton;
+    var regularActionButtonsV721 = saleCardV1
+        ? actionContactButtonV654 + navButtonV721 + roadviewButtonV721 + registerButtonV721 + favoriteButtonV721 + editButtonV721 + sourceLinkButton
+        : actionContactButtonV654 + roadviewButtonV721 + editButtonV721 + sourceLinkButton;
     var standardActionsV721 = "" + '<div class="item-action-left">' + regularActionButtonsV721 + '</div>' + memoToggleButton;
     div.setAttribute("data-listing-key", item.key);
     div.setAttribute("data-memo-key-v104", memoItemKeyV104(item));

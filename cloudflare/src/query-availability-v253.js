@@ -4,7 +4,7 @@ const memories=new WeakMap(),MAX_BYTES=8*1024*1024;
 function memory(bucket){let value=memories.get(bucket);if(!value){value={entries:new Map(),bytes:0};memories.set(bucket,value);}return value;}
 function remember(bucket,key,revision,hash,bytes){if(bytes.byteLength>MAX_BYTES)return;const cache=memory(bucket),old=cache.entries.get(key);if(old)cache.bytes-=old.bytes.byteLength;cache.entries.delete(key);cache.entries.set(key,{revision,hash,bytes});cache.bytes+=bytes.byteLength;while(cache.bytes>MAX_BYTES||cache.entries.size>8){const first=cache.entries.keys().next().value;cache.bytes-=cache.entries.get(first).bytes.byteLength;cache.entries.delete(first);}}
 const viewOf=spec=>spec.doneOnly?'completed':spec.hideDone===false?'all':'active';
-export const availabilityKeyV253=(mode,view)=>`api-cache/query-availability-v253-${mode}-${view}.json`;
+export const availabilityKeyV253=(mode,view)=>`api-cache/query-availability-v310-${mode}-${view}.json`;
 export function availabilityBaseV253(spec){return viewOf(spec)!=='active'&&!spec.favoriteOnly&&!spec.gongsilOnly&&!spec.newListingDays&&Object.entries(spec.filters||{}).every(([key,value])=>!value||key==='sortFilter'&&value==='latest');}
 const invalid=message=>Object.assign(Error(message),{statusCode:409});
 export async function availabilityQueryV253({env,state,spec,validate,patch,build,filter,keyword,industry,revision,scope,compress=false,headers}){

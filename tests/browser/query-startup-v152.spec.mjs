@@ -117,9 +117,10 @@ async function clickSelectionExtraV242(page,button) {
 
 test.afterEach(async({page})=>{expect(errorsByPage.get(page)||[],'No uncaught startup/runtime errors').toEqual([]);});
 
-async function selectedMergeFixtureV276(page,context,isMobile){
+async function selectedMergeFixtureV276(page,context,isMobile,states=[]){
  const state=await setup(page,context),ids=['FIXTURE-LEASE-1','FIXTURE-LEASE-2'];
  for(const id of ids){state.masters.find(item=>item.propertyId===id).address='서구 괴정동 51-41';state.ads.get(id).forEach(ad=>{ad.address='서구 괴정동 51-41';});}
+ states.forEach((value,index)=>{state.masters.find(item=>item.propertyId===ids[index]).state=value;});
  const neighbor={...structuredClone(state.masters.find(item=>item.propertyId===ids[0])),propertyId:'UNSELECTED-V276',sheetRow:97};state.masters.push(neighbor);
  state.ads.set(neighbor.propertyId,[{...structuredClone(state.ads.get(ids[0])[0]),propertyId:neighbor.propertyId,originalId:'NEIGHBOR-AD-V276'}]);
  await state.load();await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});await page.addScriptTag({url:'/js/selected-listing-merge-v99.js'});
@@ -129,6 +130,68 @@ async function selectedMergeFixtureV276(page,context,isMobile){
  await dialog.locator('input[value="'+ids[1]+'"]').check();
  return {state,ids,dialog,neighbor:neighbor.propertyId};
 }
+
+for(const success of [true,false])test('selected merge previews confirmed and '+(success?'persists it across reload':'restores both statuses on conflict'),async({page,context,isMobile})=>{
+ const {state,ids,dialog}=await selectedMergeFixtureV276(page,context,isMobile,['확인','미확인']);
+ const [source,target]=ids.map(id=>page.locator('#list .item[data-property-id="'+id+'"]'));
+ const badge=target.locator('.lease-state-button-v283');
+ await expect(source.locator('.lease-state-button-v283')).toHaveText('확인');
+ await expect(badge).toHaveText('미확인');
+ let release;const savedResponse=new Promise(resolve=>{release=resolve;});
+ const writes=[];
+ await page.route('**/api/data',async route=>{
+  const body=route.request().postDataJSON();
+  if(body?.action!=='consolidateExistingMasters')return route.fallback();
+  writes.push(body);
+  await savedResponse;
+  if(!success)return route.fulfill({status:409,json:{ok:false,message:'검수용 상태 충돌'}});
+  const primary=state.masters.find(item=>item.propertyId===ids[1]);
+  primary.state='확인';primary.sourceSnapshotKey=hash(324);
+  const representative=body.primaryOriginalIdV306||state.ads.get(ids[1])[0].originalId;
+  state.ads.set(ids[1],ids.flatMap(id=>state.ads.get(id).map(ad=>({...ad,propertyId:ids[1],selectedMergeRepresentativeV306:ad.originalId===representative}))));
+  state.masters.splice(state.masters.findIndex(item=>item.propertyId===ids[0]),1);
+  state.setRevision('merge-confirmed-v324');
+  return route.fulfill({json:{ok:true,persisted:true,selectedMerge:true,primaryPropertyId:ids[1],primaryState:'확인',primaryOperatingMemo:primary.memo,
+   duplicatePropertyIds:[ids[0]],affectedPropertyIds:ids,keyMap:{},pointResultV211:state.pointFor(ids)}});
+ });
+ try{
+  await dialog.locator('[data-submit]').click();
+  await expect(badge).toHaveText('확인');
+  await expect(target.locator('[data-state-saving-v225]')).toHaveText('병합 저장 중');
+  await expect(source).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0].primaryMasterId).toBe(ids[1]);
+  release();
+  await expect(target.locator('[data-state-saving-v225]')).toHaveCount(0);
+  await expect(badge).toHaveText(success?'확인':'미확인');
+  if(!success){await expect(source.locator('.lease-state-button-v283')).toHaveText('확인');return;}
+  await state.reload();await state.load();
+  if(isMobile)await page.evaluate(()=>JSMapListPanelV1.open());
+  await expect(source).toHaveCount(0);
+  await expect(badge).toHaveText('확인');
+  await expect(target.locator('.item-price-values-v652')).toContainText('150');
+ }finally{release();}
+});
+
+test('an unavailable source preview locks only the affected cards until the save settles',async({page,context,isMobile})=>{
+ const {state,ids,dialog,neighbor}=await selectedMergeFixtureV276(page,context,isMobile);
+ await dialog.locator('[data-cancel]').click();
+ const cards=ids.map(id=>page.locator('#list .item[data-property-id="'+id+'"]'));
+ try{
+  expect(await page.evaluate(ids=>{
+   const settings={sourceIds:[ids[0]],targetId:ids[1],originalId:'ORIGINAL-NOT-IN-THE-LOADED-DETAIL'};
+   window.__sourceLockCheck=JSQueryListingsV152.beginSourceMutationV225(settings);
+   try{JSQueryListingsV152.beginSourceMutationV225(settings);return false;}catch(error){return error.message.includes('저장 중');}
+  },ids)).toBe(true);
+  for(const card of cards){await expect(card).toHaveAttribute('inert','');await expect(card.locator('[data-state-saving-v225]')).toHaveText('원본 이동 저장 중');}
+  const other=page.locator('#list .item[data-property-id="'+neighbor+'"]');
+  await expect(other).not.toHaveAttribute('inert','');
+  await other.locator('.item-address-text').click();
+  await expect.poll(()=>page.evaluate(id=>JSUnifiedListingsV8.isOpenForProperty(id),neighbor)).toBe(true);
+ }finally{await page.evaluate(()=>window.__sourceLockCheck?.finish());}
+ for(const card of cards)await expect(card).not.toHaveAttribute('inert','');
+ expect(state.mutations).toEqual([]);
+});
 
 test('v276 stale merge refreshes only selected masters, restores both checks and chosen representative, and requires a new confirmation',async({page,context,isMobile})=>{
  const {state,ids,dialog,neighbor}=await selectedMergeFixtureV276(page,context,isMobile);
@@ -349,7 +412,7 @@ async function setup(page,context,settings={}){
           const value={...spec,hideDone:view==='active',doneOnly:view==='completed'};
           const rows=runtime.query({...value,deferFinalize:true,ignoreMapBounds:true,includeUnlocated:true}).map(item=>({...item,queryGroupKeyV152:runtime.groupKey(item.propertyId),...runtime.visitFlags(item),queryMatchedOriginalCountV152:item.unifiedDisplayOriginalsV2.length}));
           const packet=queryWireV151(runtime.finalize(rows,{...value,individualQueryV152:true}),revision);fields=packet.fields;
-          contents.set(view==='active'?`api-cache/query-view-${spec.mode==='building_sale'?'v184':'v215'}-${spec.mode}.json.navigation-v228.gz`:`api-cache/query-availability-v253-${spec.mode}-${view}.json.result-latest.gz`,gzipSync(JSON.stringify(packet)));
+          contents.set(view==='active'?`api-cache/query-view-v310-${spec.mode}.json.navigation-v228.gz`:`api-cache/query-availability-v310-${spec.mode}-${view}.json.result-latest.gz`,gzipSync(JSON.stringify(packet)));
         }
         const bundle=await availabilitySwitchV259({env:{MEDIA:{async get(key){return contents.has(key)?{body:new Response(contents.get(key)).body,customMetadata:{revision}}:null;}}},state:{revision},spec,fields,basis:url.searchParams.get('basis'),digest:url.searchParams.get('digest'),revision:async()=>revision});
         return route.fulfill({json:bundle});
@@ -1240,10 +1303,18 @@ for(const mode of ['lease','building_sale','land_sale'])test('v228 saved navigat
   await state.load();await expect(page.locator('html')).toHaveAttribute('data-query-numeric-state-v177','ready');
   await expect.poll(()=>page.evaluate(async mode=>{const d=await new Promise(resolve=>{const r=indexedDB.open('js-query-scopes-v152',1);r.onsuccess=()=>resolve(r.result);});
     const value=await new Promise(resolve=>{const r=d.transaction('views').objectStore('views').get(JSAuthenticatedAccountEmail+'|'+mode);r.onsuccess=()=>resolve(r.result);});d.close();return!!value;},mode)).toBe(true);
-  await state.reload();if(mode!=='lease')await page.evaluate(mode=>JSListingTradeV1.setMode(mode),mode);
-  state.setRevision('new-unknown-history-v228');const queries=[];page.on('request',request=>{const u=new URL(request.url());if(u.searchParams.get('action')==='listingQuery')queries.push({since:u.searchParams.get('since'),nav:u.searchParams.get('navigation')});});
-  const release=state.holdCatalog(),started=Date.now(),loading=state.load();
+  await state.reload();
+  state.setRevision('new-unknown-history-v228');
+  const queries=[];
+  page.on('request',request=>{
+    const url=new URL(request.url());
+    if(url.searchParams.get('action')==='listingQuery')queries.push({since:url.searchParams.get('since'),nav:url.searchParams.get('navigation')});
+  });
+  const release=state.holdCatalog(),started=Date.now();
+  let loading;
   try{
+    if(mode!=='lease')await page.evaluate(mode=>JSListingTradeV1.setMode(mode),mode);
+    loading=state.load();
     await expect(page.locator('html')).toHaveAttribute('data-query-fresh-v152','verified',{timeout:1000});
     await expect(page.locator('#list .item')).toHaveCount(mode==='lease'?2:1);
     await expect.poll(()=>page.locator('#list img').evaluateAll(images=>images.some(image=>image.complete&&image.naturalWidth>0)),{timeout:500}).toBe(true);
@@ -1765,7 +1836,7 @@ for(const mode of ['lease','building_sale','land_sale'])test('v215 '+mode+' filt
  await expect(page.locator('html')).toHaveAttribute('data-query-numeric-state-v177','ready');
  if(isMobile)await page.locator('[data-mobile-view="list"]').click();
  const before=state.requests.length,release=state.hold(),releasePoints=state.holdPoints(()=>true);
- const trigger=page.locator(isMobile?'#jsMobileSearchFormV1 [data-mobile-action="filter"]':'#detailBtn');
+ const trigger={click:()=>openDetailedFilters(page)};
  const steps=mode==='lease'?[
   [{minFloor:'1',maxFloor:'1'},['FIXTURE-LEASE-1'],'FIXTURE-LEASE-1-1.svg'],
   [{minFloor:'2',maxFloor:'2'},['FIXTURE-LEASE-1'],'lease-alternate-2.svg'],
@@ -2782,6 +2853,51 @@ for(const mode of ['lease','building_sale','land_sale'])test('v289 unseen Korean
   expect(state.transfers.filter(t=>t==='keyword-ids')).toHaveLength(5);expect(state.requests.length).toBe(before);expect(state.mutations).toEqual([]);expect(state.full).toEqual([]);
  }finally{release();}
 });
+test('v316 a verified market retains alternative types and clears a filter without a second navigation read', async ({page, context}) => {
+  const state = await setup(page, context, {navigationFirst:true, numericCatalog:true, fastPreparedV238:true});
+  const office = state.masters.find(item => item.propertyId === 'FIXTURE-LEASE-2');
+  office.type = '사무실';
+  state.ads.get(office.propertyId).forEach(ad => {ad.type = office.type;});
+  const releaseCatalog = state.holdCatalog();
+  try {
+    await state.load();
+    const type = page.locator('#typeFilter');
+    await expect(page.locator('#list .item')).toHaveCount(2);
+    await type.evaluate(select => {select.value = '사무실'; select.dispatchEvent(new Event('change',{bubbles:true}));});
+    await expect(page.locator('#list .item')).toHaveCount(1);
+    await expect(page.locator('#list .item')).toHaveAttribute('data-property-id',office.propertyId);
+    await expect(type.locator('option[value="상가"]')).toHaveCount(1);
+    await type.evaluate(select => {select.value = ''; select.dispatchEvent(new Event('change',{bubbles:true}));});
+    const requests = state.requests.length;
+    await expect(page.locator('#list .item')).toHaveCount(2);
+    await expect(page.locator('#mapListingCountValueV825')).toHaveText('2개');
+    expect(state.requests).toHaveLength(requests);
+  } finally {releaseCatalog();}
+});
+
+test('v315 list search uses memo hits for compact rows without changing the active map or main keyword', async ({page, context, isMobile}) => {
+  const state = await setup(page, context, {navigationFirst:true, numericCatalog:true, keywordIdsV289:true});
+  state.masters.forEach(item => {
+    item.memo = item.propertyId === "FIXTURE-LEASE-2" || item.propertyId === "FIXTURE-BUILDING" ? "뷰티" : "";
+  });
+  await state.load();
+  if (isMobile) await page.locator('[data-mobile-view="list"]').click();
+  const list = page.locator("#list");
+  await expect(list.locator(".item")).toHaveCount(2);
+  const baseline = state.requests.length;
+  const search = page.locator("#listSearchV313");
+  await search.fill("뷰티");
+  await search.press("Enter");
+  await expect(list.locator(".item")).toHaveCount(1);
+  await expect(list.locator(".item")).toHaveAttribute("data-property-id", "FIXTURE-LEASE-2");
+  await expect.poll(() => list.locator("img").first().evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+  await expect(page.locator("#mapListingCountValueV825")).toHaveText("2개");
+  await expect(page.locator("#keyword")).toHaveValue("");
+  expect(state.requests).toHaveLength(baseline);
+  expect(state.transfers.filter(item => item === "keyword-ids")).toHaveLength(1);
+  expect(state.mutations).toEqual([]);
+});
+
 test('v289 a changed search proof uses the authoritative result and a late keyword cannot replace a cleared search',async({page,context})=>{
  await page.setViewportSize({width:930,height:530});
  const state=await setup(page,context,{numericCatalog:true,keywordIdsV289:true,badKeywordProofV289:true,holdKeywordIdsV289:true});state.masters.forEach(i=>{i.memo='노블';});
@@ -2944,7 +3060,15 @@ for(const mode of ['lease','building_sale','land_sale'])test('v253 view controls
  state.ads.set(done.propertyId,[{...structuredClone(state.ads.get(id)[0]),propertyId:done.propertyId,originalId:done.propertyId+'-AD'}]);
  if(mode!=='lease')await page.evaluate(m=>JSListingTradeV1.setMode(m),mode);await state.load();
  await page.locator('#mapQuickViewBtn').click();await expect(page.locator('#mapQuickPopoverView')).toBeVisible();
- for(const [button,only,hide] of [['#mapQuickAllBtnV261',false,false],['#mapQuickDoneOnlyBtn',true,false],['#mapQuickHideDoneBtn',false,true]]){
+ const modes=[
+  ['#mapQuickAllBtnV261',false,false],
+  ['#mapQuickAllBtnV261',false,true],
+  ['#mapQuickHideDoneBtn',false,false],
+  ['#mapQuickDoneOnlyBtn',true,false],
+  ['#mapQuickDoneOnlyBtn',false,false],
+  ['#mapQuickHideDoneBtn',false,true]
+ ];
+ for(const [button,only,hide] of modes){
   const started=Date.now();await page.locator(button).click();
   await expect(page.locator('#mapQuickHideDoneBtn')).toHaveAttribute('aria-checked',String(hide));await expect(page.locator('#mapQuickDoneOnlyBtn')).toHaveAttribute('aria-checked',String(only));
   const completed=page.locator('#list .item[data-property-id="'+done.propertyId+'"]'),active=page.locator('#list .item[data-property-id="'+id+'"]');
@@ -3044,3 +3168,4 @@ test('v283 per-card state popup saves only its master, preserves a different sel
  await page.locator('.lease-popup-v283').getByRole('button',{name:'보류',exact:true}).click();
  expect(state.mutations.length).toBe(writes);expect(state.masters[1]).toEqual(beforeOther);
 });
+import {openDetailedFilters} from './open-detailed-filters.mjs';

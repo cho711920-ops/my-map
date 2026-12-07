@@ -23,7 +23,9 @@ for (const [width, height] of [[740,360],[930,530],[1100,720]]) {
       expect(data.doc).toBeLessThanOrEqual(1281);
       expect(data.search.y).toBeLessThan(16);
       expect(data.actions.y).toBeLessThan(16);
-      expect(data.filter.y).toBeLessThan(16);
+      expect(data.filter.x).toBeGreaterThanOrEqual(data.sidebar.x);
+      expect(data.filter.right).toBeLessThanOrEqual(data.sidebar.right);
+      await expect(page.locator('.filters #detailBtn')).toHaveCount(0);
       expect(data.map.y).toBeLessThanOrEqual(61);
       expect(data.rail.right).toBeLessThanOrEqual(data.map.right+1);
       expect(data.sidebar.right).toBeLessThanOrEqual(1281);

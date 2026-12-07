@@ -33,6 +33,14 @@ test('foreground adoption starts its queued exact photo without waiting for back
   const f=fixture(),items=Array.from({length:8},(_,i)=>f.row(String(i)));f.api.prefetch(items,{background:true});
   assert.equal(f.started.length,3);const wanted=f.api.take(items[7]);assert.equal(wanted.src,items[7].url);assert.equal(f.started.length,4);
 });
+test('a selected list starts its foreground photograph ahead of queued background work',()=>{
+  const f=fixture(),items=Array.from({length:8},(_,i)=>f.row(String(i)));
+  f.api.prefetch(items,{background:true});
+  f.api.prefetch([items[7]]);
+  assert.equal(f.started.at(-1),items[7].url);
+  assert.equal(f.images[0].src,'');
+  assert.equal(f.api.take(items[7]).src,items[7].url);
+});
 test('moving the map cancels obsolete background downloads and immediately frees slots for the new viewport',()=>{
   const f=fixture(),old=[f.row('old1'),f.row('old2'),f.row('old3')];f.api.prefetch(old,{background:true,replaceBackground:true});
   const consumed=f.api.take(old[0]);f.api.prefetch([f.row('new1'),f.row('new2')],{background:true,replaceBackground:true});

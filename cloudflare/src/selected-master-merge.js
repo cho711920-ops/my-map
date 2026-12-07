@@ -62,20 +62,27 @@ export async function mergeSelectedMasters(env,user,body){
   const duplicateIds=JSON.stringify(duplicates.map(row=>row.id)),targetId=publicId(primary),now=new Date().toISOString();
   const keyMap=Object.create(null);
   for(const row of duplicates)for(const key of [legacyKey(row),'property:'+row.id,'property:'+publicId(row)])keyMap[key]='property:'+targetId;
-  const memos=[...new Set(selected.map(row=>clean(row.operating_memo)).filter(Boolean))];
-  let confirmedVisit=memos.some(hasConfirmedVisitMemo);
-  if(!confirmedVisit){
+  const legacy=selected.filter(row=>!['확인','미확인','보류','계약완료'].includes(row.status));
+  const canConfirm=primary.status!=='계약완료';
+  let confirmedVisit=canConfirm&&(selected.some(row=>row.status==='확인')||legacy.some(row=>hasConfirmedVisitMemo(row.operating_memo)));
+  if(canConfirm&&!confirmedVisit&&legacy.length){
     // Match the legacy confirmed badge for an active Gongsil source. Explicit
     // pending markers still make that particular selected card unconfirmed.
     const gongsil=(await env.DB.prepare(`SELECT DISTINCT listing_id FROM listing_sources
       WHERE source='공실박스' AND active=1 AND listing_id IN (SELECT value FROM json_each(?1))`)
-      .bind(JSON.stringify(selected.map(row=>row.id))).all())?.results||[];
+      .bind(JSON.stringify(legacy.map(row=>row.id))).all())?.results||[];
     const known=new Set(gongsil.map(row=>row.listing_id));
-    confirmedVisit=selected.some(row=>known.has(row.id) && !/\(\s*(?:임장가자|공실박스)\s*\)/i.test(clean(row.operating_memo)));
+    confirmedVisit=legacy.some(row=>known.has(row.id) && !/\(\s*(?:임장가자|공실박스)\s*\)/i.test(clean(row.operating_memo)));
   }
-  // Remove only operational status markers, keeping every memo body and its
-  // paragraph breaks. Pending+confirmed markers must never coexist after merge.
-  const bodies=confirmedVisit?memos.map(memo=>memo.replace(/\(\s*(?:임장가자|공실박스|확인매물)\s*\)[ \t]*(?:\/[ \t]*)?/gi,'').trim()).filter(Boolean):memos;
+  const primaryState=confirmedVisit?'확인':primary.status;
+  // A stale confirmation marker from an explicitly overridden row must not
+  // turn a legacy surviving row into a confirmed one on the next read.
+  const bodies=selected.map(row=>{
+    const memo=clean(row.operating_memo);
+    if(confirmedVisit)return memo.replace(/\(\s*(?:임장가자|공실박스|확인매물)\s*\)[ \t]*(?:\/[ \t]*)?/gi,'').trim();
+    if(!legacy.includes(row))return memo.replace(/\(\s*확인매물\s*\)[ \t]*(?:\/[ \t]*)?/gi,'').trim();
+    return memo;
+  }).filter(Boolean);
   const bodyMemo=[...new Set(bodies)].join('\n\n');
   const memo=confirmedVisit?'(확인매물)'+(bodyMemo?' / '+bodyMemo:''):bodyMemo;
   const cloud=(await env.DB.prepare(`SELECT owner_email,scope,record_key,value_json,version FROM cloud_state
@@ -107,7 +114,7 @@ export async function mergeSelectedMasters(env,user,body){
     coverCopies.push({owner:row.owner_email,source:row,value:JSON.stringify({...value,assetPropertyId:value.assetPropertyId||row.record_key})});
   }
   const result={ok:true,persisted:true,action:'consolidateExistingMasters',selectedMerge:true,consolidated:duplicates.length,
-    primaryMasterId:primary.id,primaryPropertyId:targetId,confirmedVisit,primaryOperatingMemo:memo,duplicateMasterIds:duplicates.map(row=>row.id),
+    primaryMasterId:primary.id,primaryPropertyId:targetId,confirmedVisit,primaryState,primaryOperatingMemo:memo,duplicateMasterIds:duplicates.map(row=>row.id),
     duplicatePropertyIds:duplicates.map(publicId),affectedPropertyIds:selected.map(publicId),keyMap,
     operationAdjustments:{activeMaster:-duplicates.length,history:1},source:'D1'};
   const args=[requestId,owner,JSON.stringify({fingerprint,result}),
@@ -132,7 +139,7 @@ export async function mergeSelectedMasters(env,user,body){
     env.DB.prepare(`UPDATE listing_contacts SET listing_id=?1,updated_at=?2 WHERE listing_id IN (SELECT value FROM json_each(?3))`).bind(primary.id,now,duplicateIds),
     env.DB.prepare(`UPDATE cloud_state SET value_json=json_set(value_json,'$.listingId',?1,'$.propertyId',?2),version=version+1,updated_at=?3
       WHERE scope='listingAttachmentsV181' AND json_extract(value_json,'$.listingId') IN (SELECT value FROM json_each(?4))`).bind(primary.id,targetId,now,duplicateIds),
-    env.DB.prepare('UPDATE listings SET operating_memo=?1,version=version+1,updated_at=?2 WHERE id=?3').bind(memo,now,primary.id),
+    env.DB.prepare('UPDATE listings SET operating_memo=?1,status=?2,version=version+1,updated_at=?3 WHERE id=?4').bind(memo,primaryState,now,primary.id),
     env.DB.prepare(`UPDATE listings SET status='deleted',version=version+1,updated_at=?1 WHERE id IN (SELECT value FROM json_each(?2))`).bind(now,duplicateIds),
     env.DB.prepare(`INSERT INTO listing_history(listing_id,action,actor_email,before_json,after_json)
       VALUES(?1,'consolidateSelectedMasters',?2,?3,?4)`).bind(primary.id,owner,JSON.stringify({selected}),JSON.stringify({primaryId:primary.id,duplicateIds:duplicates.map(row=>row.id),requestId,confirmedVisit,operatingMemo:memo,

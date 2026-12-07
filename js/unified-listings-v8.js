@@ -49,7 +49,7 @@
     // Collectors flatten paragraphs. Split decorated clauses before classifying:
     // a financial keyword in a later clause must not protect a broker's slogan.
     // Asterisks before words are bullets; numeric dimensions (25.9m*8.5m) stay intact.
-    var parts = body.replace(/\u200D/g, "").replace(/\(\s*(?:임장가자|공실박스|확인매물)\s*\)\s*/g, "").split(/\r?\n|[✓✔☑☘❇✳★☆✦▪▣▶▷■□◆◇●○※∙•‣☞]+|\p{Extended_Pictographic}+|\p{Emoji_Modifier}+|\uFE0F+|[─━_—=]{4,}|-{5,}|\*+(?=\s*[가-힣A-Za-z])|(?<=[.!?])\s+(?=[가-힣A-Za-z'"(])|\s+\/\s+(?=[^/\n]{0,60}(?:공인\s*중개사|부\s*동\s*산))/u);
+    var parts = body.replace(/\u200D/g, "").replace(/\(\s*(?:임장가자|공실박스|확인매물)\s*\)\s*/g, "").split(/\r?\n|[✓✔☑☘❇✳★☆✦▪▣▶▷■□◆◇●○※∙•‣☞✎✐✷✹✺]+|\p{Extended_Pictographic}+|\p{Emoji_Modifier}+|\uFE0F+|[─━_—=.·ㆍ‧･…]{4,}|-{5,}|\*+(?=\s*[가-힣A-Za-z])|(?<=[.!?])\s+(?=[가-힣A-Za-z'"(])|\s+\/\s+(?=[^/\n]{0,60}(?:공인\s*중개사|부\s*동\s*산))/u);
     // Remove a decorated title tag only when its exact name is identified by
     // a standalone brokerage label in the same description. Never guess a
     // building name from the tag alone or erase ordinary occurrences of it.
@@ -60,6 +60,29 @@
     });
     var brokerContextV146 = /중개사|중개\s*사무소|부동산|개설\s*등록번호/.test(body);
     var narrativeBrokerV174 = /중개\s*실력|진심\s*중개|공인\s*중개사|중개\s*사무소|부동산/.test(body);
+    var officeContactContext = /소속\s*공인\s*중개사|대표\s*공인\s*중개사|중개사\s*사무소\s*대표|(?:부동산|중개사무소)입니다|개설\s*등록번호/.test(body);
+    // Match phone digits even when a broker places spaces between them.
+    // Generic contact labels require office context; identified property roles stay visible.
+    var gap = "[\\t\\p{Zs}\\u200B\\u200C\\uFEFF().‐‑‒–—−-]*";
+    var area = "(?:1"+gap+"[016789]|2|[3-6]"+gap+"[1-5]|[78]"+gap+"0|5"+gap+"0"+gap+"\\d)";
+    var domesticPrefix = "(?:0|\\+"+gap+"8"+gap+"2"+gap+"0?)"+gap+area;
+    var subscriber = "\\d(?:"+gap+"\\d){3}";
+    var telephoneOffice = "1"+gap+"[568](?:"+gap+"\\d){2}";
+    var phone = "(?:"+domesticPrefix+gap+"\\d(?:"+gap+"\\d){2,3}|"+telephoneOffice+")"+gap+subscriber+"(?!\\d)";
+    var explicitlyBroker = "(?:(?:부동산|중개사(?:무소)?|중개업소|대표(?:자)?|소장)\\s*(?:직통\\s*)?(?:전화(?:\\s*번호)?|연락처|번호|휴대폰)|상담\\s*(?:전화(?:\\s*번호)?|연락처|번호))";
+    var genericContact = "(?:문의|연락|전화|휴대폰|TEL|HP)\\s*(?:전화|연락처|번호)?";
+    var labels = explicitlyBroker + (officeContactContext ? "|" + genericContact : "");
+    var labeledPhone = new RegExp("(?<![가-힣A-Za-z0-9])(?:"+labels+")\\s*(?:[:：=]\\s*)?"+phone, "giu");
+    var labeledChat = /(?<![가-힣A-Za-z0-9])(?:카카오\s*톡|카톡)(?:\s*(?:ID|아이디|채널|오픈\s*채팅)\s*(?:[:：=]\s*|\s+)|\s*[:：=]\s*)(?:https?:\/\/[^\s<>"']+|@?[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,63})/giu;
+    function stripBrokerContacts(clause) {
+      if (/^(?:메모|수동\s*메모|임장\s*기록|현장\s*메모|직접\s*작성)\s*[:：]/.test(clause)) return clause;
+      function omitContact(fragment, offset, original) {
+        var before = original.slice(Math.max(0,offset-40),offset);
+        return /(?:임대인|건물주|소유주|임차인|세입자|관리실|관리인)(?:의|\s|[():：])*$/u.test(before) ? fragment : "";
+      }
+      clause = clause.replace(labeledPhone,omitContact);
+      return officeContactContext ? clause.replace(labeledChat,omitContact) : clause;
+    }
     function narrativePitchV174(clause) {
       if (!narrativeBrokerV174) return false;
       // An audience appeal or a broker's service promise is not a property
@@ -108,6 +131,10 @@
     var kept = parts.map(function(part) {
       var clause = part.trim();
       if (!clause) return "";
+      var withoutContacts = stripBrokerContacts(clause).trim();
+      if (withoutContacts !== clause) changed = true;
+      clause = withoutContacts;
+      if (!clause) return "";
       // Visit confirmation changes the generated prefix, not ownership of the
       // embedded advertisement. Remove only identifiable agency promises from
       // mixed clauses; amounts, facilities, restrictions and dated notes stay.
@@ -126,8 +153,10 @@
       // retaining any concrete property terms in a mixed clause.
       var specificV144 = /\d+(?:[.,]\d+)?\s*(?:만원|만\s*원|평|㎡|층|호|m2|kw|%)|(?:보증금|월세|관리비|권리금|면적|주차장)\s*[:：]|(?:매매가|매매금액|보증금|월세|임대수입).{0,12}\d/i.test(clause);
       var marketingV144 = /직접\s*현장\s*방문.{0,30}실제\s*매물만\s*광고|허위매물\s*없는.{0,20}중개|임대인과\s*임차인\s*사이.{0,30}조건\s*조율|계약\s*전\s*고객님.{0,30}권리와\s*의무.{0,20}설명|보증금\s*및\s*월세.{0,40}임대\s*조건\s*협의\s*지원|찾으시는\s*조건에\s*맞는\s*다른\s*상가.{0,30}안내|전\s*지역\s*상가\s*매물\s*확보.{0,30}상담|^매물\s*문의\s*및\s*상가\s*상담$|해당\s*매물\s*외에도.{0,60}상가\s*매물.{0,20}안내|원하시는\s*업종.{0,100}상가를\s*함께\s*찾아|단순한\s*매물\s*안내를\s*넘어.{0,100}살펴보겠|본\s*매물은\s*광고\s*게시\s*당시.{0,80}확인한\s*매물|광고\s*게시\s*이후\s*계약\s*진행.{0,150}거래\s*가능\s*여부를\s*확인/.test(clause);
+      var inventoryPitch = /최대\s*매물을?\s*(?:확보|보유)\s*하(?:고|는).{0,45}(?:부동산|중개사무소)입니다|^(?:해당|이)\s*매물\s*(?:외에도|이외에도).{0,100}(?:다양한|많은|다수의)\s*매물을?\s*(?:확보|보유)/.test(clause);
+      var photoPitch = /^(?:저희\s*)?(?:모든|전체)\s*매물은?.{0,45}(?:직접\s*촬영|실매물\s*(?:및|과)\s*실사진)|^허위\s*매물은?\s*(?:절대\s*)?중개하지\s*않습니다/.test(clause);
       var brokerCoverV144 = /손해배상책임\s*보장.{0,25}공제[·ㆍ\s]*보험\s*가입/.test(clause) && !/(?:임차인|세입자|임대인|가입\s*(?:필수|의무|조건))/.test(clause);
-      if (marketingV144 && !specificV144 || brokerCoverV144 && !specificV144) { changed = true; return ""; }
+      if ((marketingV144 || inventoryPitch || photoPitch || brokerCoverV144) && !specificV144) { changed = true; return ""; }
       // Explicit restrictions, obligations and field notes are property evidence.
       // Do not use generic '확인/계약/업종/특약' as a whole-paragraph bypass.
       var original = clause;
@@ -153,7 +182,7 @@
       if (!clause || /^[\s!！.~^·ㆍ/|:：*-]*$/.test(clause)) return "";
       // Bare decorative headings are omitted only if an actual promotion was
       // removed elsewhere. Otherwise return the original byte-for-byte below.
-      if (/^(?:매\s*물\s*(?:정\s*보|소\s*개|설명\s*및\s*특징)|한\s*줄\s*매물특징)\s*[:：]?$/.test(clause)) return "";
+      if (/^(?:매\s*물\s*(?:정\s*보|소\s*개|설명(?:\s*및\s*특징)?)|한\s*줄\s*매물특징)\s*[:：]?$/.test(clause)) return "";
       var brokerage = /(?:공인\s*중개사|중개\s*사무소|부\s*동\s*산\s*(?:정보|중개법인|공인|사무소|소개)|^[가-힣A-Za-z0-9\s]+부\s*동\s*산[:：]?$|책임\s*중개|책임\s*보험|상담\s*문의|상담\s*가능)/.test(clause);
       var propertyContext = /(?:중개사(?:무소)?|부동산).{0,20}(?:입점|사용|용도|소유|임대\s*가능)|(?:임차인|세입자|임대인|계약\s*전|관리실)/.test(clause);
       var facts = /(?:보증금|월차임|월세|월\s*임대|임대\s*금액|임대\s*조건|매매가|매매\s*금액|대출|임대\s*수입|수익률|관리비|권리금|면적|평수|전용|공급|연면적|대지|주차|입점|사용|허가|제한|승계|임차인|세입자|화장실|엘리베이터|승강기|냉난방|시설|입주|양도|철거|원상\s*복구|전기|수도|가스|전면|코너|대로|역세권|용도|지목|건폐율|용적률|분할|배기|배수|천장|출입|업종|방\s*없음)|\d+(?:[.,]\d+)?\s*(?:억|만원|원|평|㎡|층|호|m2|㎾|kw|%)/i.test(clause);
@@ -3385,9 +3414,10 @@
 
   function move(originalId, targetMasterId, revision, sourceMasterId) {
     var consolidateWholeMaster = text(sourceMasterId) && targetMasterId !== "NEW";
+    var moveSourceId = text(sourceMasterId || state.pendingMove?.sourcePropertyId || state.openPropertyId);
     var requestId = (consolidateWholeMaster?'selected-merge-':'move-original-') + global.crypto.randomUUID(),previewV225,committedV225=false,accountV225=String(global.JSAuthenticatedAccountEmail||'').trim().toLowerCase();
-    try{previewV225=global.JSQueryListingsV152?.beginSourceMutationV225?.({sourceIds:sourceMasterId?[sourceMasterId]:state.pendingMove?.sourcePropertyId?[state.pendingMove.sourcePropertyId]:[],originalId:originalId,targetId:targetMasterId,whole:!!consolidateWholeMaster});}
-    catch(error){showMergeNoticeV8139(error.message,'failed',false);return Promise.resolve(false);}
+    try{previewV225=global.JSQueryListingsV152?.beginSourceMutationV225?.({sourceIds:moveSourceId?[moveSourceId]:[],originalId:originalId,targetId:targetMasterId,whole:!!consolidateWholeMaster});}
+    catch(error){setMoveBannerSaving(false);showMergeNoticeV8139(error.message,'failed',false);return Promise.resolve(false);}
     setSaving(true, false);
     var action = consolidateWholeMaster ? "consolidateExistingMasters" : "moveOriginalListing";
     var payload = consolidateWholeMaster
@@ -3397,7 +3427,11 @@
       var fromV225=global.JSQueryListingsV152.mutationRowV225(sourceMasterId),toV225=global.JSQueryListingsV152.mutationRowV225(targetMasterId);
       if(fromV225?.sourceSnapshotKey&&toV225?.sourceSnapshotKey)payload.expectedSourceKeysV225={[sourceMasterId]:fromV225.sourceSnapshotKey,[targetMasterId]:toV225.sourceSnapshotKey};
     }
-    if(previewV225){closeDetail();state.pendingMove=null;var pendingBannerV225=document.getElementById('unifiedMoveBannerV8');if(pendingBannerV225)pendingBannerV225.hidden=true;}
+    state.pendingMove=null;
+    var pendingBannerV225=document.getElementById('unifiedMoveBannerV8');
+    if(pendingBannerV225){pendingBannerV225.hidden=true;setMoveBannerSaving(false);}
+    if(moveSourceId&&isDetailOpenForPropertyV8143(moveSourceId))closeDetail();
+    showMergeNoticeV8139(targetMasterId==='NEW'?'원본매물 분리 저장 중…':'매물 합치기 저장 중…','working',true);
     var request = global.JSDataAccessV6 && typeof global.JSDataAccessV6.mutate === "function"
       ? global.JSDataAccessV6.mutate(action, payload, { errorMessage: "저장 요청 실패" })
       : Promise.reject(new Error("공통 데이터 연결이 준비되지 않았습니다."));
@@ -3418,15 +3452,7 @@
       if (consolidateWholeMaster) {if(global.JSRemapMergedListReferencesV99)global.JSRemapMergedListReferencesV99(result.keyMap||{});removeConsolidatedMasterFromView(sourceMasterId, targetMasterId);}
       if (!result.affectedPropertyIds) state.loaded = false;
       invalidateMutationDetailsV225(result);
-      // The preview already ended this gesture. Its late receipt must not
-      // close another detail or cancel a new move started while saving.
-      if (!previewV225) {
-        state.pendingMove = null;
-        setMoveBannerSaving(false);
-        var moveBanner = document.getElementById("unifiedMoveBannerV8");
-        if (moveBanner) moveBanner.hidden = true;
-        closeDetail();
-      }
+      if ((result.affectedPropertyIds || []).map(String).includes(state.openPropertyId)) closeDetail();
       showMergeNoticeV8139(result && result.separated
         ? "별도 매물 분리 완료 · 최신 목록을 동기화하고 있습니다."
         : (consolidateWholeMaster
@@ -3444,7 +3470,6 @@
       previewV225?.finish();
       if(String(global.JSAuthenticatedAccountEmail||'').trim().toLowerCase()!==accountV225)return false;
       setSaving(false, true);
-      setMoveBannerSaving(false);
       showMergeNoticeV8139(error.message || "통합매물 변경에 실패했습니다.", "failed", false);
       throw error;
     });
@@ -3956,14 +3981,16 @@
         var primary = resolveMasterItem(result.primaryPropertyId || result.primaryMasterId);
         if (primary) {
           primary.memo = result.primaryOperatingMemo;
+          if (typeof result.primaryState === "string") primary.state = result.primaryState;
           if (!global.JSQueryListingsV152?.active?.() && typeof global.applyFilter === "function") global.applyFilter();
         }
       }
       invalidatePendingLoad(); invalidateMutationDetailsV225(result);
-      if (!global.JSQueryListingsV152?.active?.() || (result.affectedPropertyIds || []).includes(state.openPropertyId)) closeDetail();
+      if ((result?.affectedPropertyIds || []).map(String).includes(state.openPropertyId)) closeDetail();
       showMergeNoticeV8139("선택매물 병합 저장 완료 · 변경된 매물을 반영하고 있습니다.", "success syncing", true);
       return refreshAfterMoveV8139(result, true, null);
     },
+    sourceSaveNoticeV323:showMergeNoticeV8139,
     prepareListThumbnails: prepareListThumbnailsV69,
     load: load, attach: attach, attachCompatible: attachCompatible, canCacheCompatible: canCacheCompatible,
     mergeScoped: mergeScoped, invalidatePendingLoad: invalidatePendingLoad,

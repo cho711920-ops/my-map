@@ -15,8 +15,8 @@
     if (value !== undefined) text(node, value); return node;
   }
   function coordinates(item) { return new global.kakao.maps.LatLng(item.lat, item.lng); }
-  function inBounds(item) {
-    return Number.isFinite(item.lat) && Number.isFinite(item.lng) && map.getBounds().contain(coordinates(item));
+  function inBounds(item, bounds) {
+    return Number.isFinite(item.lat) && Number.isFinite(item.lng) && bounds.contain(coordinates(item));
   }
   function closeDetail(restore) {
     if (detail) detail.hidden = true;
@@ -127,8 +127,10 @@
   }
   function render() {
     if (!enabled || !map) return;
+    if (loading && !snapshot) { text(status,sourceWarning); return; }
     var center=map.getCenter(), lat=center.getLat(), lng=center.getLng();
-    var candidates=merged().filter(function(item){return inBounds(item) && (filterValue==='all' || item.kind===filterValue);});
+    var bounds=map.getBounds();
+    var candidates=merged().filter(function(item){return inBounds(item,bounds) && (filterValue==='all' || item.kind===filterValue);});
     var capacityCount=candidates.filter(hasCapacity).length;
     var visible=onlyCapacity?candidates.filter(hasCapacity):candidates;
     visible.sort(function(a,b){return ((a.lat-lat)**2+(a.lng-lng)**2)-((b.lat-lat)**2+(b.lng-lng)**2);});
@@ -235,8 +237,12 @@
     if(!map || !global.kakao?.maps?.CustomOverlay)return setEnabled(false);
     setup();var token=generation;
     global.kakao.maps.event.addListener(map,'idle',schedule);
-    try{await load();if(token!==generation || !enabled)return;render();queryPlaces();}
-    catch(error){if(token===generation && enabled){sourceWarning='공공자료 로드 실패 · 다시 켜서 재시도';text(status,sourceWarning);queryPlaces();}}
+    if(snapshot){queryPlaces();return;}
+    sourceWarning='주차장 공공자료 확인 중…';
+    var publicData=load();
+    queryPlaces();
+    try{await publicData;if(token!==generation || !enabled)return;sourceWarning='';render();}
+    catch(error){if(token===generation && enabled){sourceWarning='공공자료 로드 실패 · 다시 켜서 재시도';render();}}
   }
   function toggle(){
     if(global.closeMapQuickPopoversV657)global.closeMapQuickPopoversV657();
@@ -248,4 +254,82 @@
   global.addEventListener('resize',function(){if(enabled){positionDetail();schedule();}});
   document.addEventListener('keydown',function(event){if(event.key==='Escape' && detail && !detail.hidden){event.stopPropagation();closeDetail(true);}});
   global.JSMapParkingV1={hide:function(){return setEnabled(false);}};
+
+  // Prepare the small modules when the layer controls are approached.
+  // Each dataset still starts when its own layer is enabled.
+  var lotteryModule, contextModule;
+  function loadLotteryModule() {
+    lotteryModule ??= import('./map-lottery-v1.js?v=1.0.2').catch(function (error) {
+      lotteryModule = null;
+      throw error;
+    });
+    return lotteryModule;
+  }
+  function loadContextModule() {
+    contextModule ??= import('./map-context-layers-v1.js?v=1.0.9').catch(function (error) {
+      contextModule = null;
+      throw error;
+    });
+    return contextModule;
+  }
+  global.warmMapViewModulesV1 = function () {
+    void Promise.allSettled([loadLotteryModule(), loadContextModule()]);
+  };
+  var layerTools = document.querySelector('.map-quick-layer-tools');
+  layerTools?.addEventListener('pointerenter', global.warmMapViewModulesV1, { once: true, passive: true });
+  layerTools?.addEventListener('focusin', global.warmMapViewModulesV1, { once: true });
+  var phoneView = document.querySelector('.map-context-phone');
+  phoneView?.addEventListener('toggle', function () {
+    if (phoneView.open) global.warmMapViewModulesV1();
+  });
+  var lotteryButtons = ['mapLotteryBtnV1', 'mapLotteryPhoneBtnV1', 'mapLotteryMenuPhoneBtnV1'].map(function (id) {
+    return document.getElementById(id);
+  }).filter(Boolean);
+  var lotteryLayer, loadingLottery = false;
+  lotteryButtons.forEach(function (node) { node.addEventListener('click', async function () {
+    if (loadingLottery) return;
+    function showLottery() {
+      var menu = node.closest('details');
+      if (menu) {
+        menu.open = false;
+        menu.querySelector('summary')?.focus({ preventScroll: true });
+      }
+      lotteryLayer.toggle();
+    }
+    if (lotteryLayer) { showLottery(); return; }
+    loadingLottery = true;
+    node.setAttribute('aria-busy', 'true');
+    try {
+      lotteryLayer = (await loadLotteryModule()).createLotteryLayer(lotteryButtons);
+      showLottery();
+    } catch {
+      global.showToast?.('복권 판매점 기능을 불러오지 못했습니다. 다시 눌러 주세요.', 'warning');
+    } finally {
+      loadingLottery = false;
+      node.removeAttribute('aria-busy');
+    }
+  }); });
+
+  var contextButtons = Array.from(document.querySelectorAll('button[data-context-layer]'));
+  var contextLayers;
+  contextButtons.forEach(function (node) { node.addEventListener('click', async function () {
+    if (node.hasAttribute('aria-busy')) return;
+    node.setAttribute('aria-busy', 'true');
+    try {
+      contextLayers ??= loadContextModule().then(function (module) {
+        return module.createMapContextLayers(contextButtons);
+      }).catch(function (error) {
+        contextLayers = null;
+        throw error;
+      });
+      var layers = await contextLayers;
+      // Let a second click turn off a slow optional request.
+      node.removeAttribute('aria-busy');
+      await layers.toggle(node);
+    } catch {
+      global.showToast?.('지도 표시 기능을 불러오지 못했습니다. 다시 눌러 주세요.', 'warning');
+    } finally {
+      node.removeAttribute('aria-busy');
+    }
+  }); });
 })(window);

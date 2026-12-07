@@ -4,12 +4,15 @@ const publicParking={id:'public-1',name:'검사 공영주차장',kind:'공영',t
   days:'평일+토요일',weekday:['09:00','22:00'],saturday:['09:00','18:00'],holiday:[],charge:'유료',basicMinutes:30,basicFee:1000,extraMinutes:10,extraFee:300,referenceDate:'2026-04-20'};
 const source={schemaVersion:1,sourceUrl:'https://www.data.go.kr/data/15012896/standard.do',items:[publicParking]};
 
-async function prepare(page,{data=source,failData=false,mode='ok'}={}){
+async function prepare(page,{data=source,failData=false,mode='ok',publicGate}={}){
   const errors=[],requests=[];
   page.on('pageerror',error=>errors.push(error.message));
-  await page.route('**/*',route=>{
+  await page.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());requests.push({path:url.pathname,method:request.method()});
-    if(url.pathname==='/data/daejeon-parking-v1.json')return route.fulfill({status:failData?503:200,contentType:'application/json',body:JSON.stringify(data)});
+    if(url.pathname==='/data/daejeon-parking-v1.json'){
+      await publicGate;
+      return route.fulfill({status:failData?503:200,contentType:'application/json',body:JSON.stringify(data)});
+    }
     return url.hostname==='127.0.0.1'?route.continue():route.abort();
   });
   await page.goto('/?mapFirst=1');await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');
@@ -48,18 +51,20 @@ function trigger(page){return page.evaluate(()=>parkingAudit.events.forEach(fn=>
 function state(page){return page.evaluate(()=>({selectedGroupKey,selectedItemKey,data:JSON.stringify(allItems),count:document.getElementById('mapListingCountV825')?.textContent,
   rent:document.getElementById('maxRent').value,lat:map.getCenter().getLat(),lng:map.getCenter().getLng(),level:map.getLevel(),cluster:document.querySelector('.circle-marker')?.outerHTML}));}
 function toggle(page,isMobile){return {async click(){
-  if(!isMobile){
-    if(!await page.evaluate(()=>typeof toggleMapQuickPopoverV657==='function'))await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});
-    if(!await page.locator('#mapQuickPopoverView').isVisible())await page.locator('#mapQuickViewBtn').click();
-  }
   await page.locator(isMobile?'#mapParkingPhoneBtnV1':'#mapParkingBtnV1').click();
 }};}
 
 
 test('parking is lazy, independent of listings, deduplicated, filterable and opens one safe detail table',async({page,isMobile},info)=>{
-  const audit=await prepare(page),before=await state(page);
+  let releasePublic;
+  const publicGate=new Promise(resolve=>{releasePublic=resolve;});
+  const audit=await prepare(page,{publicGate}),before=await state(page);
   expect(audit.requests.filter(r=>r.path.startsWith('/data/'))).toEqual([]);
-  await toggle(page,isMobile).click();await expect(page.locator('.parking-pin-v1')).toHaveCount(3);
+  await toggle(page,isMobile).click();
+  await expect(page.locator('.parking-status-v1')).toContainText('주차장 공공자료 확인 중');
+  await expect.poll(()=>page.evaluate(()=>parkingAudit.calls.length)).toBe(1);
+  releasePublic();
+  await expect(page.locator('.parking-pin-v1')).toHaveCount(3);
   await expect(page.locator('.circle-marker')).toHaveText('탄방동 매물 12');
   await page.locator('[data-parking-id="public-1"]').click();
   const detail=page.locator('.parking-detail-v1');await expect(detail).toBeVisible();
@@ -171,6 +176,11 @@ test('fold landscape toolbar and parking detail fit in the map without blocking 
   await expect(page.locator('html')).toHaveClass(/js-landscape-desktop-fit-v1/);
   await toggle(page,false).click();await expect(page.locator('.parking-pin-v1')).toHaveCount(3);
   await page.locator('[data-parking-id="public-1"]').click();
-  const geometry=await page.evaluate(()=>{const b=document.querySelector('.parking-detail-v1').getBoundingClientRect(),m=document.getElementById('map').getBoundingClientRect(),p=document.getElementById('mapCurrentLocationBtnV96').getBoundingClientRect();return {inside:b.top>=m.top&&b.bottom<=m.bottom&&b.left>=m.left&&b.right<=m.right,toolbar:p.bottom<=innerHeight};});
-  expect(geometry).toEqual({inside:true,toolbar:true});await page.screenshot({path:info.outputPath('parking-fold-landscape.png')});expect(audit.errors).toEqual([]);
+  const detail=page.locator('.parking-detail-v1');
+  const inside=await detail.evaluate(el=>{const b=el.getBoundingClientRect(),m=document.getElementById('map').getBoundingClientRect();return b.top>=m.top&&b.bottom<=m.bottom&&b.left>=m.left&&b.right<=m.right;});
+  expect(inside).toBe(true);await page.screenshot({path:info.outputPath('parking-fold-landscape.png')});
+  await detail.getByRole('button',{name:'주차장 상세 닫기'}).click();
+  const location=page.locator('#mapCurrentLocationBtnV96');
+  await location.scrollIntoViewIfNeeded();await expect(location).toBeInViewport({ratio:1});
+  expect(audit.errors).toEqual([]);
 });

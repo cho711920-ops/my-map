@@ -13,7 +13,7 @@ const packet=rows=>({ok:true,version:152,completeQuery:true,grouping:'client-v15
 function harness(mode,current='all'){
  const shared=Array.from({length:1500},(_,n)=>row('MASTER-'+n)),active=packet([...shared,row('ACTIVE')]),completed=packet([row('MASTER-0',true),row('DONE',true)]),all=packet([...shared,row('ACTIVE'),row('DONE',true)]);
  const packets={active,all,completed},reads=[];let live='R';
- const entries=new Map(Object.entries(packets).map(([view,p])=>[view==='active'?`api-cache/query-view-${mode==='building_sale'?'v184':'v215'}-${mode}.json.navigation-v228.gz`:`api-cache/query-availability-v253-${mode}-${view}.json.result-latest.gz`,gzipSync(JSON.stringify(p))]));
+ const entries=new Map(Object.entries(packets).map(([view,p])=>[view==='active'?`api-cache/query-view-v310-${mode}.json.navigation-v228.gz`:`api-cache/query-availability-v310-${mode}-${view}.json.result-latest.gz`,gzipSync(JSON.stringify(p))]));
  const env={MEDIA:{async get(key){reads.push(key);return entries.has(key)?{body:new Response(entries.get(key)).body,customMetadata:{revision:'R'}}:null;}}};
  return {packets,reads,entries,setRevision:r=>live=r,args:{env,state:{revision:'R'},spec:{mode,hideDone:current==='active',doneOnly:current==='completed',filters:{}},basis:'R',digest:null,fields,revision:async()=>live}};
 }
@@ -27,7 +27,7 @@ for(const mode of ['lease','building_sale','land_sale'])for(const view of ['acti
 });
 test('v259 missing prepared view never triggers a source build; changed revision or mismatched base is not published',async()=>{
  const h=harness('lease'),base=h.packets.all;h.args.digest=await availabilityDigestV259(base);
- h.entries.delete('api-cache/query-availability-v253-lease-completed.json.result-latest.gz');
+ h.entries.delete('api-cache/query-availability-v310-lease-completed.json.result-latest.gz');
  assert.equal((await availabilitySwitchV259(h.args)).variants.length,1);
  h.setRevision('NEXT');assert.deepEqual((await availabilitySwitchV259(h.args)).variants,[]);
  h.setRevision('R');h.args.digest='b'.repeat(64);assert.deepEqual((await availabilitySwitchV259(h.args)).variants,[]);

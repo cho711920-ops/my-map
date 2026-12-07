@@ -127,6 +127,28 @@ test('v146 never discards a real price bundled with office insurance in one ambi
 
 test('v146 a marked explicit private note keeps even an office label at its end',()=>{const raw='(임장가자) 메모: 현장 방문 중 간판 확인 · 검수공인중개사 사무소';assert.equal(clean(raw).text,raw);});
 
+test('broker contact labels handle local, main, and spaced mobile numbers without taking adjacent property facts',()=>{
+ const raw='(임장가자) 소속 공인중개사 안내 ✺ 주차 2대, 상담전화 : 0 1 0 ‑ 0 0 0 0 ‑ 0 0 0 0 월세: 70만원 ✐ 대표전화: +82 (0)42-000-0000 ✷ TEL : 1588-0000 ✹ 카톡 아이디 : @office_check';
+ const result=clean(raw);
+ assert.match(result.text,/주차 2대/);
+ assert.match(result.text,/월세: 70만원/);
+ assert.doesNotMatch(result.text,/상담전화|대표전화|TEL|카톡|office_check|0 1 0/);
+ assert.equal(clean(result.text).changed,false);
+});
+
+test('advertising cleanup leaves labeled property contacts, dated additions, and ordinary direct inquiry text',()=>{
+ const notes='\n[26.12.02] 상담번호: 010-0000-0000과 카톡 ID를 확인할 예정';
+ const raw='(임장가자) 검수부동산입니다. ✎ 관리실 상담번호: 042-000-0000 ✎ 임대인 연락처: 010-0000-0001 ✎ 관리비: 7만원 ✎ 문의: 010-0000-0002'+notes;
+ const result=clean(raw);
+ assert.match(result.text,/관리실 상담번호: 042-000-0000/);
+ assert.match(result.text,/임대인 연락처: 010-0000-0001/);
+ assert.match(result.text,/관리비: 7만원/);
+ assert.doesNotMatch(result.text,/010-0000-0002/);
+ assert.ok(result.text.endsWith(notes));
+ const direct='직거래, 문의: 010-0000-0003, 월세 70만원';
+ assert.equal(clean(direct).text,direct);
+});
+
 test('v180 building memo highlights occupancy spans without changing the text or editor',()=>{
  const raw='매매 8억원\n층별 임대현황\n지하1층 원룸1(공실)\n1층 상가 보증금 1,000만원 / 월80만원\n201호 임대중\n총14가구(원룸7, 투룸6, 주인세대)\n주차 4대';
  const item=Object.freeze({tradeType:'sale',saleCategory:'building',source:'직접등록',memo:raw});

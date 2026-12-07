@@ -25,7 +25,7 @@ for(const mode of ['lease','building_sale','land_sale'])test('v244 complete navi
  assert.throws(()=>filterParcelNavigationV244({...packet,total:packet.total-1},spec),/목록 형식/);
 });
 for(const mode of ['lease','building_sale','land_sale'])test('v244 first server parcel query uses verified navigation without reading full originals/catalog '+mode,async()=>{
- const revision='parcel-server-'+mode,packet=fixture(mode,revision),key='api-cache/query-view-'+(mode==='building_sale'?'v184-':'v215-')+mode+'.json',reads=[];
+ const revision='parcel-server-'+mode,packet=fixture(mode,revision),key='api-cache/query-view-v310-'+mode+'.json',reads=[];
  const env={DB:{prepare(){throw Error('No writable source scan');}},MEDIA:{
   async head(path){assert.equal(path,key);return{etag:'basis',customMetadata:{revision}};},
   async get(path){reads.push(path);if(path==='api-cache/revision/listings.json')return{body:new Response(JSON.stringify({revision})).body};
@@ -38,7 +38,7 @@ for(const mode of ['lease','building_sale','land_sale'])test('v244 first server 
  assert.equal(reads.some(path=>path.includes('original')||path.includes('catalog')),false);
 });
 test('v244 a revision change during parcel navigation fails closed instead of publishing stale matches',async()=>{
- const revision='parcel-stale-244',packet=fixture('lease',revision),key='api-cache/query-view-v215-lease.json';let changed=false;
+ const revision='parcel-stale-244',packet=fixture('lease',revision),key='api-cache/query-view-v310-lease.json';let changed=false;
  const env={DB:{prepare(){throw Error('No source scan');}},MEDIA:{async head(){return{etag:'basis',customMetadata:{revision}};},async get(path){
   if(path==='api-cache/revision/listings.json')return{body:new Response(JSON.stringify({revision:changed?'newer':revision})).body};
   assert.equal(path,key+'.navigation-v217.json');changed=true;return{body:new Response(JSON.stringify(packet)).body,customMetadata:{revision,sourceEtag:'basis'}};

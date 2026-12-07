@@ -28,8 +28,8 @@ test("Korean type dropdown filters old codes and new labels together without cha
   await page.locator(isMobile ? "#jsMobileTradeModeV1" : "#listingTradeModeSelectV1").selectOption("building_sale");
   if (isMobile) await page.locator('[data-mobile-view="list"]').click();
   if (isMobile) {
-    await page.locator('#jsMobileSearchFormV1 [data-mobile-action="filter"]').click();
-    await page.getByText("출처 · 매물 구분 · 중개보수", {exact: true}).click();
+    await openDetailedFilters(page);
+    await page.getByText("매물 구분 · 중개보수", {exact: true}).click();
   }
   const filter = page.locator(isMobile ? "#v6DetailSheet_typeFilter" : "#typeFilter");
   await expect(filter.locator("option")).toHaveText([isMobile ? "전체" : "구분", "아파트분양권", "오피스텔"]);
@@ -67,3 +67,4 @@ test("Korean keyword search finds a legacy coded listing and keeps lease/buildin
   await expect(page.locator("#list .item")).toHaveCount(1);
   await expect(page.locator("#list")).toContainText("테스트 토지매매");
 });
+import {openDetailedFilters} from './open-detailed-filters.mjs';

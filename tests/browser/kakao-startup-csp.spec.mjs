@@ -166,7 +166,7 @@ test('shared map types use the real SDK and stay selected when returning to leas
   const before=await page.evaluate(()=>({type:map.getMapTypeId(),center:map.getCenter().toString(),level:map.getLevel(),data:saleBusinessSnapshotV3()}));
   await page.locator('#listingTradeModeSelectV1').selectOption('land_sale');
   await expect(page.locator('#saleMapViewsV3')).toBeHidden();
-  await page.locator('#mapQuickViewBtn').click();await page.locator('#saleMapViewsBtnV45').click();
+  await page.locator('#saleMapViewsBtnV45').click();
   await expect(page.locator('#saleMapViewsV3')).toBeVisible();
   const listingBefore=await page.evaluate(()=>({center:map.getCenter().toString(),level:map.getLevel(),ids:overlays.map(o=>o.__cluster.key),data:saleBusinessSnapshotV3()}));
   await page.locator('[data-sale-map-view="satellite"]').click();
@@ -193,7 +193,7 @@ test('shared map types use the real SDK and stay selected when returning to leas
   await page.getByRole('button',{name:'상세매물보기 닫기',exact:true}).click();
   await page.locator('#listingTradeModeSelectV1').selectOption('lease');
   await expect(page.locator('#saleMapViewsV3')).toBeHidden();
-  await page.locator('#mapQuickViewBtn').click();await page.locator('#saleMapViewsBtnV45').click();
+  await page.locator('#saleMapViewsBtnV45').click();
   await expect(page.locator('[data-sale-map-view="terrain"]')).toHaveAttribute('aria-pressed','true');
   expect(await page.evaluate(()=>terrainNativeCallsV11)).toEqual(['add']);
   expect(await page.evaluate(()=>map.getMapTypeId()===kakao.maps.MapTypeId.HYBRID)).toBe(true);
@@ -414,10 +414,35 @@ test("current production CSP permits full authenticated startup, live Kakao map 
   await page.evaluate(()=>map.setLevel(6));
   await expect.poll(()=>page.evaluate(()=>overlays.map(o=>o.__cluster.key))).toEqual([expect.stringMatching(/^world-grid:/)]);
   expect(await page.evaluate(()=>overlays.reduce((sum,o)=>sum+o.__cluster.items.length,0))).toBe(1);
+  const gridKey=await page.evaluate(()=>overlays[0].__cluster.key);
+  const gridPlacement=await page.locator('#map .circle-marker').evaluate(el=>{
+    const bounds=el.getBoundingClientRect(),host=document.getElementById('map').getBoundingClientRect();
+    const cluster=overlays[0].__cluster;
+    const point=map.getProjection().containerPointFromCoords(cluster.displayLatlng||cluster.latlng);
+    return {sameOverlay:overlays[0]===nativeOverlayBeforeV1,dx:bounds.x+bounds.width/2-host.x-point.x,
+      dy:bounds.y+bounds.height/2-host.y-point.y};
+  });
+  expect(gridPlacement.sameOverlay).toBe(true);
+  expect(Math.abs(gridPlacement.dx)).toBeLessThan(2);
+  expect(Math.abs(gridPlacement.dy)).toBeLessThan(2);
+  await page.locator('#map .circle-marker').click();
+  expect(await page.evaluate(()=>selectedGroupKey)).toBe(gridKey);
+  expect(await page.evaluate(()=>overlays[0].__clusterMarkerV321.parentNode===drawMapClustersOnlyV639.layerV322.selected.host)).toBe(true);
   await page.evaluate(()=>map.setLevel(7));
   await expect.poll(()=>page.evaluate(()=>overlays.map(o=>o.__cluster.regionMode))).toEqual(['neighborhood']);
   await expect(page.locator('#map .circle-marker')).toContainText('탄방동');
   expect(await page.evaluate(()=>overlays.reduce((sum,o)=>sum+o.__cluster.items.length,0))).toBe(1);
+  await page.setViewportSize({width:1160,height:740});
+  await page.evaluate(()=>{
+    const center=map.getCenter();
+    map.setCenter(new kakao.maps.LatLng(center.getLat(),center.getLng()+0.003));
+  });
+  await expect.poll(()=>page.locator('#map .circle-marker').evaluate(el=>{
+    const bounds=el.getBoundingClientRect(),host=document.getElementById('map').getBoundingClientRect();
+    const cluster=overlays[0].__cluster;
+    const point=map.getProjection().containerPointFromCoords(cluster.displayLatlng||cluster.latlng);
+    return Math.max(Math.abs(bounds.x+bounds.width/2-host.x-point.x),Math.abs(bounds.y+bounds.height/2-host.y-point.y));
+  })).toBeLessThan(2);
   // The SDK still catches eval("document.namespaces") as an old IE feature
   // probe. Keep unsafe-eval blocked; only that SDK's handled eval probe is
   // tolerated. No application script, SDK resource or tile may be blocked.
@@ -485,4 +510,52 @@ test('v195 official SDK renders and restores layout with all legacy map CDN requ
  expect(await page.evaluate(()=>({center:map.getCenter().toString(),level:map.getLevel(),type:map.getMapTypeId(),ids:allItems.map(i=>i.propertyId),memo:allItems.map(i=>i.memo)}))).toEqual(before);
  expect(await page.evaluate(()=>JSMapTileRecoveryV105.stats().mode)).toBe('sdk-managed-v195');
  expect(boundary.errors).toEqual([]);expect(boundary.forbidden).toEqual([]);await page.screenshot({path:testInfo.outputPath('v195-sdk-managed-map.png')});
+});
+
+test('lottery uses live bounded Kakao results without loading before the toggle or changing listings', async ({page}, testInfo) => {
+  test.setTimeout(45000);
+  const requests = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === '/js/map-lottery-v1.js' || request.url().includes(encodeURIComponent('로또'))) requests.push(url.pathname);
+  });
+  const boundary = await startFullApplication(page);
+  await expect(page.locator('#map .circle-marker')).toHaveCount(1);
+  await page.evaluate(() => {
+    map.setCenter(new kakao.maps.LatLng(36.354, 127.387));
+    map.setLevel(5);
+  });
+  await expect.poll(() => page.evaluate(() => jsLastIdleViewportKeyV638 === getMapViewportKeyV638())).toBe(true);
+  const listingState = () => page.evaluate(() => ({
+    center: map.getCenter().toString(), level: map.getLevel(), selected: selectedGroupKey, listings: JSON.stringify(allItems)
+  }));
+  const before = await listingState();
+  expect(requests).toEqual([]);
+  const button = page.locator('#mapParkingBtnV1 + #mapLotteryBtnV1');
+  await expect(button).toBeVisible();
+  await button.click();
+  const pins = page.locator('#map .lottery-pin-v1');
+  await expect.poll(() => pins.count(), { timeout: 15000 }).toBeGreaterThan(0);
+  const pin = await pins.evaluateAll(nodes => {
+    const host = document.getElementById('map').getBoundingClientRect();
+    return nodes.find(node => {
+      const area = node.getBoundingClientRect();
+      return area.left > host.left + 32 && area.right < host.right - 140 && area.top > host.top + 35 && area.bottom < host.bottom - 110;
+    })?.getAttribute('aria-label');
+  });
+  expect(pin).toBeTruthy();
+  await page.getByRole('button', { name: pin, exact: true }).first().click();
+  const panel = page.locator('.lottery-panel-v1 article');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText('대전');
+  await expect(panel.getByRole('link', {name:'카카오맵 상세'})).toHaveAttribute('href', /^https:\/\/place\.map\.kakao\.com\/\d+$/);
+  await page.screenshot({path:testInfo.outputPath('native-lottery-layer.png')});
+  expect(await listingState()).toEqual(before);
+  await button.click();
+  await expect(pins).toHaveCount(0);
+  await expect(panel).toBeHidden();
+  expect(await listingState()).toEqual(before);
+  expect(requests.filter(path => path === '/js/map-lottery-v1.js')).toHaveLength(1);
+  expect(boundary.errors).toEqual([]);
+  expect(boundary.forbidden).toEqual([]);
 });

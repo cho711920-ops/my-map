@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "2.3.6";
+  var VERSION = "2.3.7";
   var MAX_ITEMS = 5000;
   /*
    * 공실박스 목록 API는 선택 ID가 많아도 한 응답을 약 400개에서
@@ -79,6 +79,7 @@
     capture: migratedCapture,
     capturedAt: 0,
     detailAuth: loadDetailAuth(),
+    detailAuthVerifiedAt: 0,
     detailCache: {},
     listFailures: [],
     migratedTransformItem: migratedTransformItem,
@@ -156,6 +157,7 @@
     },
     setDetailAuth: function (auth) {
       state.detailAuth = auth || null;
+      state.detailAuthVerifiedAt = 0;
       saveDetailAuth(state.detailAuth);
     },
     transformItem: transformItem,
@@ -421,6 +423,9 @@
     if (!state.capture) throw new Error("공실박스 화면 최대클러스터를 자동으로 선택하지 못했습니다. 지도 화면과 로그인을 확인해주세요.");
     var selectedCount = getSelectedItemCount(state.capture) || clickedCount;
     await collectAndSave();
+    if (state.lastResult && state.lastResult.code === "GONGSIL_DETAIL_AUTH") {
+      throw detailAuthError();
+    }
     if (state.stopRequested || Number(state.dashboard.failed || 0) > 0) {
       throw new Error("공실박스 자동수집이 부분수집 또는 오류로 종료됐습니다.");
     }
@@ -514,12 +519,10 @@
   }
 
   function isDetailRequest(input) {
-    var url = typeof input === "string"
-      ? input
-      : input && input.url
-        ? input.url
-        : "";
-    return /\/maps\/mmview(?:\?|$)/i.test(url);
+    try {
+      var url = new URL(requestUrl(input), location.href);
+      return url.origin === location.origin && /^(?:\/api)?\/maps\/mmview\/?$/i.test(url.pathname);
+    } catch (_) { return false; }
   }
 
   async function captureDetailRequest(input, init, response) {
@@ -542,17 +545,20 @@
       return;
     }
 
-    if (body && body.mid) {
-      state.detailAuth = body.guest === true ? null : {
+    // Verify the same exact detail and successful signed-in response. A cached
+    // member ID or a guest/error response cannot unlock contact collection.
+    if (body && body.mid && body.guest === false && response.ok && result &&
+        result.res === "success" && result.data && detailKey(result.data) === detailKey(body) &&
+        text(body.bidx) && text(body.bfidx) && text(body.adidx) &&
+        (result.data.floorinfo || result.data.bilinfo)) {
+      state.detailAuth = {
         mid: body.mid,
         guest: false,
         endpoint: requestUrl(input) || "/maps/mmview",
         template: Object.assign({}, body, {guest: false})
       };
+      state.detailAuthVerifiedAt = Date.now();
       saveDetailAuth(state.detailAuth);
-    }
-
-    if (result && result.res === "success" && result.data) {
       state.detailCache[detailKey(body)] = result.data;
     }
   }
@@ -767,21 +773,8 @@
       });
       setProgress(detailBaseProcessed, totalItemCount);
 
-      var detailAuthWarning = "";
       if (detailItems.length && !state.migratedTransformItem) {
-        try {
-          await ensureDetailAuth();
-        } catch (detailAuthError) {
-          if (state.stopRequested) throw detailAuthError;
-          detailAuthWarning = detailAuthError && detailAuthError.message
-            ? detailAuthError.message
-            : String(detailAuthError || "상세 연락처 연결 실패");
-          setStatus(
-            "연락처 없이 매물 수집을 계속합니다.",
-            detailAuthWarning +
-            "\n주소·임대조건이 확인된 매물은 저장하고 기존 연락처는 그대로 보존합니다."
-          );
-        }
+        await ensureDetailAuth();
       }
 
       setStatus(
@@ -813,6 +806,7 @@
           try {
             result = await transformWorker(item, state.capture.body);
           } catch (error) {
+            if (error && error.code === "GONGSIL_DETAIL_AUTH") throw error;
             result = {
               ok: false,
               reason: error && error.message ? error.message : String(error)
@@ -887,7 +881,6 @@
       saveMetadata.addressMissingCount = addressMissingCount;
       saveMetadata.contactDeferredCount = contactDeferred.length;
       saveMetadata.warningCounts = reasonCounts(contactDeferred);
-      if (detailAuthWarning) saveMetadata.detailAuthWarning = detailAuthWarning;
       saveMetadata.unchanged = unchangedItemCount;
       state.pendingSave = {
         records: transformed,
@@ -983,6 +976,10 @@
           "현재 처리 단위까지 마치고 중단했습니다. 기존 저장자료에는 영향이 없습니다."
         );
         saveButton.textContent = "다시 이어서 수집";
+      } else if (error.code === "GONGSIL_DETAIL_AUTH") {
+        state.lastResult = {ok: false, code: error.code};
+        setStatus("공실박스 상세 연락처 연결 필요", error.message);
+        saveButton.textContent = "상세 연결 후 다시 수집";
       } else if (error.isGongsilResultPending) {
         setStatus("저장 결과 확인 대기", "현재 요청번호와 저장 지점을 보존했습니다. 결과 확인 전에는 새 묶음을 전송하지 않습니다.");
         saveButton.textContent = "기존 저장 결과 다시 확인";
@@ -1536,31 +1533,54 @@
     return keys.map(function (key) { return byId[key]; });
   }
 
+  function detailAuthError() {
+    var error = new Error("공실박스 상세 연락처 연결을 확인하지 못해 매물 저장을 시작하지 않았습니다. 이 수집 탭에서 로그인한 뒤 매물의 층·호실 상세를 열고 다시 수집해 주세요.");
+    error.code = "GONGSIL_DETAIL_AUTH";
+    return error;
+  }
+
+  function visibleDetailControl(selector) {
+    return Array.from(document.querySelectorAll(selector)).find(function (element) {
+      if (panel.contains(element) || element.disabled || !element.getClientRects().length) return false;
+      var style = getComputedStyle(element);
+      return style.visibility === "visible" && style.display !== "none";
+    });
+  }
+
   async function ensureDetailAuth() {
-    if (state.detailAuth && state.detailAuth.mid && state.detailAuth.guest !== true) {
+    if (state.detailAuth && state.detailAuth.mid && state.detailAuth.guest !== true &&
+        state.detailAuthVerifiedAt > 0 && Date.now() - state.detailAuthVerifiedAt < 60000) {
       return state.detailAuth;
     }
     state.detailAuth = null;
+    state.detailAuthVerifiedAt = 0;
+    state.detailCache = {};
     saveDetailAuth(null);
 
     setStatus(
-      "상세 연락처 연결이 한 번 필요합니다.",
-      "매물 목록에서 아무 매물의 호실 또는 매물번호를 한 번 눌러 상세창을 열어 주세요.\n연결되는 즉시 전체 수집을 자동으로 계속합니다."
+      "공실박스 상세 연락처 연결 확인 중",
+      "선택한 목록의 매물 상세를 열어 연락처 연결을 확인합니다. 로그인 안내가 보이면 이 수집 탭에서 로그인한 뒤 다시 수집해 주세요."
     );
     saveButton.textContent = "상세창 연결 대기 중";
 
+    var opened = false;
+    var closeSelector = 'button[aria-label="닫기"]';
     for (var attempt = 0; attempt < 60; attempt += 1) {
       if (state.stopRequested) {
         throw new Error("사용자 안전중단");
       }
-      if (state.detailAuth && state.detailAuth.mid && state.detailAuth.guest !== true) {
+      if (state.detailAuthVerifiedAt && state.detailAuth) {
+        if (opened) visibleDetailControl(closeSelector)?.click();
         return state.detailAuth;
+      }
+      // This is the provider's ordinary detail button, not its paid TEL search.
+      if (!opened && !visibleDetailControl(closeSelector)) {
+        var button = visibleDetailControl('button:has(img[alt="매물상세 - 카카오톡 공유"])');
+        if (button) { opened = true; button.click(); }
       }
       await delay(250);
     }
-    throw new Error(
-      "상세 연락처 연결 시간이 초과되었습니다. 매물 상세창을 한 번 연 뒤 다시 저장해 주세요."
-    );
+    throw detailAuthError();
   }
 
   function delay(milliseconds) {
@@ -1604,6 +1624,7 @@
     try {
       detail = await fetchDetailData(item);
     } catch (detailError) {
+      if (detailError && detailError.code === "GONGSIL_DETAIL_AUTH") throw detailError;
       warnings.push(detailError && detailError.message
         ? detailError.message
         : String(detailError || "상세정보 조회 실패"));
@@ -2296,6 +2317,7 @@
           headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
           signal: controller ? controller.signal : undefined
         });
+        if (response.status === 401 || response.status === 403) throw detailAuthError();
         if (!response.ok) throw new Error("상세정보 조회 실패 (HTTP " + response.status + ")");
         try { return await response.json(); }
         catch (_) { throw new Error("상세정보 응답 형식을 확인하지 못했습니다."); }
@@ -2307,7 +2329,7 @@
     var key = detailKey(item);
     if (state.detailCache[key]) return state.detailCache[key];
     if (!state.detailAuth || !state.detailAuth.mid || state.detailAuth.guest === true) {
-      throw new Error("로그인된 공실박스 상세 연락처 연결이 없습니다.");
+      throw detailAuthError();
     }
 
     var payload = Object.assign({}, state.detailAuth.template || {}, {
@@ -2338,6 +2360,10 @@
       if (retryDelays[attempt]) await delay(retryDelays[attempt]);
       try {
         var result = await fetchDetailResponseV177(endpoint, payload);
+        if (result && (result.guest === true || result.data?.guest === true ||
+            /로그인.{0,16}(?:필요|만료)|(?:login|sign.in) required/i.test(text(result.message || result.msg)))) {
+          throw detailAuthError();
+        }
         if (!result || result.res !== "success" || !result.data) {
           throw new Error(
             result && (result.message || result.msg)
@@ -2351,6 +2377,13 @@
         lastError = error;
         // A stalled detail must not hold every subsequent listing indefinitely.
         // transformItem records contactDeferred and preserveContacts on fallback.
+        if (error && error.code === "GONGSIL_DETAIL_AUTH") {
+          state.detailAuth = null;
+          state.detailAuthVerifiedAt = 0;
+          state.detailCache = {};
+          saveDetailAuth(null);
+          break;
+        }
         if (error && error.code === "GONGSIL_DETAIL_TIMEOUT") break;
       }
     }

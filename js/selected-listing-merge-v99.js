@@ -1,6 +1,6 @@
 (function(global) {
   'use strict';
-  var dialog, choices, message, submit, cancel, snapshot = [], memberSnapshot = [], scopeSnapshot = '', requestId = '', busy = false, account = '', primary = '';
+  var dialog, choices, message, submit, cancel, snapshot = [], memberSnapshot = [], scopeSnapshot = '', requestId = '', busy = false, account = '', primary = '', retryReceipt = null;
   function selected() { return global.JSQueryListingsV152?.active?.()?global.JSQueryListingsV152.selectedRows():typeof global.getSelectedPrintItems === 'function' ? global.getSelectedPrintItems() : []; }
   function email() { return String(global.JSAuthenticatedAccountEmail || global.JSListAccountEmail || '').trim().toLowerCase(); }
   function market(item) {
@@ -88,6 +88,9 @@
     choices.querySelectorAll('input').forEach(function(input) { input.disabled = value; });
     submit.textContent = value ? '병합 저장 중…' : snapshot.length + '개 매물 병합'; sync();
   }
+  function canReview() {
+    return !document.querySelector('#unifiedDetailDrawerV8.open,#propertyEditModalV630.open,dialog[open]');
+  }
   function ensure() {
     if (dialog) return;
     dialog = document.createElement('dialog'); dialog.id = 'selectedMergeDialogV99';
@@ -148,7 +151,9 @@
     if (JSON.stringify(members.map(function(item) { return item.propertyId; }).sort()) !== scopeSnapshot || memberSnapshot.some(function(row) {
       return !members.some(function(item) { return item.propertyId === row.id && signature(item) === row.signature; });
     })) { message.textContent = '선택 카드의 원본 매물이 변경됐습니다. 창을 닫고 다시 선택해 주세요.'; return; }
-    requestId = requestId || 'selected-merge-' + global.crypto.randomUUID();
+    var primaryOriginalId = snapshot.find(function(row){return row.id===primary;})?.originalId;
+    var retryKey=JSON.stringify([account,primary,primaryOriginalId,memberSnapshot.map(function(row){return row.signature;}).sort()]);
+    requestId = requestId || (retryReceipt?.key===retryKey ? retryReceipt.id : 'selected-merge-' + global.crypto.randomUUID());
     setBusy(true); message.textContent = '원본 광고를 보존하며 한 번에 저장하고 있습니다.';
     var saved,previewV225,checkedV276=(global.selectedPrintKeys||[]).slice(),previewChecksV276,previewIntentV276;
     var generationV276=global.jsActionSelectionGenerationV162||0;
@@ -164,8 +169,10 @@
     try {
       previewV225=global.JSQueryListingsV152?.beginSourceMutationV225?.({sourceIds:memberSnapshot.map(function(row){return row.id;}).filter(function(id){return id!==primary;}),targetId:primary,whole:true});
       previewChecksV276=(global.selectedPrintKeys||[]).slice();previewIntentV276=global.jsQueryListIntentV152;
-      if(previewV225)dialog.close();
-      var primaryOriginalId = snapshot.find(function(row){return row.id===primary;})?.originalId;
+    } catch(error) { setBusy(false);message.textContent=error.message;return; }
+    dialog.close();
+    global.JSUnifiedListingsV8?.sourceSaveNoticeV323?.('선택매물 병합 저장 중…', 'working', true);
+    try {
       saved = await global.JSDataAccessV6.mutate('consolidateExistingMasters', {
         selectedMerge:true,expectedAccountEmail:account,requestId:requestId,primaryMasterId:primary,
         ...(primaryOriginalId?{primaryOriginalIdV306:primaryOriginalId}:{}),
@@ -176,13 +183,17 @@
     } catch (error) {
       if(error.status===409&&error.payload?.code==='selected_merge_source_changed'&&global.JSQueryListingsV152?.refreshMergeSelectionV276){
         var chosen=primary,who=account,ids=memberSnapshot.map(function(row){return row.id;});
-        if(!restoreChecksV276()){setBusy(false);return;}
+        retryReceipt=null;
+        if(!restoreChecksV276()){setBusy(false);global.JSUnifiedListingsV8?.sourceSaveNoticeV323?.('원본 광고가 바뀌어 병합하지 못했습니다.', 'warning');return;}
         var recoveryIntent=global.jsQueryListIntentV152;
         requestId='';message.textContent='선택한 매물의 최신 조건을 확인하고 있습니다.';
         try{
           await global.JSQueryListingsV152.refreshMergeSelectionV276(ids);
           if(email()!==who||generationV276!==(global.jsActionSelectionGenerationV162||0)){setBusy(false);return;}
-          setBusy(false);open();if(!dialog.open)return;
+          setBusy(false);
+          global.JSUnifiedListingsV8?.sourceSaveNoticeV323?.('원본 광고가 바뀌었습니다. 대표매물과 조건을 다시 확인해 주세요.', 'warning');
+          if(!canReview())return;
+          open();if(!dialog.open)return;
           var radio=Array.from(choices.querySelectorAll('input')).find(function(input){return input.value===chosen;});
           if(radio){radio.checked=true;primary=chosen;}
           message.textContent='원본 광고가 갱신되어 최신 조건을 가져왔습니다. 남길 대표매물과 조건을 다시 확인한 뒤 병합해 주세요.';
@@ -190,7 +201,7 @@
           setBusy(false);message.textContent=refreshError.message||'최신 조건을 확인하지 못했습니다. 다시 선택해 주세요.';
           if(email()===who&&generationV276===(global.jsActionSelectionGenerationV162||0)){
             if(refreshError.code==='SELECTED_MERGE_MISSING')global.alert(message.textContent);
-            else if(refreshError.code!=='QUERY_SUPERSEDED'&&recoveryIntent===global.jsQueryListIntentV152&&!dialog.open)dialog.showModal();
+            else if(refreshError.code!=='QUERY_SUPERSEDED'&&recoveryIntent===global.jsQueryListIntentV152&&canReview())dialog.showModal();
           }
         }
         return;
@@ -202,16 +213,27 @@
         var result = receipt && receipt.result;
         saved = result && (result.result || result);
         if (!receipt.ready || !saved || saved.persisted !== true) throw error;
-      } catch (_) { var restoreV276=restoreChecksV276();message.textContent = (error.message || '저장 응답이 지연됩니다.') + ' 다시 누르면 같은 요청의 결과를 확인합니다.';setBusy(false);if(restoreV276&&email()===account&&!dialog.open)dialog.showModal();return; }
+      } catch (_) {
+        retryReceipt={key:retryKey,id:requestId};
+        var restoreV276=restoreChecksV276();
+        message.textContent = (error.message || '저장 응답이 지연됩니다.') + ' 다시 누르면 같은 요청의 결과를 확인합니다.';
+        setBusy(false);
+        if(email()===account){
+          global.JSUnifiedListingsV8?.sourceSaveNoticeV323?.(message.textContent,'warning');
+          if(restoreV276&&canReview())dialog.showModal();
+        }
+        return;
+      }
     }
     // Clear before publishing any success; another tab/reload must reject the
     // pre-merge IndexedDB snapshot even if local deletion finishes later.
-    if (email() !== account) { setBusy(false); dialog.close(); return; }
+    retryReceipt=null;
+    if (email() !== account) { previewV225?.finish(); setBusy(false); dialog.close(); return; }
     if (global.JSInitialListingsCacheV1) Promise.resolve(global.JSInitialListingsCacheV1.clear()).catch(function() {});
     if (global.JSRemapMergedListReferencesV99) global.JSRemapMergedListReferencesV99(saved.keyMap || {});
     var savedKeys=snapshot.map(function(row){return row.key;});global.selectedPrintKeys=(global.selectedPrintKeys||[]).filter(function(key){return !savedKeys.includes(key);});global.syncPrintSelectionV162?.();
     setBusy(false); dialog.close(); sync();
-    previewV225?.saved();Promise.resolve(global.JSUnifiedListingsV8.finishSelectedMerge(saved)).then(function(){if(saved.uiAppliedV225)previewV225?.finish();});
+    previewV225?.saved();global.JSUnifiedListingsV8.finishSelectedMerge(saved);
     if (global.JSListingCoverV85 && global.JSListingCoverV85.reload) global.JSListingCoverV85.reload().catch(function() {});
   }
   global.JSSelectedListingMergeV99 = {open:open,sync:sync}; sync();

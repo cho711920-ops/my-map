@@ -192,6 +192,35 @@ test('only pending selections stay pending; source-based confirmation is carried
  }
 });
 
+for(const [name,primaryStatus,sourceStatus,primaryMemo,sourceMemo,expected] of [
+ ['confirmed source beats an unconfirmed representative','미확인','확인','대표 메모','현장 확인 메모','확인'],
+ ['legacy confirmation beats an unconfirmed representative','미확인','active','대표 메모','(확인매물) / 현장 확인 메모','확인'],
+ ['an explicit unconfirmed card ignores its old confirmation tag','미확인','미확인','대표 메모','(확인매물) / 이전 메모','미확인'],
+ ['a legacy representative does not inherit a stale tag','active','미확인','대표 메모','(확인매물) / 이전 메모','active'],
+ ['a held card ignores its old confirmation tag','미확인','보류','대표 메모','(확인매물) / 이전 메모','미확인'],
+ ['a completed representative remains completed','계약완료','확인','대표 메모','현장 확인 메모','계약완료']
+])test('selected merge verification state: '+name,async t=>{
+ const f=fixture(t);
+ const update=f.db.prepare('UPDATE listings SET status=?,operating_memo=? WHERE id=?');
+ update.run(primaryStatus,primaryMemo,'A');update.run(sourceStatus,sourceMemo,'B');
+ const request={...f.body,duplicateMasterIds:['public-B']};
+ const result=await mergeSelectedMasters(f.env,owner,request);
+ const read=await handleD1GetAction(f.env,owner,{action:'listingOriginals',ids:'public-A'});
+ assert.equal(read.items[0].status,expected);
+ assert.equal(result.confirmedVisit,expected==='확인');
+ assert.equal(result.primaryState,expected);
+ assert.match(read.items[0].operating_memo,/대표 메모/);
+ if(sourceStatus==='미확인'||sourceStatus==='보류')assert.doesNotMatch(read.items[0].operating_memo,/\(확인매물\)/);
+ if(expected==='확인'){
+  const helper=createListingQueryRuntimeV151([],null);
+  const runtime=createListingQueryRuntimeV151(read.items.map((item,index)=>helper.rawMaster(item,index)),helper.expand(read.unified));
+  const [card]=runtime.query({mode:'lease',filters:{},ignoreMapBounds:true,includeUnlocated:true});
+  assert.equal(card.state,'확인');assert.equal(runtime.visitFlags(card).queryConfirmedVisitV152,true);
+ }
+ const replay=await mergeSelectedMasters(f.env,owner,request);
+ assert.equal(replay.primaryState,expected);
+});
+
 for(const primaryId of ['A','B'])test('v202 manually selected mixed-house and whole-building ads merge without changing either source terms; primary '+primaryId,async t=>{
  const f=fixture(t),other=primaryId==='A'?'B':'A';
  const details={A:{grossAreaM2:476.7,totalDeposit:18000,monthlyIncome:597},B:{grossAreaM2:476,totalDeposit:17800,monthlyIncome:597,loanAmount:75000}};

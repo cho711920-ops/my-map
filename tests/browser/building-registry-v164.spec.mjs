@@ -19,7 +19,7 @@ test('all markets keep the map count while removing duplicate list counts and cl
     for(const id of ['mapListTitleV1','mapListCloseV1','jsPhoneListCountV2'])await expect(page.locator('#'+id)).toBeHidden();
     if(mode==='lease'){
       await expect(page.locator('#leaseListViewV80')).toHaveCount(0);
-      if(isMobile)await page.locator('#jsMobileSearchFormV1 [data-mobile-action="filter"]').click();
+      if(isMobile)await openDetailedFilters(page);
       else await page.locator('#mapQuickViewBtn').click();
       await expect(page.locator('#leaseListViewV80')).toHaveCount(0);
       await expect(page.locator('html')).not.toHaveAttribute('data-lease-list-view-v80',/.+/);
@@ -560,3 +560,4 @@ test('review dialog stays inside phone/tablet viewport and long scope scrolls wi
   const save=await dialog(page).locator('[data-save]').boundingBox();expect(save.y+save.height).toBeLessThanOrEqual(view.height);await expect(dialog(page).locator('[data-close]').last()).toBeVisible();
   await page.screenshot({path:'outputs/v164-scope-'+(view.width<500?'mobile':'desktop')+'.png'});
 });
+import {openDetailedFilters} from './open-detailed-filters.mjs';

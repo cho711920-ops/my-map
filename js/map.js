@@ -21,6 +21,7 @@ var jsCurrentLocationOverlayV630 = null;
 var jsCurrentLocationWatchIdV630 = null;
 var jsLastCurrentLocationPositionV1 = null;
 var jsMapIdleTimerV638 = null;
+var jsMapIdleUsesFrameV308 = false;
 var jsLastIdleViewportKeyV638 = "";
 var jsLastRenderedItemsV639 = [];
 var jsClusterSelectionMemoryV638 = {
@@ -122,7 +123,10 @@ function retryListingsLoadV65(manual) {
 
 window.addEventListener("js-listing-trade-mode-change", function(event) {
   ensureSaleYieldLegendV185();
-  if (typeof window !== "undefined" && window.JSQueryListingsV152 && window.JSQueryListingsV152.enabled()) {window.JSQueryListingsV152.load(true, false);return;}
+  if (typeof window !== "undefined" && window.JSQueryListingsV152 && window.JSQueryListingsV152.enabled()) {
+    if (window.JSQueryListingsV152.needsQuery()) window.JSQueryListingsV152.load(true, false);
+    return;
+  }
   var nextScope = event.detail.mode === "lease" ? "lease" : "all";
   if (!(isLoadingSheet && window.jsListingsRequestedScopeV123 !== nextScope) &&
       !(window.jsListingsDatasetScopeV123 === "lease" && nextScope === "all")) return;
@@ -1048,6 +1052,9 @@ function getClusterDistance() {
 
 function getWorldGridCellSizeMetersV690(level) {
   var value = Number(level) || 0;
+  if (typeof window !== "undefined" && window.JSListingTradeV1?.getMode?.() === "lease") {
+    return 960 / Math.pow(2, 6 - Math.max(2, Math.min(6, value || 6)));
+  }
 
   /*
    * 카카오 레벨이 한 단계 확대될 때 고정 공간 칸도 절반으로 줄입니다.
@@ -1106,7 +1113,7 @@ function createWorldGridClustersV690(addressGroups, level) {
     }
 
     cells[cellKey].groups.push(group);
-    cells[cellKey].items = cells[cellKey].items.concat(group.items || []);
+    for (var item of group.items || []) cells[cellKey].items.push(item);
     cells[cellKey].latitudeTotal += lat;
     cells[cellKey].longitudeTotal += lng;
     cells[cellKey].addressPointCount += 1;
@@ -1282,6 +1289,7 @@ function clearMapListSelectionForNavigationV6571() {
 }
 
 
+var administrativeRowsV316 = null;
 function getAdministrativeListItemsV6570(items) {
   var selection = jsAdministrativeListSelectionV6570;
   var sourceItems = (items || []).slice();
@@ -1292,10 +1300,14 @@ function getAdministrativeListItemsV6570(items) {
    * 현재 검색·출처·가격 조건을 만족하는 해당 동 전체를 목록에 유지합니다.
    */
   if (typeof getFilteredItems === "function") {
-    sourceItems = getFilteredItems({
-      includeUnlocated: true,
-      ignoreMapBounds: true
-    });
+    var query = window.JSQueryListingsV152;
+    var epoch = query?.hasCurrentData?.() ? query.dataEpochV299?.() : "";
+    if (epoch && administrativeRowsV316?.epoch === epoch && administrativeRowsV316.mapRows === jsLastRenderedItemsV639) {
+      sourceItems = administrativeRowsV316.items;
+    } else {
+      sourceItems = getFilteredItems({includeUnlocated: true, ignoreMapBounds: true});
+      administrativeRowsV316 = epoch ? {epoch:epoch, mapRows:jsLastRenderedItemsV639, items:sourceItems} : null;
+    }
   }
 
   return sourceItems.filter(function(item) {
@@ -1598,9 +1610,12 @@ function createDynamicClusters(addressGroups) {
 
 
 function scheduleMapIdleRefreshV638() {
-  if (jsMapIdleTimerV638) clearTimeout(jsMapIdleTimerV638);
+  if (jsMapIdleTimerV638 !== null) {
+    if (jsMapIdleUsesFrameV308) window.cancelAnimationFrame(jsMapIdleTimerV638);
+    else clearTimeout(jsMapIdleTimerV638);
+  }
 
-  jsMapIdleTimerV638 = setTimeout(function() {
+  var refresh = function() {
     jsMapIdleTimerV638 = null;
 
     if (isRendering) return;
@@ -1668,7 +1683,10 @@ function scheduleMapIdleRefreshV638() {
           ("현재 지도 매물 " + jsLastRenderedItemsV639.length + "개");
       }
     }
-  }, 120);
+  };
+  jsMapIdleUsesFrameV308 = typeof window !== "undefined" && typeof window.requestAnimationFrame === "function" &&
+    window.JSListingTradeV1?.getMode?.() === "lease";
+  jsMapIdleTimerV638 = jsMapIdleUsesFrameV308 ? window.requestAnimationFrame(refresh) : setTimeout(refresh, 120);
 }
 
 
@@ -1714,6 +1732,7 @@ kakao.maps.load(function() {
   }
 
   setupMapViewportRelayoutV690(mapElementV6525);
+  if (typeof window !== "undefined") window.JSMapSiteToolsV313?.mount();
 
   /*
    * v6.3 현장모드: 지도 이동을 방해하지 않고 현재 위치만 보라색 점으로 표시합니다.
@@ -3709,6 +3728,81 @@ function getFieldVisitClusterClassV684(cluster, allDone) {
   return activeCount > 0 && allConfirmed ? " visit-confirmed-v89" : "";
 }
 
+function createClusterOverlayPlaneV322(map, center, zIndex) {
+  var host = document.createElement("div");
+  host.style.cssText = "position:relative;width:0;height:0;pointer-events:none";
+  var anchor = new kakao.maps.CustomOverlay({position: center, content: host, xAnchor: 0.5, yAnchor: 0.5, zIndex: zIndex});
+  anchor.setMap(map);
+  return {host: host, anchor: anchor};
+}
+
+function prepareClusterOverlayLayerV322(hasClusters) {
+  var layer = drawMapClustersOnlyV639.layerV322;
+  if (layer && layer.map !== map) {
+    layer.normal.anchor.setMap(null);
+    if (layer.selected) layer.selected.anchor.setMap(null);
+    drawMapClustersOnlyV639.layerV322 = layer = null;
+  }
+  if (!hasClusters) return null;
+
+  var center = map.getCenter();
+  var centerKey = center.getLat() + ":" + center.getLng();
+  if (!layer) {
+    layer = {map: map, centerKey: centerKey, normal: createClusterOverlayPlaneV322(map, center, 0)};
+    drawMapClustersOnlyV639.layerV322 = layer;
+  } else if (layer.centerKey !== centerKey) {
+    layer.normal.anchor.setPosition(center);
+    if (layer.selected) layer.selected.anchor.setPosition(center);
+    layer.centerKey = centerKey;
+  }
+  layer.center = center;
+  layer.projection = map.getProjection();
+  layer.origin = layer.projection.containerPointFromCoords(center);
+  return layer;
+}
+
+function createClusterOverlayV322(layer, markup) {
+  // The SDK moves the shared anchor with the map. Position its markers using
+  // the same projection without remeasuring the SDK for each DOM element.
+  var marker = document.createElement("div");
+  marker.style.cssText = "position:absolute;left:0;top:0;width:max-content;pointer-events:auto";
+  marker.innerHTML = markup;
+  return {
+    __clusterMarkerV321: marker,
+    getMap: function() { return marker.parentNode ? layer.map : null; },
+    setMap: function(nextMap) {
+      if (nextMap === layer.map) layer.normal.host.appendChild(marker);
+      else marker.remove();
+    },
+    setPosition: function(position) {
+      var point = layer.projection.containerPointFromCoords(position);
+      var transform = "translate(" + (point.x - layer.origin.x) + "px," + (point.y - layer.origin.y) + "px) translate(-50%,-50%)";
+      if (marker.style.transform !== transform) marker.style.transform = transform;
+    },
+    setZIndex: function(zIndex) {
+      if (zIndex > 0 && !layer.selected) layer.selected = createClusterOverlayPlaneV322(layer.map, layer.center, zIndex);
+      var target = (zIndex > 0 ? layer.selected : layer.normal).host;
+      if (marker.parentNode === target) return;
+      var focused = marker.contains(document.activeElement) ? document.activeElement : null;
+      target.appendChild(marker);
+      focused?.focus({preventScroll: true});
+    }
+  };
+}
+
+function updateClusterOverlayContentV308(overlay, markup) {
+  if (overlay.__clusterContentV1 === markup) return;
+  if (overlay.__clusterMarkerV321) overlay.__clusterMarkerV321.innerHTML = markup;
+  else overlay.setContent(markup);
+  overlay.__clusterContentV1 = markup;
+}
+
+function setClusterOverlayZIndexV321(overlay, zIndex) {
+  if (overlay.__clusterZIndexV321 === zIndex || typeof overlay.setZIndex !== "function") return;
+  overlay.setZIndex(zIndex);
+  overlay.__clusterZIndexV321 = zIndex;
+}
+
 function drawMapClustersOnlyV639(items) {
   if (typeof ensureSaleYieldLegendV185 === "function") ensureSaleYieldLegendV185();
   var selectionSnapshotV638 = jsPinnedClusterSelectionV6515
@@ -3721,13 +3815,20 @@ function drawMapClustersOnlyV639(items) {
     ? groupByAddress(clusterSourceItems)
     : getVisibleAddressGroupsV639(items);
   var clusters = createClustersForCurrentZoomV655(addressGroups);
+  var clusterLayer = prepareClusterOverlayLayerV322(clusters.length > 0);
 
-  // Preserve native overlays for stable region/grid/address keys. Keep the old
-  // frame attached until every replacement is ready; regrouping remains exact.
+  // Reserve matching keys first, then let new clusters use spare DOM markers
+  // from the same map. Only the two shared planes use native SDK overlays.
   var previousOverlays = overlays;
+  var hadSelectedMarkerV308 = previousOverlays.some(function(overlay) { return overlay.__clusterSelectedV308; });
+  var nextKeys = new Set(clusters.map(function(cluster) { return cluster.key; }));
   var reusable = new Map();
+  var recyclable = [];
   previousOverlays.forEach(function(overlay) {
-    if (overlay.__cluster && overlay.__renderMapV1 === map) reusable.set(overlay.__cluster.key, overlay);
+    if (!overlay.__cluster || overlay.__renderMapV1 !== map) return;
+    if (typeof overlay.getMap === "function" && overlay.getMap() !== map) return;
+    if (nextKeys.has(overlay.__cluster.key)) reusable.set(overlay.__cluster.key, overlay);
+    else if (overlay.__clusterMarkerV321) recyclable.push(overlay);
   });
   var retained = new Set();
   overlays = [];
@@ -3752,31 +3853,24 @@ function drawMapClustersOnlyV639(items) {
     );
 
     var position = cluster.displayLatlng || cluster.latlng;
-    var positionKey = position.getLat() + ":" + position.getLng();
-    var overlay = reusable.get(cluster.key);
+    var overlay = reusable.get(cluster.key) || recyclable.pop();
     if (overlay) {
       retained.add(overlay);
       reusable.delete(cluster.key);
-      if (overlay.__clusterPositionKeyV1 !== positionKey) overlay.setPosition(position);
-      if (overlay.__clusterContentV1 !== overlayContent) overlay.setContent(overlayContent);
+      updateClusterOverlayContentV308(overlay, overlayContent);
     } else {
-      overlay = new kakao.maps.CustomOverlay({
-        position: position,
-        content: overlayContent,
-        yAnchor: 0.5,
-        xAnchor: 0.5
-      });
+      overlay = createClusterOverlayV322(clusterLayer, overlayContent);
       overlay.setMap(map);
     }
+    overlay.setPosition(position);
 
     overlay.__cluster = cluster;
     overlay.__renderMapV1 = map;
     overlay.__clusterContentV1 = overlayContent;
-    overlay.__clusterPositionKeyV1 = positionKey;
-    if (cluster.regionMode) {
-      overlay.__adminRegionContentV1 = overlayContent;
-      if (typeof overlay.setZIndex === "function") overlay.setZIndex(isAdministrativeClusterSelectedV1(cluster) ? 1000 : 0);
-    }
+    overlay.__clusterSelectedV308 = !!selectedClass;
+    overlay.__adminRegionContentV1 = cluster.regionMode ? overlayContent : null;
+    var elevated = cluster.regionMode ? isAdministrativeClusterSelectedV1(cluster) : !!selectedClass;
+    setClusterOverlayZIndexV321(overlay, elevated ? 1000 : 0);
     overlays.push(overlay);
   });
 
@@ -3789,7 +3883,8 @@ function drawMapClustersOnlyV639(items) {
   restoreClusterSelectionSnapshotV638(selectionSnapshotV638);
   isRendering = false;
 
-  if (typeof redrawSelectedMarkers === "function") {
+  if (typeof redrawSelectedMarkers === "function" && (window.JSListingTradeV1?.getMode?.() !== "lease" ||
+      hadSelectedMarkerV308 || window.selectedGroupKey || window.selectedGroupKeys?.length || jsAdministrativeListSelectionV6570)) {
     redrawSelectedMarkers();
   }
   if (window.JSQueryThumbsV159 && window.JSQueryListingsV152?.warmClustersV159) {
@@ -3930,11 +4025,13 @@ function openAdministrativeClusterV655(encodedKey) {
   if (!overlay || !overlay.__cluster || !map) return;
 
   var cluster = overlay.__cluster;
+  var previous = jsAdministrativeListSelectionV6570
+    ? overlays.find(function(entry) { return isAdministrativeClusterSelectedV1(entry.__cluster); }) : null;
   jsMapUserNavigationIntentUntilV6525 = 0;
   closeOpenListingDetailsForMapSelectionV6525();
   clearPinnedClusterSelectionV6515(true);
   setAdministrativeListSelectionV6570(cluster);
-  redrawSelectedMarkers();
+  redrawSelectedMarkers(previous && previous !== overlay ? [previous, overlay] : previous ? [overlay] : overlays);
   var selectedAdministrativeItemsV157 = getAdministrativeListItemsV6570(cluster.items || []);
   showList(selectedAdministrativeItemsV157, {startAtTop:true,startedAt:administrativeClickStartedV157});
   if (window.JSMapListPanelV1) window.JSMapListPanelV1.open(cluster);
@@ -3945,8 +4042,8 @@ function openAdministrativeClusterV655(encodedKey) {
 }
 
 
-function redrawSelectedMarkers() {
-  overlays.forEach(function(o) {
+function redrawSelectedMarkers(targets) {
+  (Array.isArray(targets) ? targets : overlays).forEach(function(o) {
     if (!o.__cluster) return;
 
     var cluster = o.__cluster;
@@ -3956,7 +4053,8 @@ function redrawSelectedMarkers() {
     });
 
     var selectedClass = (typeof isClusterSelected === "function" && isClusterSelected(cluster.key)) ? " selected" : "";
-    if (!cluster.regionMode && typeof o.setZIndex === "function") o.setZIndex(selectedClass ? 1000 : 0);
+    o.__clusterSelectedV308 = !!selectedClass;
+    if (!cluster.regionMode) setClusterOverlayZIndexV321(o, selectedClass ? 1000 : 0);
     var doneClass = allDone ? " done" : "";
     var gongsilClass = getFieldVisitClusterClassV684(cluster, allDone);
 
@@ -3972,10 +4070,9 @@ function redrawSelectedMarkers() {
     if (cluster.regionMode) {
       if (o.__adminRegionContentV1 === content) return;
       o.__adminRegionContentV1 = content;
-      if (typeof o.setZIndex === "function") o.setZIndex(isAdministrativeClusterSelectedV1(cluster) ? 1000 : 0);
+      setClusterOverlayZIndexV321(o, isAdministrativeClusterSelectedV1(cluster) ? 1000 : 0);
     } else if (o.__clusterContentV1 === content) return;
-    o.__clusterContentV1 = content;
-    o.setContent(content);
+    updateClusterOverlayContentV308(o, content);
   });
 }
 

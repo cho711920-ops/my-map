@@ -6,7 +6,7 @@ test.beforeEach(async({page,context})=>{
 test('building filters apply every range and category, including formatted prices',async({page,isMobile},info)=>{
   await page.locator(isMobile?'#jsMobileTradeModeV1':'#listingTradeModeSelectV1').selectOption('building_sale');
   if(isMobile)await page.locator('[data-mobile-view="list"]').click();
-  const trigger=page.locator(isMobile?'#jsMobileSearchFormV1 [data-mobile-action="filter"]':'#detailBtn');
+  const trigger={click:()=>openDetailedFilters(page)};
   const price=id=>isMobile?'#v6DetailSheet_'+id:'#'+id;
   for(const [field,value] of [['minDeposit','60000'],['maxDeposit','40,000'],['saleLandMin','101'],['saleLandMax','99'],['saleGrossMin','201'],['saleGrossMax','199'],['saleYieldMin','6'],['saleYieldMax','5'],['saleCategoryFilter','house']]){
     await trigger.click();
@@ -24,3 +24,4 @@ test('building filters apply every range and category, including formatted price
   expect(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'filter must not scroll horizontally').toBe(true);
   await panel.screenshot({path:info.outputPath('sale-filter.png')});
 });
+import {openDetailedFilters} from './open-detailed-filters.mjs';

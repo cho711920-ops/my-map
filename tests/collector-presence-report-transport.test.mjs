@@ -98,7 +98,7 @@ test("cloud report transport preserves lifecycle states but never uploads arbitr
 });
 
 test('freeze diagnostics retain the first interruption code/time without uploading arbitrary text',async()=>{
-  const now=Date.now();
+  const now=Date.parse('2026-12-03T07:00:00Z');
   const api=extract(read('edge-automation/extension/background.js'),['minimalAutomationReport'],{
     BACKGROUND_BUILD:'1.1.29',getConfig:async()=>({targets:[]}),automationReadiness:async()=>({}),
     targetKey:value=>value.key,inferredTradeType:()=> 'sale'});

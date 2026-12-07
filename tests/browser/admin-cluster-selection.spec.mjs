@@ -3,7 +3,9 @@ import {readFile} from "node:fs/promises";
 import ts from "typescript";
 const source=await readFile(new URL("../../js/map.js",import.meta.url),"utf8");
 const ast=ts.createSourceFile("map.js",source,ts.ScriptTarget.Latest,true);
-const names=new Set(["isAdministrativeClusterSelectedV1","setAdministrativeListSelectionV6570","clearAdministrativeListSelectionV6570","getAdministrativeListStatusV6570","getPremiumClusterSizeClassV635","buildClusterOverlayContentV655","getCustomerMatchClusterClassV764","getFieldVisitClusterClassV684","redrawSelectedMarkers","openAdministrativeClusterV655","clearPinnedClusterSelectionV6515"]);
+const names=new Set(["isAdministrativeClusterSelectedV1","setAdministrativeListSelectionV6570","clearAdministrativeListSelectionV6570","getAdministrativeListItemsV6570","getAddressAdminRegionV655","getAdministrativeListStatusV6570","getPremiumClusterSizeClassV635","buildClusterOverlayContentV655","getCustomerMatchClusterClassV764","getFieldVisitClusterClassV684","redrawSelectedMarkers","openAdministrativeClusterV655","clearPinnedClusterSelectionV6515"]);
+names.add("setClusterOverlayZIndexV321");
+names.add("updateClusterOverlayContentV308");
 const runtime=ast.statements.filter(n=>ts.isFunctionDeclaration(n)&&names.has(n.name?.text)).map(n=>n.getText(ast)).join("\n");
 test.beforeEach(async ({context})=>context.route("**/*",r=>new URL(r.request().url()).hostname==="127.0.0.1"?r.continue():r.abort()));
 

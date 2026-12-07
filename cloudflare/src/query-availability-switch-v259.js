@@ -2,6 +2,7 @@
 // an active-only row. Only already prepared, same-revision private results are
 // read here: this optional read cannot trigger a source scan or write any master.
 import {availabilityKeyV253} from './query-availability-v253.js';
+import {queryViewKey} from './query-transfer-v189.js';
 export const availabilityDigestV259=async packet=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
   new TextEncoder().encode(JSON.stringify([packet.fields,packet.rows])))),b=>b.toString(16).padStart(2,'0')).join('');
 export async function availabilitySwitchV259({env,state,spec,basis,digest,fields,revision}){
@@ -10,7 +11,7 @@ export async function availabilitySwitchV259({env,state,spec,basis,digest,fields
     Object.entries(spec.filters||{}).some(([k,v])=>v&&!(k==='sortFilter'&&v==='latest')))return result;
   const current=spec.doneOnly?'completed':spec.hideDone===false?'all':'active';
   async function read(view){
-    const key=view==='active'?`api-cache/query-view-${spec.mode==='building_sale'?'v184':'v215'}-${spec.mode}.json.navigation-v228.gz`:
+    const key=view==='active'?queryViewKey(spec.mode)+'.navigation-v228.gz':
       availabilityKeyV253(spec.mode,view)+'.result-latest.gz';
     const object=await env.MEDIA.get(key);
     if(object?.customMetadata?.revision!==state.revision){await object?.body?.cancel();return null;}

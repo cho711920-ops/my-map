@@ -57,7 +57,7 @@ test('an authoritative current prepared view needs no SQL/full snapshot download
 });
 test('v217 all markets serve a complete lightweight initial query through the real private handler without SQL or large filter data',async()=>{
   for(const mode of ['lease','building_sale','land_sale']){
-    const key='api-cache/query-view-'+(mode==='building_sale'?'v184-':'v215-')+mode+'.json',puts=[];
+    const key='api-cache/query-view-v310-'+mode+'.json',puts=[];
     const wire={...queryWireV151(['A','B'].map(id=>({propertyId:id,sourceSnapshotKey:'sha256-v1:'+'a'.repeat(64),thumbnailV8:'https://image.invalid/'+id+'.jpg'})),'r'),numericCatalogV177:{padding:'x'.repeat(100000)}};
     const data=new Map([[key,{body:JSON.stringify(wire),etag:'source',customMetadata:{revision:'r'}}]]);
     const env={DB:{prepare(){throw Error('No SQL');}},MEDIA:{async head(name){return data.get(name)||null;},async get(name){
@@ -75,7 +75,7 @@ test('v217 all markets serve a complete lightweight initial query through the re
 
 test('v228 an unknown saved revision falls back to complete navigation in every market, never the heavy optional catalog',async()=>{
   for(const mode of ['lease','building_sale','land_sale']){
-    const key='api-cache/query-view-'+(mode==='building_sale'?'v184-':'v215-')+mode+'.json';
+    const key='api-cache/query-view-v310-'+mode+'.json';
     const wire={...queryWireV151([{propertyId:'A',sourceSnapshotKey:'sha256-v1:'+'a'.repeat(64),thumbnailV8:'https://fixture.invalid/1.jpg'}],'r-new'),numericCatalogV177:{padding:'x'.repeat(100000)}};
     const data=new Map([[key,{body:JSON.stringify(wire),etag:'source',customMetadata:{revision:'r-new'}}]]);
     const env={DB:{prepare(){throw Error('No SQL or original catalog');}},MEDIA:{async head(name){return data.get(name)||null;},async get(name){
@@ -116,13 +116,13 @@ test('private media endpoint reuses the canonical prepared selection without que
   const env={DB:{prepare(){throw new Error('No SQL or full master read');}},MEDIA:{async get(key){reads.push(key);
     if(objects.has(key)){const saved=objects.get(key);return object(JSON.parse(saved.body),saved.metadata);}
     if(key.endsWith('listings.json'))return object({revision:'r'},{});
-    if(key.includes('query-view-v215'))return object(wire,{revision:'r'});return null;
+    if(key.includes('query-view-v310'))return object(wire,{revision:'r'});return null;
   },async put(key,body,options){objects.set(key,{body,metadata:options.customMetadata});}}};
   const request=()=>new Request('https://internal.invalid/',{method:'POST',body:JSON.stringify({revision:'r',spec:{},mediaIds:['A']})});
   const first=await privateListingQueryV151(request(),env,{});assert.equal(first.headers.get('x-js-query-schema'),'readonly-media-v159');
   const packet=await first.json();assert.equal(packet.rows.length,1);assert.equal(packet.rows[0][0],'A');assert.equal(packet.rows[0][3],'original-A');
   reads.length=0;assert.equal((await privateListingQueryV151(request(),env,{})).status,200);
-  assert.ok(!reads.some(key=>key.includes('query-view-v215')),'Subsequent thumbnail requests use only the small sidecar and revision');
+  assert.ok(!reads.some(key=>key.includes('query-view-v310')),'Subsequent thumbnail requests use only the small sidecar and revision');
 });
 test('private conditional refresh sends no catalog for the same revision and exact changed rows with authoritative order otherwise',async()=>{
   const reads=[],hash='sha256-v1:'+'d'.repeat(64),wire=queryWireV151(['A','B'].map((id,index)=>({propertyId:id,sourceSnapshotKey:hash,sheetRow:index+2,rent:id==='A'?80:55})),'new');
@@ -145,12 +145,12 @@ test('v244 pre-fix broad parcel responses never replay from older custom caches 
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(spec))));
   const hash=Array.from(digest,b=>b.toString(16).padStart(2,'0')).join(''),oldKey='api-cache/query-custom-v184-'+mode+'-'+(digest[0]%4)+'.json',reads=[];
   const object=(value,meta={})=>({body:new Blob([JSON.stringify(value)]).stream(),customMetadata:meta});
-  const env={DB:{prepare(){throw Error('fresh parcel query required');}},MEDIA:{async head(key){if(key==='api-cache/query-view-'+(mode==='building_sale'?'v184-':'v215-')+mode+'.json')return null;throw Error('fresh parcel query required');},async get(key){
+  const env={DB:{prepare(){throw Error('fresh parcel query required');}},MEDIA:{async head(key){if(key==='api-cache/query-view-v310-'+mode+'.json')return null;throw Error('fresh parcel query required');},async get(key){
    reads.push(key);if(key.endsWith('listings.json'))return object({revision});
    if(key===oldKey)return object({ok:true,marker:'old-broad-parcel-cache'},{revision,queryHash:hash});return null;
   }}};
   const request=new Request('https://internal.invalid/',{method:'POST',body:JSON.stringify({revision,spec})});
   await assert.rejects(privateListingQueryV151(request,env,{}),/fresh parcel query required/);
-  assert.ok(reads.some(key=>key.startsWith('api-cache/query-custom-v244-')));assert.ok(!reads.includes(oldKey));
+  assert.ok(reads.some(key=>key.startsWith('api-cache/query-custom-v310-parcel-')));assert.ok(!reads.includes(oldKey));
  }
 });

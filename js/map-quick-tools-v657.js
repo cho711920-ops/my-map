@@ -11,6 +11,7 @@
   var polygonDraftLine = null;
   var polygonPreview = null;
   var measurementOverlays = [];
+  var revealedTool = null;
 
   function byId(id) {
     return document.getElementById(id);
@@ -20,6 +21,19 @@
     return window.innerWidth >= 769;
   }
 
+  function isMapToolLayout() {
+    return isDesktopToolLayout() || document.documentElement.matches(
+      '.js-phone-app-v2[data-jsm-mobile-view="map"][data-js-phone-favorites="false"]'
+    );
+  }
+
+  function revealMapTool(button) {
+    if (button === revealedTool) return;
+    revealedTool?.removeAttribute("data-tool-revealed-v319");
+    revealedTool = button;
+    revealedTool?.setAttribute("data-tool-revealed-v319", "");
+  }
+
   function setPressed(id, active) {
     var button = byId(id);
     if (!button) return;
@@ -27,12 +41,21 @@
     button.setAttribute("aria-pressed", active ? "true" : "false");
   }
 
-  function setStatus(message) {
+  function setStatus({title, value = "", message, action = "", ready = true, dismiss = "해제"} = {}) {
     var box = byId("mapMeasureStatusV657");
-    var text = byId("mapMeasureStatusTextV657");
-    if (!box || !text) return;
-    text.textContent = message || "";
-    box.hidden = !message;
+    if (!box) return;
+    box.hidden = !title;
+    if (!title) return;
+    byId("mapMeasureStatusTitleV657").textContent = title;
+    var result = byId("mapMeasureStatusValueV657");
+    result.textContent = value;
+    result.hidden = !value;
+    byId("mapMeasureStatusTextV657").textContent = message;
+    var primary = byId("mapMeasureStatusCompleteV657");
+    primary.textContent = action;
+    primary.hidden = !action;
+    primary.disabled = !ready;
+    byId("mapMeasureStatusDismissV657").textContent = dismiss;
   }
 
   function formatDistance(meters) {
@@ -75,8 +98,12 @@
     setPressed("mapDistanceBtn", false);
     setPressed("mapRadiusBtn", !!window.mapRadiusFilterV658);
     setPressed("mapPolygonBtn", !!window.mapPolygonFilterV661);
-    if (!keepStatus) setStatus("");
+    if (!keepStatus) setStatus();
     window.syncMapQuickToolStateV657();
+  }
+
+  function hasMapMeasurement() {
+    return !!(toolMode || distanceLine || window.mapRadiusFilterV658 || window.mapPolygonFilterV661);
   }
 
   function clearSpatialFiltersV661() {
@@ -106,12 +133,34 @@
     closePopovers("");
   };
 
+  function positionOpenMapQuickPopover() {
+    var rail = byId("mapQuickTools");
+    var popover = rail?.querySelector(".map-quick-popover:not([hidden])");
+    if (!popover) return;
+    var railRect = rail.getBoundingClientRect();
+    var top = Math.max(8, railRect.top + 8);
+    var bottom = Math.min(window.innerHeight, railRect.bottom) - 8;
+    popover.style.setProperty("--map-quick-popup-right", (window.innerWidth - railRect.left + 8) + "px");
+    popover.style.setProperty("--map-quick-popup-width", Math.max(0, Math.floor(railRect.left - 16)) + "px");
+    popover.style.setProperty("--map-quick-popup-height", Math.max(0, bottom - top) + "px");
+    var trigger = popover.previousElementSibling.getBoundingClientRect();
+    var height = popover.offsetHeight;
+    var anchor = popover.id === "mapQuickPopoverMoreV249" ? trigger.bottom - height : trigger.top;
+    popover.style.setProperty("--map-quick-popup-top", Math.max(top, Math.min(anchor, bottom - height)) + "px");
+  }
+
   window.toggleMapQuickPopoverV657 = function (name, event) {
     if (event) {
       event.preventDefault();
       event.stopPropagation();
     }
-    if (!isDesktopToolLayout() && name !== "more") return;
+    if (!isMapToolLayout() && name !== "more") return;
+
+    if (name === "measure" && hasMapMeasurement()) {
+      closePopovers("");
+      window.clearMapMeasurementsV657();
+      return;
+    }
 
     if (name === "radius") {
       var radius = byId("mapQuickPopoverRadius");
@@ -119,6 +168,7 @@
       if (radius) {
         radius.hidden = !radius.hidden;
         if (radiusButton) radiusButton.setAttribute("aria-expanded", String(!radius.hidden));
+        positionOpenMapQuickPopover();
       }
       return;
     }
@@ -136,8 +186,23 @@
     closePopovers(name);
     if (popover) popover.hidden = !willOpen;
     if (button) button.setAttribute("aria-expanded", willOpen ? "true" : "false");
-    if (name === "view" && willOpen) window.JSQueryListingsV152?.prepareAvailabilityV259?.();
+    if (willOpen) positionOpenMapQuickPopover();
+    if (name === "view" && willOpen) {
+      requestAnimationFrame(function () {
+        setTimeout(function () {
+          if (popover.hidden) return;
+          window.JSQueryListingsV152?.prepareAvailabilityV259?.();
+        }, 0);
+      });
+    }
     window.syncMapQuickToolStateV657();
+  };
+
+  window.toggleMapQuickContractViewV657 = function (mode) {
+    var current = window.doneOnly ? "only" : (window.hideDone ? "hide" : "all");
+    var next = mode;
+    if (mode === current) next = mode === "all" ? "hide" : "all";
+    window.JSDesignReviewV261.view(next);
   };
 
   window.syncMapQuickToolStateV657 = function () {
@@ -151,8 +216,6 @@
       if (!button) return;
       button.classList.toggle("on", entry[1]);
       button.setAttribute("aria-checked", entry[1] ? "true" : "false");
-      var check = button.querySelector(".map-quick-check");
-      if (check) check.textContent = entry[1] ? "✓" : "";
     });
 
     var viewButton = byId("mapQuickViewBtn");
@@ -161,7 +224,13 @@
       viewButton.classList.toggle("has-active-view-v243", activeView);
       viewButton.setAttribute("aria-label", activeView ? "보기, 매물 표시 설정 적용 중" : "보기");
     }
-    setPressed("mapMeasureBtnV243", !!toolMode || !!window.mapRadiusFilterV658 || !!window.mapPolygonFilterV661);
+    var hasMeasurement = hasMapMeasurement();
+    setPressed("mapMeasureBtnV243", hasMeasurement);
+    var measureLabel = byId("mapMeasureBtnV243")?.querySelector("span");
+    if (measureLabel) {
+      var label = hasMeasurement ? "측정 해제" : "측정";
+      if (measureLabel.textContent !== label) measureLabel.textContent = label;
+    }
     setPressed("mapDistanceBtn", toolMode === "distance");
     setPressed("mapRadiusBtn", toolMode === "radius" || !!window.mapRadiusFilterV658);
     setPressed("mapPolygonBtn", toolMode === "polygon" || !!window.mapPolygonFilterV661);
@@ -169,7 +238,7 @@
     if (polygonButton) {
       var drawing = toolMode === "polygon";
       polygonButton.title = drawing
-        ? "경계점 3개 이상 지정 후 다시 눌러 완성"
+        ? "경계점 3개 이상 지정 후 영역 적용"
         : (window.mapPolygonFilterV661 ? "그린 영역 검색 해제" : "지도에 경계를 그려 내부 매물만 보기");
       polygonButton.setAttribute("aria-label", polygonButton.title);
     }
@@ -209,20 +278,37 @@
     syncSelectionActionGeometryV33();
   };
 
+  function finishDistanceMeasurement() {
+    if (!distanceLine) {
+      window.clearMapMeasurementsV657();
+      return;
+    }
+    finishToolMode(true);
+    setStatus({title: "거리측정", value: "누적 " + formatDistance(distanceLine.getLength()), message: "측정 완료"});
+  }
+
+  window.completeMapMeasureV657 = function () {
+    if (toolMode === "distance" && distanceLine) finishDistanceMeasurement();
+    else if (toolMode === "polygon" && polygonPoints.length >= 3) finishPolygonSearchV661();
+    else return;
+    byId("mapMeasureStatusDismissV657")?.focus({preventScroll: true});
+  };
+
+  window.isMapMeasurementActiveV313 = function () { return !!toolMode; };
+
+  window.dismissMapMeasureV657 = function () {
+    window.clearMapMeasurementsV657();
+    byId("mapMeasureBtnV243")?.focus({preventScroll: true});
+  };
+
   window.toggleDistanceMeasureV657 = function () {
-    if (!isDesktopToolLayout() || !window.map || !window.kakao) return;
+    if (!isMapToolLayout() || !window.map || !window.kakao) return;
     closePopovers("");
     if (typeof window.setMapRoadviewSelection === "function") {
       window.setMapRoadviewSelection(false);
     }
     if (toolMode === "distance") {
-      finishToolMode(true);
-      if (distanceLine) {
-        setStatus("거리 측정 일시정지 · 누적 " + formatDistance(distanceLine.getLength()) +
-          " · ×를 누르면 지워집니다.");
-      } else {
-        setStatus("거리 측정을 취소했습니다.");
-      }
+      finishDistanceMeasurement();
       return;
     }
     var hadSpatialFilter = clearSpatialFiltersV661();
@@ -230,12 +316,12 @@
     finishToolMode();
     if (hadSpatialFilter && typeof window.applyFilter === "function") window.applyFilter();
     toolMode = "distance";
-    setPressed("mapDistanceBtn", true);
-    setStatus("지도에서 이동 경로를 차례로 누르세요. 계속 누르면 누적됩니다.");
+    window.syncMapQuickToolStateV657();
+    setStatus({title: "거리측정", message: "지도에서 이동 경로의 시작점을 누르세요.", dismiss: "취소"});
   };
 
   window.startRadiusMeasureV657 = function (meters) {
-    if (!isDesktopToolLayout() || !window.map || !window.kakao) return;
+    if (!isMapToolLayout() || !window.map || !window.kakao) return;
     if (typeof window.setMapRoadviewSelection === "function") {
       window.setMapRoadviewSelection(false);
     }
@@ -246,9 +332,9 @@
     toolMode = "radius";
     radiusMeters = Number(meters) || 0;
     closePopovers("");
-    setPressed("mapRadiusBtn", true);
     window.syncMapQuickToolStateV657();
-    setStatus("지도에서 " + formatDistance(radiusMeters) + " 반경의 중심을 누르세요.");
+    setStatus({title: "반경검색", value: "반경 " + formatDistance(radiusMeters),
+      message: "지도에서 원의 중심을 누르세요.", dismiss: "취소"});
   };
 
   window.clearMapMeasurementsV657 = function (skipFilterRefresh) {
@@ -290,7 +376,7 @@
 
   function finishPolygonSearchV661() {
     if (polygonPoints.length < 3) {
-      setStatus("영역을 완성하려면 지도에 경계점을 3개 이상 지정해 주세요.");
+      showPolygonDraftStatus();
       return;
     }
     clearPreview();
@@ -313,15 +399,27 @@
     };
     window.mapRadiusFilterV658 = null;
     finishToolMode(true);
-    if (typeof window.applyFilter === "function") window.applyFilter();
-    var itemCount = Array.isArray(window.currentItems) ? window.currentItems.length : 0;
-    setStatus("그린 영역 안 매물 " + itemCount.toLocaleString("ko-KR") +
-      "개만 표시 중 · 닫기 버튼을 누르면 해제됩니다.");
-    window.syncMapQuickToolStateV657();
+    showSpatialResult("그리기", "영역 적용됨", "그린 영역");
+  }
+
+  function showPolygonDraftStatus() {
+    var count = polygonPoints.length;
+    var ready = count >= 3;
+    setStatus({title: "그리기", value: "경계점 " + count + "개", action: "영역 적용", ready, dismiss: "취소",
+      message: ready ? "경계점을 더 찍거나 영역을 적용하세요."
+        : "지도에서 경계점을 " + (3 - count) + "개 더 찍으세요."});
+  }
+
+  function showSpatialResult(title, value, area) {
+    var results = typeof window.applyFilter === "function" ? window.applyFilter() : null;
+    var message = Array.isArray(results)
+      ? area + " 안 매물 " + results.length.toLocaleString("ko-KR") + "개만 표시 중"
+      : area + " 안의 매물로 범위를 제한합니다.";
+    setStatus({title, value, message});
   }
 
   window.togglePolygonSearchV661 = function () {
-    if (!isDesktopToolLayout() || !window.map || !window.kakao) return;
+    if (!isMapToolLayout() || !window.map || !window.kakao) return;
     closePopovers("");
     if (typeof window.setMapRoadviewSelection === "function") {
       window.setMapRoadviewSelection(false);
@@ -342,8 +440,7 @@
     polygonPoints = [];
     var mapElement = byId("map");
     if (mapElement) mapElement.classList.add("map-polygon-drawing-v661");
-    setPressed("mapPolygonBtn", true);
-    setStatus("지도에 경계점을 차례로 누르세요. 3개 이상 지정한 뒤 측정 메뉴의 그리기를 다시 누르면 완성됩니다.");
+    showPolygonDraftStatus();
     window.syncMapQuickToolStateV657();
   };
 
@@ -379,8 +476,8 @@
       distanceLabel.setPosition(end);
       distanceLabel.setContent(content);
     }
-    setStatus("경유점 " + distancePoints.length + "개 · 누적 " + formatDistance(meters) +
-      " · 다음 지점을 계속 누르세요.");
+    setStatus({title: "거리측정", value: "누적 " + formatDistance(meters), action: "측정 끝내기",
+      message: "경유점 " + distancePoints.length + "개 · 지점을 더 찍을 수 있습니다."});
   }
 
   function addRadiusResult(center) {
@@ -412,11 +509,7 @@
       meters: selectedRadius
     };
     finishToolMode(true);
-    if (typeof window.applyFilter === "function") window.applyFilter();
-    var itemCount = Array.isArray(window.currentItems) ? window.currentItems.length : 0;
-    setStatus(formatDistance(selectedRadius) + " 반경 안 매물 " +
-      itemCount.toLocaleString("ko-KR") + "개만 표시 중 · ×를 누르면 해제됩니다.");
-    window.syncMapQuickToolStateV657();
+    showSpatialResult("반경검색", "반경 " + formatDistance(selectedRadius), "원");
   }
 
   function handleMapClick(event) {
@@ -429,15 +522,12 @@
       polygonPoints.push(event.latLng);
       addPolygonVertexV661(event.latLng, polygonPoints.length - 1);
       updatePolygonDraftV661();
-      setStatus("경계점 " + polygonPoints.length + "개 지정 · " +
-        (polygonPoints.length >= 3
-          ? "측정 메뉴의 그리기를 다시 누르면 영역이 완성됩니다."
-          : "경계점을 " + (3 - polygonPoints.length) + "개 더 지정해 주세요."));
+      showPolygonDraftStatus();
       return;
     }
     distancePoints.push(event.latLng);
     if (distancePoints.length === 1) {
-      setStatus("시작점 지정 · 이동 경로의 다음 지점을 누르세요.");
+      setStatus({title: "거리측정", value: "시작점 지정", message: "이동 경로의 다음 지점을 누르세요.", dismiss: "취소"});
       return;
     }
     updateDistanceResult();
@@ -496,27 +586,34 @@
     }
     if (root.classList.contains("js-map-list-closed-v1")) {
       root.style.setProperty("--map-sidebar-width-v659", "0px");
+      positionOpenMapQuickPopover();
       return;
     }
     var sidebarLeft = sidebar.getBoundingClientRect().left;
     var sidebarWidth = Math.max(0, window.innerWidth - sidebarLeft);
     root.style.setProperty("--map-sidebar-width-v659", Math.round(sidebarWidth) + "px");
+    positionOpenMapQuickPopover();
   }
   window.syncMapQuickToolGeometryV659 = syncMapQuickToolGeometryV659;
 
   document.addEventListener("click", function (event) {
-    if (event.target.closest('#mapQuickPopoverMoreV249 > button')) closePopovers("");
-    if (!event.target.closest("#mapQuickTools")) closePopovers("");
+    if (event.target.closest("#mapQuickPopoverMoreV249 > button") || !event.target.closest("#mapQuickTools")) closePopovers("");
+    if (!event.target.closest("#mapQuickTools")) revealMapTool(null);
     var more = byId("selectionMoreV242");
     if (more && !more.contains(event.target)) more.open = false;
   });
 
   document.addEventListener("keydown", function (event) {
     if (event.key === "Escape") {
+      revealMapTool(null);
       var openMenu = ["mapQuickPopoverRadius", "mapQuickPopoverMeasureV243", "mapQuickPopoverView", "mapQuickPopoverMoreV249"].find(function(id) { var menu = byId(id); return menu && !menu.hidden; });
       if (openMenu) {
         var focusId = openMenu === "mapQuickPopoverRadius" ? "mapRadiusBtn" : openMenu === "mapQuickPopoverView" ? "mapQuickViewBtn" : openMenu === "mapQuickPopoverMoreV249" ? "mapMoreBtnV249" : "mapMeasureBtnV243";
-        if (openMenu === "mapQuickPopoverRadius") { byId(openMenu).hidden = true; byId(focusId).setAttribute("aria-expanded", "false"); }
+        if (openMenu === "mapQuickPopoverRadius") {
+          byId(openMenu).hidden = true;
+          byId(focusId).setAttribute("aria-expanded", "false");
+          positionOpenMapQuickPopover();
+        }
         else closePopovers("");
         byId(focusId).focus({preventScroll:true});
         event.preventDefault(); event.stopPropagation(); return;
@@ -533,11 +630,29 @@
   window.addEventListener("resize", function () {
     syncMapQuickToolGeometryV659();
     syncSelectionActionGeometryV33();
-    if (!isDesktopToolLayout()) {
+    if (!isMapToolLayout()) {
       closePopovers("");
+      revealMapTool(null);
       window.clearMapMeasurementsV657();
+    } else {
+      positionOpenMapQuickPopover();
     }
   });
+  var rail = byId("mapQuickTools");
+  if (rail) {
+    rail.setAttribute("data-foldable-tools-v319", "");
+    rail.addEventListener("scroll", positionOpenMapQuickPopover, { passive: true });
+    rail.addEventListener("click", function (event) {
+      var button = event.target.closest(".map-quick-tool-btn");
+      if (!button) return;
+      if (button.hasAttribute("aria-expanded")) {
+        revealMapTool(null);
+      } else {
+        closePopovers("");
+        revealMapTool(button === revealedTool ? null : button);
+      }
+    }, true);
+  }
   window.addEventListener("load", syncMapQuickToolGeometryV659);
 
   window.setTimeout(function () {

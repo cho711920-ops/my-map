@@ -28,9 +28,28 @@ test('v261 list reading order and grouped lease facts are visible while the same
       expect(await card.locator('.item-price-values-v652').evaluate(el=>[...el.querySelectorAll('.price-main,.price-area,.price-fee,.price-premium')].map(node=>node.className))).toEqual(['price-main','price-area','price-fee','price-premium']);
       await expect(card.locator('.pyeong-mini-badge')).toHaveCount(0);
       const emphasis=await card.evaluate(card=>{const price=card.querySelector('.price-main'),room=card.querySelector('.item-room-badge'),address=card.querySelector('.item-address-text'),bounds=card.getBoundingClientRect(),r=price.getBoundingClientRect();return {price:parseFloat(getComputedStyle(price).fontSize),room:parseFloat(getComputedStyle(room).fontSize),address:parseFloat(getComputedStyle(address).fontSize),weight:Number(getComputedStyle(room).fontWeight),priceInside:r.right<=bounds.right+1};});
-      expect(emphasis.price).toBeGreaterThanOrEqual(isMobile?20:26);expect(emphasis.room).toBeGreaterThanOrEqual(16);expect(emphasis.room).toBeGreaterThanOrEqual(emphasis.address);expect(emphasis.weight).toBeGreaterThanOrEqual(750);expect(emphasis.priceInside).toBe(true);
-      const addressAndRoom=await room.evaluate(el=>{const address=el.previousElementSibling;return {afterAddress:address.classList.contains('item-address-text')&&el.parentElement.classList.contains('lease-address-line-v283'),address:address.getBoundingClientRect().toJSON(),room:el.getBoundingClientRect().toJSON()};});
-      expect(addressAndRoom.afterAddress).toBe(true);expect(addressAndRoom.room.left).toBeGreaterThanOrEqual(addressAndRoom.address.right);expect(addressAndRoom.room.top).toBeLessThan(addressAndRoom.address.bottom);expect(addressAndRoom.room.bottom).toBeGreaterThan(addressAndRoom.address.top);
+      expect(emphasis.price).toBeGreaterThanOrEqual(isMobile?20:26);expect(emphasis.room).toBe(emphasis.address);expect(emphasis.weight).toBe(700);expect(emphasis.priceInside).toBe(true);
+      const heading=await card.locator('.lease-address-line-v283').evaluate(line=>{
+        const address=line.querySelector('.item-address-text'),building=line.querySelector('.item-building-name'),room=line.querySelector('.item-address-room-v650');
+        return {ordered:address.nextElementSibling===building&&building.nextElementSibling===room,
+          nameFont:getComputedStyle(building).fontSize,addressFont:getComputedStyle(address).fontSize,
+          boxes:[address,building,room].map(el=>el.getBoundingClientRect().toJSON())};
+      });
+      expect(heading.ordered).toBe(true);expect(heading.nameFont).toBe(heading.addressFont);
+      const [addressBox,buildingBox,roomBox]=heading.boxes;
+      expect(buildingBox.left-addressBox.right).toBeGreaterThanOrEqual(6);
+      expect(roomBox.left-buildingBox.right).toBeGreaterThanOrEqual(6);
+      expect(roomBox.top).toBeLessThan(addressBox.bottom);expect(roomBox.bottom).toBeGreaterThan(addressBox.top);
+      await expect(card.locator('.lease-card-meta-v283 .item-building-name')).toHaveCount(0);
+      const longName=await card.locator('.lease-address-line-v283').evaluate(line=>{
+        const building=line.querySelector('.item-building-name'),room=line.querySelector('.item-room-badge'),address=line.querySelector('.item-address-text');
+        const original=building.textContent;
+        building.textContent='아주 긴 건물 이름이 붙은 복합상가 상업시설'.repeat(4);
+        try{return {ellipsized:building.scrollWidth>building.clientWidth&&getComputedStyle(building).textOverflow==='ellipsis',
+          addressClipped:address.scrollWidth>address.clientWidth+1,floorFits:room.getBoundingClientRect().right<=line.getBoundingClientRect().right+1};}
+        finally{building.textContent=original;}
+      });
+      expect(longName).toEqual({ellipsized:true,addressClipped:false,floorFits:true});
       await expect(card.locator('.item-building-year-head-v652')).toBeVisible();await expect(card.locator('.item-building-year-mobile-v652')).toBeHidden();
       for(const [selector,label] of [['.price-fee','관'],['.price-premium','권']]){
         const field=card.locator(selector);await expect(field.locator('.price-label-short-v650')).toHaveText(label);await expect(field.locator('.price-label-short-v650')).toBeVisible();await expect(field.locator('.price-label-full-v650')).toBeHidden();
@@ -44,9 +63,11 @@ test('v261 list reading order and grouped lease facts are visible while the same
       if(!isMobile){const badge=await card.locator('.lease-favorite-state-v262').boundingBox(),thumb=await card.locator('.unified-thumb-v8').boundingBox();expect(badge.height).toBeLessThanOrEqual(22);expect(badge.width).toBeLessThanOrEqual(thumb.width-4);}
       if(!isMobile){
         const geometry=await card.evaluate(card=>{const rect=s=>card.querySelector(s).getBoundingClientRect().toJSON();return {head:rect('.item-compact-head-v650'),address:rect('.item-address-room-v650'),price:rect('.price-line'),facts:rect('.lease-facts-v280'),actions:rect('.item-action-row'),thumb:rect('.unified-thumb-v8'),card:card.getBoundingClientRect().toJSON()};});
-        expect(geometry.price.top).toBeGreaterThanOrEqual(geometry.head.bottom-1);expect(geometry.address.bottom).toBeLessThanOrEqual(geometry.price.top+1);expect(geometry.facts.top).toBeGreaterThanOrEqual(geometry.address.bottom-1);expect(geometry.actions.left).toBeGreaterThan(geometry.price.right-1);
-        // The approved larger buttons grow the card instead of compressing it.
-        expect(geometry.card.height).toBeGreaterThanOrEqual(136);expect(geometry.actions.height).toBeGreaterThanOrEqual(44);expect(geometry.thumb.height).toBeGreaterThanOrEqual(108);expect(geometry.thumb.width).toBeGreaterThanOrEqual(104);
+        expect(geometry.price.top).toBeGreaterThanOrEqual(geometry.head.bottom-1);expect(geometry.address.bottom).toBeLessThanOrEqual(geometry.price.top+1);expect(geometry.facts.top).toBeGreaterThanOrEqual(geometry.address.bottom-1);
+        expect(geometry.actions.left).toBeCloseTo(geometry.thumb.left,0);
+        expect(geometry.actions.top).toBeGreaterThanOrEqual(Math.max(geometry.thumb.bottom,geometry.price.bottom));
+        expect(geometry.actions.right).toBeGreaterThanOrEqual(geometry.price.right-1);
+        expect(geometry.card.height).toBeGreaterThanOrEqual(136);expect(geometry.actions.height).toBeCloseTo(38,0);expect(geometry.thumb.height).toBeGreaterThanOrEqual(108);expect(geometry.thumb.width).toBeGreaterThanOrEqual(104);
       }
       expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
       if(!isMobile)expect(await card.evaluate(card=>{const bounds=card.getBoundingClientRect();return [...card.querySelectorAll('.item-action-row button')].filter(b=>b.getBoundingClientRect().width>0).every(b=>{const r=b.getBoundingClientRect();return r.top>=bounds.top&&r.bottom<=bounds.bottom+1&&r.right<=bounds.right+1;});})).toBe(true);
@@ -155,8 +176,13 @@ test('v263 original rows restore compact pre-review conditions and still open th
     await page.locator('#unifiedDetailDrawerV8 header button[aria-label="상세매물보기 닫기"]').click();
     const actionBoxes=await page.locator('#list .item[data-property-id="FIXTURE-LEASE-1"] .item-action-row button').evaluateAll(buttons=>buttons.filter(b=>b.getBoundingClientRect().width>0).map(b=>({text:b.textContent,width:b.getBoundingClientRect().width,top:b.getBoundingClientRect().top})));
     expect(actionBoxes.length).toBe(6);
-    for(const box of actionBoxes)expect(box.width,box.text).toBeGreaterThanOrEqual(96);
-    await expect.poll(()=>page.locator('#list .item[data-property-id="FIXTURE-LEASE-1"] .unified-expand-btn-v8').evaluate(button=>getComputedStyle(button,'::after').animationName)).toBe('duplicate-button-shimmer-v812');
+    expect(actionBoxes.map(box=>box.text.trim())).toEqual(['미확인','연락처','로드뷰','동일매물 2개','수정','메모 ▼']);
+    expect(actionBoxes.every(box=>Math.abs(box.top-actionBoxes[0].top)<1)).toBe(true);
+    expect(actionBoxes[0].width).toBeLessThan(actionBoxes[1].width);
+    expect(actionBoxes[3].width).toBeGreaterThan(actionBoxes[1].width);
+    const duplicate=page.locator('#list .item[data-property-id="FIXTURE-LEASE-1"] .unified-expand-btn-v8');
+    await expect(duplicate).toHaveCSS('background-color','rgb(234, 243, 255)');
+    await expect.poll(()=>duplicate.evaluate(button=>getComputedStyle(button,'::after').animationName)).toBe('duplicate-button-shimmer-v812');
     await page.locator('#list .item[data-property-id="FIXTURE-LEASE-1"]').getByRole('button',{name:'동일매물 2개',exact:true}).click();
     const inline=page.locator('#list .unified-inline-originals-v8');await expect(inline.locator('[data-compare-key-v261]')).toHaveCount(0);await expect(inline).toContainText('보 2,000 / 월 90 · 관 0 · 권 0 · 평 25');
   }

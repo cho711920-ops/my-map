@@ -265,11 +265,12 @@ html #sidebar #list .item { -webkit-tap-highlight-color: transparent; }
 /* v300: approved G bookmark tabs. Existing buttons, map and list geometry stay in place. */
 html #mapQuickTools.map-quick-tools {
   width:108px!important; min-width:108px!important; flex-basis:108px!important;
-  justify-content:flex-start!important; scrollbar-width:none;
+  justify-content:flex-start!important; overflow-y:auto!important; scrollbar-width:none;
+  overscroll-behavior-y:contain; scroll-padding-block:6px;
 }
 html #mapQuickTools::-webkit-scrollbar { display:none; }
 html #mapQuickTools .map-quick-tools-inner {
-  box-sizing:border-box!important; width:108px!important; padding:0!important; gap:4px!important;
+  box-sizing:border-box!important; width:108px!important; padding:0!important; gap:8px!important;
   border:0!important; border-radius:0!important; background:transparent!important; box-shadow:none!important;
 }
 html #mapQuickTools .map-quick-tools-inner::before { display:none!important; }
@@ -281,7 +282,7 @@ html #mapQuickTools .map-quick-tool-btn {
   flex-shrink:0; flex-direction:row!important; align-items:center!important; justify-content:flex-start!important;
   gap:8px!important; padding:0 10px!important; border:1px solid #cddbea!important; border-right:0!important;
   border-radius:24px 0 0 24px!important; background:#fff!important; color:#26384f!important; box-shadow:none!important;
-  backdrop-filter:none!important; -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important; -webkit-backdrop-filter:none!important; transition:none;
 }
 html #mapQuickTools .map-quick-tool-btn > svg {
   display:block!important; width:20px!important; height:20px!important; flex:0 0 20px!important;
@@ -291,26 +292,38 @@ html #mapQuickTools .map-quick-tool-btn > span {
   letter-spacing:0!important; white-space:nowrap!important;
 }
 html #mapQuickTools .map-quick-tool-btn:hover { background:#f0f6ff!important; border-color:#98b9e2!important; box-shadow:none!important; }
-html #mapQuickTools .map-quick-tool-btn:is(.on,.active,[aria-expanded="true"],[aria-pressed="true"]),
-html #mapQuickTools #mapQuickViewBtn.has-active-view-v243 {
+html #mapQuickTools .map-quick-tool-btn:is(.on,.active,[aria-expanded="true"],[aria-pressed="true"]) {
   border-color:#0568e8!important; background:#0568e8!important; color:#fff!important; box-shadow:none!important;
 }
-html #mapQuickTools #mapQuickViewBtn.has-active-view-v243::after { background:#fff; border-color:#0568e8; }
+html #mapQuickTools .map-quick-layer-tools { display:grid; gap:8px; flex-shrink:0; }
+html #mapQuickTools .map-quick-layer-tools .map-quick-tool-btn {
+  height:40px!important; min-height:40px!important; gap:6px!important; margin:0; background:#f4f8fc!important;
+}
+html #mapQuickTools .map-quick-layer-tools .map-quick-tool-btn[hidden] { display:none!important; }
+html #mapQuickTools .map-quick-layer-tools .map-quick-tool-btn > svg { width:18px!important; height:18px!important; flex-basis:18px!important; }
+html #mapQuickTools .map-quick-layer-tools .map-quick-tool-btn > span {
+  font-size:12px!important; line-height:1.15!important; white-space:normal!important; word-break:keep-all; text-align:left;
+}
+html #mapQuickTools .map-quick-layer-tools .map-quick-tool-btn:hover { background:#eaf3ff!important; }
+html #mapQuickTools .map-quick-layer-tools .map-quick-tool-btn:is(.on,[aria-expanded="true"],[aria-pressed="true"]) {
+  border-color:#0568e8!important; background:#0568e8!important; color:#fff!important;
+}
+@media (any-pointer:coarse) {
+  html #mapQuickTools .map-quick-layer-tools .map-quick-tool-btn { height:44px!important; min-height:44px!important; }
+}
 html #mapQuickTools :is(button,summary):focus-visible { outline:2px solid #174f91; outline-offset:2px; }
 #mapQuickViewBtn.has-active-view-v243::after {
   content:""; position:absolute; top:5px; right:5px; width:6px; height:6px;
   border-radius:50%; background:#2563eb; border:1px solid #fff; pointer-events:none;
 }
+#mapQuickViewBtn.has-active-view-v243[aria-expanded="true"]::after { background:#fff; border-color:#0568e8; }
 .map-quick-location-gap-v243 { height:5px; flex:0 0 5px; }
 html #mapQuickTools .map-quick-popover {
-  box-sizing:border-box; width:220px; max-width:calc(100vw - var(--map-sidebar-width-v659,600px) - 120px);
-  max-height:calc(100dvh - 100px); overflow:auto; padding:8px;
+  position:fixed!important; top:var(--map-quick-popup-top,68px)!important; bottom:auto!important;
+  right:var(--map-quick-popup-right,calc(var(--map-sidebar-width-v659,600px) + 118px))!important;
+  box-sizing:border-box; width:220px; max-width:var(--map-quick-popup-width,220px);
+  max-height:var(--map-quick-popup-height,calc(100dvh - 100px)); overflow:auto; padding:8px;
   border-radius:10px; background:rgba(255,255,255,.98); box-shadow:0 5px 20px #17375520;
-}
-/* The existing short-landscape rail scrolls; its fixed menus remain outside the tabs. */
-html.js-landscape-desktop-fit-v1 #mapQuickTools .map-quick-popover,
-html.js-compact-handheld-landscape-v1 #mapQuickTools .map-quick-popover {
-  right:calc(var(--map-sidebar-width-v659,640px) + 118px)!important;
 }
 html #mapQuickTools .map-quick-popover button {
   display:flex; align-items:center; gap:8px; box-sizing:border-box; width:100%; min-height:40px;
@@ -330,7 +343,7 @@ html #mapQuickTools .map-radius-inline-v243 > strong { display:none; }
 html #mapQuickTools .map-radius-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; }
 html #mapQuickTools .map-radius-options button { justify-content:center; padding:6px 2px; background:#f1f5f9; }
 /* v249: the four existing management actions live behind the last rail button. */
-html #mapQuickTools #mapQuickPopoverMoreV249 { top:auto; bottom:0; width:220px; height:max-content !important; min-height:0 !important; }
+html #mapQuickTools #mapQuickPopoverMoreV249 { width:220px; height:max-content !important; min-height:0 !important; }
 html #mapQuickTools #mapQuickPopoverMoreV249 > button {
   display:flex !important; align-items:center !important; justify-content:flex-start !important;
   position:relative !important; width:100% !important; min-width:0 !important; height:48px !important; min-height:48px !important;
@@ -344,4 +357,165 @@ html #mapQuickTools #mapQuickPopoverMoreV249 #topLogoutBtnV1 { color:#9b3342 !im
 /* v261: selected cards have one blue treatment; status/cluster colors are independent. */
 html #sidebar #list .item.print-selected,
 html #sidebar #list:not(.has-checked-items-v264) .item.selected { border-color:#0568e8!important; background:#eef6ff!important; box-shadow:inset 3px 0 #0568e8!important; }
-html #mapQuickTools .view-segments-v261 button { min-width:0!important; padding:8px 4px!important; justify-content:center!important; font-size:12px!important; white-space:normal!important; }
+
+html #mapQuickTools #mapQuickPopoverView > [role="switch"] {
+  position:relative;
+  min-height:44px;
+  padding:8px 54px 8px 12px;
+  font-size:13px;
+}
+html #mapQuickTools #mapQuickPopoverView > [role="switch"] + [role="switch"] { margin-top:2px; }
+html #mapQuickTools #mapQuickPopoverView > [role="switch"]:focus-visible {
+  outline:2px solid #0568e8;
+  outline-offset:-2px;
+}
+html #mapQuickTools #mapQuickPopoverView > [role="switch"]::after,
+html #mapQuickTools #mapQuickPopoverView > [role="switch"]::before {
+  content:"";
+  position:absolute;
+  top:50%;
+  transform:translateY(-50%);
+  border-radius:999px;
+  pointer-events:none;
+}
+html #mapQuickTools #mapQuickPopoverView > [role="switch"]::after {
+  right:12px;
+  width:34px;
+  height:20px;
+  background:#718096;
+}
+html #mapQuickTools #mapQuickPopoverView > [role="switch"]::before {
+  z-index:1;
+  right:29px;
+  width:14px;
+  height:14px;
+  background:#fff;
+}
+html #mapQuickTools #mapQuickPopoverView > [role="switch"][aria-checked="true"]::after { background:#0568e8; }
+html #mapQuickTools #mapQuickPopoverView > [role="switch"][aria-checked="true"]::before { right:15px; }
+@media (forced-colors: active) {
+  html #mapQuickTools #mapQuickPopoverView > [role="switch"]::after { border:1px solid ButtonText; }
+  html #mapQuickTools #mapQuickPopoverView > [role="switch"]::before { background:ButtonText; }
+}
+
+/* Fold the rail's tabs against the map boundary without changing its popover anchor. */
+html #mapQuickTools[data-foldable-tools-v319],
+html #mapQuickTools[data-foldable-tools-v319] .map-quick-tools-inner {
+  pointer-events: none !important;
+}
+html #mapQuickTools[data-foldable-tools-v319] .map-quick-tools-inner {
+  display: flex !important;
+  flex-direction: column !important;
+  flex-shrink: 0 !important;
+  align-items: flex-end !important;
+}
+html #mapQuickTools[data-foldable-tools-v319] .map-quick-tools-inner > .map-quick-tool-wrap {
+  display: flex;
+  justify-content: flex-end;
+}
+html #mapQuickTools[data-foldable-tools-v319] .map-quick-layer-tools {
+  justify-items: end;
+}
+html #mapQuickTools[data-foldable-tools-v319] :is(.map-quick-tool-btn, .map-quick-popover, .map-measure-status-v657) {
+  pointer-events: auto !important;
+}
+html #mapQuickTools[data-foldable-tools-v319] .map-quick-tool-btn {
+  width: 44px !important;
+  min-width: 44px !important;
+  max-width: 108px !important;
+  margin-left: auto;
+  overflow: hidden;
+  transition: width 170ms cubic-bezier(.2,.75,.3,1);
+}
+html #mapQuickTools[data-foldable-tools-v319] .map-quick-tool-btn > span {
+  opacity: 0;
+  transition: opacity 110ms ease;
+}
+html #mapQuickTools[data-foldable-tools-v319] .map-quick-tool-btn:is([aria-expanded="true"], [data-tool-revealed-v319]) {
+  width: 108px !important;
+}
+html #mapQuickTools[data-foldable-tools-v319] .map-quick-tool-btn:is([aria-expanded="true"], [data-tool-revealed-v319]) > span {
+  opacity: 1;
+}
+html.js-phone-app-v2[data-jsm-mobile-view="map"][data-js-phone-favorites="false"] #mapQuickTools[data-foldable-tools-v319] {
+  position: fixed !important;
+  display: flex !important;
+  top: calc(var(--jsm-header-height) + 10px + var(--lease-phone-filter-offset, 0px)) !important;
+  right: env(safe-area-inset-right, 0px) !important;
+  bottom: calc(var(--jsm-nav-height) + 60px) !important;
+  height: auto !important;
+  padding: 0 !important;
+  z-index: 9700 !important;
+}
+html.js-phone-app-v2 #mapQuickTools[data-foldable-tools-v319] .map-quick-tool-btn:not([hidden]) {
+  display: flex !important;
+  touch-action: manipulation;
+}
+html.js-phone-app-v2 #mapQuickTools[data-foldable-tools-v319] .map-quick-tool-btn > .map-quick-icon-v638,
+html.js-phone-app-v2 #mapQuickTools[data-foldable-tools-v319] .map-roadview-vertical-v8 > svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+html.js-phone-app-v2:has(#mapQuickTools[data-foldable-tools-v319]) :is(
+  #mapCurrentLocationPhoneBtnV96, #mapParkingPhoneBtnV1, #mapLotteryPhoneBtnV1,
+  .map-context-phone, #saleMapViewsPhoneBtnV45, #mapOfficePhoneV313
+) {
+  display: none !important;
+}
+html.js-phone-app-v2:has(#mapQuickTools[data-foldable-tools-v319]) .sale-map-views-v3 {
+  width: min(204px, calc(100vw - 124px));
+  box-sizing: border-box;
+}
+html.js-phone-app-v2:has(#mapQuickTools[data-foldable-tools-v319]) .sale-map-views-v3 > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+html.js-phone-app-v2:has(#mapQuickTools[data-foldable-tools-v319]) .sale-map-views-v3 button {
+  min-height: 44px;
+  padding-inline: 4px;
+  white-space: normal;
+}
+html.js-phone-app-v2 #mapQuickTools[data-foldable-tools-v319] .map-measure-status-v657:not([hidden]) {
+  position: fixed;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  top: auto;
+  left: 50%;
+  bottom: calc(var(--jsm-nav-height) + 63px);
+  width: min(calc(100vw - 24px), 520px);
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #cdddeb;
+  border-radius: 10px;
+  background: #fff;
+  color: #18334e;
+  font-size: 12px;
+  box-shadow: 0 4px 16px #0f365e29;
+  transform: translateX(-50%);
+}
+html.js-phone-app-v2 #mapQuickTools[data-foldable-tools-v319] :is(#multiClusterBtn, .map-measure-status-icon) {
+  display: none !important;
+}
+html.js-phone-app-v2 #mapQuickTools[data-foldable-tools-v319] .map-measure-status-copy p { margin: 0; }
+html.js-phone-app-v2 #mapQuickTools[data-foldable-tools-v319] .map-measure-status-actions:not([hidden]) {
+  margin-inline-start: auto;
+}
+html.js-phone-app-v2 #mapQuickTools[data-foldable-tools-v319] .map-measure-status-actions button:not([hidden]) {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid #cdddeb;
+  border-radius: 7px;
+  background: #eef6ff;
+  color: #174f91;
+}
+@media (prefers-reduced-motion: reduce) {
+  html #mapQuickTools[data-foldable-tools-v319] .map-quick-tool-btn,
+  html #mapQuickTools[data-foldable-tools-v319] .map-quick-tool-btn > span {
+    transition: none;
+  }
+}

@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>
+// Restore only the selected market in this tab. Authorization still runs
+// before any private listing or photo can be displayed.
+try {
+  var listingMarketV316 = sessionStorage.getItem('js-listing-market-v316');
+  if (['lease','building_sale','land_sale'].includes(listingMarketV316))
+    document.documentElement.dataset.listingTradeMode = listingMarketV316;
+} catch (_) {}
 // Live identity verification only. No cached identity, private data or app code
 // executes here. A verified server navigation already supplies the same check.
 if (!document.getElementById('jsNavigationSessionV149')) {
@@ -34,6 +41,7 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <link rel="preload" as="script" href="js/query-collection-v152.js?v=152" fetchpriority="low">
 <link rel="preload" as="script" href="js/query-preview-v154.js?v=154" fetchpriority="low">
 <link rel="preload" as="script" href="js/query-thumbnails-v159.js?v=159" fetchpriority="low">
+<link rel="preload" as="script" href="js/query-startup-v152.js?v=153" fetchpriority="low">
 <template id="jsAuthenticatedHeadAssets">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://img.kr.gcp-karroter.net">
@@ -45,14 +53,14 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <script src="js/query-collection-v152.js?v=152"></script>
 <script src="js/query-preview-v154.js?v=154"></script>
 <script src="js/data-access-v6.js?v=6.0.3-earliest-warmup&amp;snapshot-revision-v1=1"></script>
+<script src="js/query-startup-v152.js?v=153"></script>
 <script data-auth-critical src="js/initial-listings-cache-v1.js?v=1.2.0-full-snapshot"></script>
 <script src="js/query-thumbnails-v159.js?v=159"></script>
 <script src="js/query-numeric-v177.js"></script>
-<script src="js/query-startup-v152.js?v=153"></script>
 <script src="js/phone-device-v1.js?v=2.0.0-desktop-fit"></script>
 <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=5aac168af365fa2024b4fd331bcf9463&libraries=services&autoload=false"></script>
 
-<link rel="stylesheet" href="css/style.css?v=6.10.1-map-status-top&amp;polygon-filter-v661=1&amp;new-listing-periods-v1=1&amp;completed-restore-v1=1">
+<link rel="stylesheet" href="css/style.css?v=6.10.1-map-status-top&amp;polygon-filter-v661=1&amp;new-listing-periods-v1=1&amp;completed-restore-v1=1&amp;measure-actions-v1=1">
 <link rel="stylesheet" href="css/app-final-overrides-v690.css?v=1.0.0&amp;map-listing-count-v825=1">
 <link rel="stylesheet" href="css/print-v2.css?v=2.0.0">
 <link rel="stylesheet" href="css/list-manager-v6.css?v=6.4.28-brokerage-filter">
@@ -81,8 +89,8 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <link rel="stylesheet" href="css/handheld-orientation-v1.css?v=1.1.0-phone-wide-fit">
 <link rel="stylesheet" href="css/handheld-detail-landscape-v1.css?v=1.0.0">
 <link rel="stylesheet" href="css/landscape-desktop-fit-v1.css?v=1.0.0">
-<link rel="stylesheet" href="css/map-professional-v1.css?v=1.0.0">
-<link rel="stylesheet" href="css/current-location-v96.css?v=1.0.0">
+<link rel="stylesheet" href="css/map-professional-v1.css?v=1.0.3">
+<link rel="stylesheet" href="css/current-location-v96.css?v=1.0.1">
 <link rel="stylesheet" href="css/sale-professional-v2.css?v=2.0.0">
 <link rel="stylesheet" href="css/sale-review-enhancements-v8.css?v=8.0.0">
 <link rel="stylesheet" href="css/sale-dossier-v9.css?v=9.0.0">
@@ -91,14 +99,16 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <link rel="stylesheet" href="css/sale-design-v24.css?v=24.0.0">
 <link rel="stylesheet" href="css/wide-detail-v26.css?v=26.0.0">
 <link rel="stylesheet" href="css/land-price-history-v39.css?v=39.0.0">
-<link rel="stylesheet" href="css/map-parking-v1.css?v=1.0.0">
+<link rel="stylesheet" href="css/map-parking-v1.css?v=1.1.7">
+<link rel="stylesheet" href="css/lease-map-filters-v308.css?v=315">
+<link rel="stylesheet" href="css/map-site-tools-v313.css?v=315">
 <link rel="stylesheet" href="css/lease-list-view-v80.css?v=1.0.0">
 <link rel="stylesheet" href="css/personal-listing-cover-v85.css?v=1.0.0">
 <link rel="stylesheet" href="css/selected-listing-merge-v99.css?v=1">
 <link rel="stylesheet" href="css/visit-kakao-share-v101.css?v=1">
 <link rel="stylesheet" href="css/lease-list-design-v280.css?v=280">
 <link rel="stylesheet" href="css/lease-card-actions-v283.css?v=283">
-<link rel="stylesheet" href="css/customer-shortcut-v287.css?v=287">
+<link rel="stylesheet" href="css/customer-shortcut-v287.css?v=312">
 <link rel="stylesheet" href="css/held-listing-search-v299.css?v=299">
 </template>
 </head>
@@ -142,14 +152,6 @@ if (!document.getElementById('jsNavigationSessionV149')) {
           </button>
         </div>
 
-        <button id="detailBtn" class="detail-btn" type="button" onclick="toggleDetailFilter()">
-          <svg class="top-action-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path><circle cx="15" cy="7" r="2"></circle><circle cx="9" cy="17" r="2"></circle></svg>
-          <span>필터</span>
-        </button>
-        <button id="topResetBtn" class="top-reset-btn" type="button" onclick="resetFilter()">
-          <svg class="top-action-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.8 9A8 8 0 1 1 5 15.5"></path><path d="M4.8 4.8V9H9"></path></svg>
-          <span>초기화</span>
-        </button>
       </div>
 
       <a class="customer-shortcut-v287" href="https://js-customer-call-notes.cubiccake256.chatgpt.site/" target="_blank" rel="noopener noreferrer" aria-label="고객관리 (새 탭)" title="고객관리 (새 탭)">고객관리</a>
@@ -232,7 +234,10 @@ if (!document.getElementById('jsNavigationSessionV149')) {
         <div class="row industry-filter-row review-range-row-v263 review-range-single-v263"><label class="review-range-name-v263" for="industryFilter">업종구분</label><input id="industryFilter" class="industry-filter-input" aria-label="업종 구분" placeholder="예: 식당, 카페"></div>
 
         <section id="saleFiltersV1" hidden aria-label="매매 전용 필터"></section>
-        </div><div class="detail-filter-footer-v261"><button class="apply-btn" onclick="applyFilter()">필터 적용</button></div>
+        </div><div class="detail-filter-footer-v261">
+          <button class="detail-close-v313" type="button" onclick="toggleDetailFilter(); document.getElementById('mapMoreBtnV249').focus()">닫기</button>
+          <button class="apply-btn" onclick="applyFilter()">필터 적용</button>
+        </div>
       </div>
     </div>
 
@@ -244,6 +249,13 @@ if (!document.getElementById('jsNavigationSessionV149')) {
         <span class="list-master-checkmark" aria-hidden="true"></span>
         <span class="list-master-label">전체선택</span>
       </label>
+      <form class="list-search-v313" role="search" aria-label="현재 매물 목록 검색" onsubmit="submitListingSearchV315(event)">
+        <input id="listSearchV313" type="search" placeholder="목록 검색" aria-label="목록 내 건물명·메모 검색"
+          maxlength="100" autocomplete="off" enterkeyhint="search" oninput="updateListingSearchV313(event)" oncompositionend="updateListingSearchV313(event)">
+        <button type="submit" title="목록 검색 실행" aria-label="목록 검색 실행">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"></circle><path d="m15 15 4 4"></path></svg>
+        </button>
+      </form>
 
       <div class="list-toolbar-control list-type-control">
         <select id="typeFilter" onchange="applyFilter()" aria-label="매물 구분 필터">
@@ -304,6 +316,7 @@ if (!document.getElementById('jsNavigationSessionV149')) {
       </details>
     </div>
 
+    <output id="listSearchStatusV315" class="list-search-status-v315" role="status" hidden></output>
     <div id="list"></div>
   </div>
 
@@ -316,27 +329,12 @@ if (!document.getElementById('jsNavigationSessionV149')) {
           <span>보기</span>
         </button>
         <div id="mapQuickPopoverView" class="map-quick-popover map-quick-view-popover" role="region" aria-label="보기 설정" hidden>
-          <strong class="map-quick-section-v243">계약 상태</strong>
-          <div class="view-segments-v261" role="radiogroup" aria-label="계약 상태 단일 선택">
-            <button id="mapQuickAllBtnV261" type="button" role="radio" aria-checked="false" onclick="JSDesignReviewV261.view('all')">전체</button>
-            <button id="mapQuickHideDoneBtn" type="button" role="radio" aria-checked="true" onclick="JSDesignReviewV261.view('hide')"><span>계약완료 숨김</span></button>
-            <button id="mapQuickDoneOnlyBtn" type="button" role="radio" aria-checked="false" onclick="JSDesignReviewV261.view('only')"><span>계약완료만 보기</span></button>
-          </div>
-          <strong class="map-quick-section-v243">매물 표시</strong>
-          <button id="mapQuickTodayBtn" type="button" role="menuitemcheckbox" aria-checked="false"
-            onclick="toggleNewListingDays(1); syncMapQuickToolStateV657()">
-            <span class="map-quick-check" aria-hidden="true"></span><span>오늘 신규매물</span>
+          <button id="mapQuickAllBtnV261" type="button" role="switch" aria-checked="false" onclick="toggleMapQuickContractViewV657('all')"><span>전체</span></button>
+          <button id="mapQuickHideDoneBtn" type="button" role="switch" aria-checked="true" onclick="toggleMapQuickContractViewV657('hide')"><span>계약완료 숨김</span></button>
+          <button id="mapQuickDoneOnlyBtn" type="button" role="switch" aria-checked="false" onclick="toggleMapQuickContractViewV657('only')"><span>계약완료만 보기</span></button>
+          <button id="mapQuickTodayBtn" type="button" role="switch" aria-checked="false" onclick="toggleNewListingDays(1); syncMapQuickToolStateV657()">
+            <span>오늘 신규매물</span>
           </button>
-          <strong class="map-quick-section-v243">지도 표시</strong>
-        <button id="saleMapViewsBtnV45" class="map-quick-menu-btn-v243" type="button" hidden
-          aria-label="지도 종류" aria-controls="saleMapViewsV3" aria-expanded="false" title="지도 종류 선택">
-          <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16M15 5v16"></path></svg>
-          <span>지도 종류</span>
-        </button>
-      <button id="mapParkingBtnV1" class="map-quick-menu-btn-v243" type="button" aria-label="주차장 표시" aria-pressed="false" title="지도에 주차장 표시/숨기기">
-        <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path d="M9 18V7h4a3 3 0 0 1 0 6H9"></path></svg>
-        <span>주차장</span>
-      </button>
         </div>
 
       </div>
@@ -354,7 +352,7 @@ if (!document.getElementById('jsNavigationSessionV149')) {
       <div class="map-quick-group-divider-v1" role="separator" aria-orientation="horizontal"></div>
       <div class="map-quick-tool-wrap">
         <button id="mapQuickListBtn" class="map-quick-tool-btn map-quick-heart-btn" type="button"
-          onclick="openListManager('favorite'); closeMapQuickPopoversV657()" aria-label="찜목록 열기">
+          onclick="openUnifiedFavoritesV7(); closeMapQuickPopoversV657()" aria-label="찜목록 열기">
           <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 5.8c-2-2.1-5.3-2.1-7.3 0L12 7.3l-1.5-1.5a5.1 5.1 0 0 0-7.3 7.2L12 21l8.8-8a5.1 5.1 0 0 0 0-7.2Z"></path></svg>
           <span>찜목록</span>
         </button>
@@ -411,11 +409,45 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 
         </div>
       </div>
+      <div class="map-quick-layer-tools" role="group" aria-label="지도 표시">
+        <button id="saleMapViewsBtnV45" class="map-quick-tool-btn" type="button" hidden
+          aria-label="지도 종류" aria-controls="saleMapViewsV3" aria-expanded="false" title="지도 종류 선택">
+          <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16M15 5v16"></path></svg>
+          <span>지도 종류</span>
+        </button>
+        <button id="mapParkingBtnV1" class="map-quick-tool-btn" type="button" aria-label="주차장 표시" aria-pressed="false" title="지도에 주차장 표시/숨기기">
+          <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path d="M9 18V7h4a3 3 0 0 1 0 6H9"></path></svg>
+          <span>주차장</span>
+        </button>
+        <button id="mapLotteryBtnV1" class="map-quick-tool-btn" type="button" aria-pressed="false">
+          <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v4a2 2 0 1 0 0 4v4H3v-4a2 2 0 1 0 0-4V6Zm12 2v2m0 4v2"></path></svg>
+          <span>복권 판매점</span>
+        </button>
+        <button class="map-quick-tool-btn" type="button" data-context-layer="school" aria-pressed="false">
+          <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 9 10-5 10 5-10 5-10-5Zm4 2v6c3 3 9 3 12 0v-6M22 9v7"></path></svg>
+          <span>학군</span>
+        </button>
+        <button class="map-quick-tool-btn" type="button" data-context-layer="business" aria-pressed="false">
+          <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 14l3 3 5-5"></path></svg>
+          <span>최근 영업신고</span>
+        </button>
+        <button class="map-quick-tool-btn" type="button" data-context-layer="transit" aria-pressed="false">
+          <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="4"></rect><path d="M5 10h14M8 18l-2 3m10-3 2 3M9 14h.5m5 0h.5"></path></svg>
+          <span>트램/지하철</span>
+        </button>
+        <button class="map-quick-tool-btn" type="button" data-context-layer="tobacco" aria-pressed="false">
+          <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="14" width="18" height="5" rx="1"></rect><path d="M15 14v5m7-5v5m-5-8c0-2-3-2-3-4s2-2 2-4m5 8c0-2-3-2-3-4"></path></svg>
+          <span>담배 판매점</span>
+        </button>
+      </div>
       <div class="map-quick-location-gap-v243" role="separator" aria-orientation="horizontal"></div>
       <button id="mapCurrentLocationBtnV96" class="map-quick-tool-btn" type="button" data-current-location-v96
         aria-label="현위치로 이동, 20m 축척" title="현위치로 이동 · 20m">
         <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2.5"></circle><path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path></svg>
         <span>현위치</span>
+      </button>
+      <button id="mapOfficeV313" class="map-quick-tool-btn" type="button" aria-label="JS부동산 사무실로 이동">
+        <svg class="map-quick-icon-v638 map-office-glyph-v313" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="6"></rect><text x="12" y="16" text-anchor="middle">JS</text></svg><span>사무실</span>
       </button>
 
 
@@ -424,6 +456,8 @@ if (!document.getElementById('jsNavigationSessionV149')) {
           <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg><span>더보기</span>
         </button>
         <div id="mapQuickPopoverMoreV249" class="map-quick-popover" role="region" aria-label="더보기 메뉴" hidden>
+          <button id="detailBtn" type="button" aria-controls="detailFilter" onclick="toggleDetailFilter(); window.closeMapQuickPopoversV657?.()">상세 조건</button>
+          <button id="mapSiteNotesV313" type="button" aria-pressed="false">현장 메모 핀</button>
 <button class="top-parcel-lookup-v1" type="button"
           onclick="JSSaleWorkbenchV1.openTopLookup()" title="지번으로 토지이음·밸류맵 조회">
           <svg class="top-action-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5 9.5 3l5 2.5L20 3v15.5L14.5 21l-5-2.5L4 21Z"></path><path d="M9.5 3v15.5M14.5 5.5V21"></path></svg>
@@ -449,11 +483,23 @@ if (!document.getElementById('jsNavigationSessionV149')) {
       </div>
 </div>
     <div id="mapMeasureStatusV657" class="map-measure-status-v657" hidden>
-      <span id="mapMeasureStatusTextV657"></span>
-      <button class="map-measure-status-close-v660" type="button" onclick="clearMapMeasurementsV657()"
-        aria-label="반경 검색, 영역 그리기 또는 거리재기 해제" title="해제">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"></path></svg>
-      </button>
+      <div class="map-measure-status-content" role="status" aria-atomic="true">
+        <span class="map-measure-status-icon" aria-hidden="true">
+          <svg class="map-quick-icon-v638" viewBox="0 0 24 24"><path d="m5 17 12-12 3 3L8 20l-3-3Z"></path><path d="m10 12 2 2M13 9l2 2M7 15l2 2"></path></svg>
+        </span>
+        <div class="map-measure-status-copy">
+          <div class="map-measure-status-heading">
+            <strong id="mapMeasureStatusTitleV657"></strong>
+            <span id="mapMeasureStatusValueV657" hidden></span>
+          </div>
+          <p id="mapMeasureStatusTextV657"></p>
+        </div>
+      </div>
+      <div class="map-measure-status-actions">
+        <button id="mapMeasureStatusCompleteV657" type="button" onclick="completeMapMeasureV657()" hidden></button>
+        <button id="mapMeasureStatusDismissV657" class="map-measure-status-close-v660" type="button"
+          onclick="dismissMapMeasureV657()">해제</button>
+      </div>
     </div>
   </aside>
 
@@ -463,12 +509,39 @@ if (!document.getElementById('jsNavigationSessionV149')) {
   </button>
   <div id="mapCurrentLocationStatusV96" role="status" aria-live="polite" aria-atomic="true" hidden></div>
   <button id="mapParkingPhoneBtnV1" type="button" aria-label="주차장 표시" aria-pressed="false">Ⓟ 주차장</button>
+  <button id="mapLotteryPhoneBtnV1" type="button" aria-pressed="false">복권 판매점</button>
+  <details class="map-context-phone">
+    <summary>보기</summary>
+    <div role="group" aria-label="지도 표시">
+      <button id="mapLotteryMenuPhoneBtnV1" type="button" aria-pressed="false">
+        <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v4a2 2 0 1 0 0 4v4H3v-4a2 2 0 1 0 0-4V6Zm12 2v2m0 4v2"></path></svg>
+        <span>복권 판매점</span>
+      </button>
+      <button type="button" data-context-layer="school" aria-pressed="false">
+        <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 9 10-5 10 5-10 5-10-5Zm4 2v6c3 3 9 3 12 0v-6M22 9v7"></path></svg>
+        <span>학군</span>
+      </button>
+      <button type="button" data-context-layer="business" aria-pressed="false">
+        <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 14l3 3 5-5"></path></svg>
+        <span>최근 영업신고</span>
+      </button>
+      <button type="button" data-context-layer="transit" aria-pressed="false">
+        <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="4"></rect><path d="M5 10h14M8 18l-2 3m10-3 2 3M9 14h.5m5 0h.5"></path></svg>
+        <span>트램/지하철</span>
+      </button>
+      <button type="button" data-context-layer="tobacco" aria-pressed="false">
+        <svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="14" width="18" height="5" rx="1"></rect><path d="M15 14v5m7-5v5m-5-8c0-2-3-2-3-4s2-2 2-4m5 8c0-2-3-2-3-4"></path></svg>
+        <span>담배 판매점</span>
+      </button>
+    </div>
+  </details>
   <button id="saleMapViewsPhoneBtnV45" type="button" aria-controls="saleMapViewsV3" aria-expanded="false" hidden>지도 종류</button>
 
   <div id="mapListingCountV825" class="map-listing-count-v825" role="status" aria-live="polite"
     aria-atomic="true" aria-label="매물을 불러오는 중입니다" data-pending="true">
     <span>매물</span><strong id="mapListingCountValueV825">불러오는 중</strong>
   </div>
+  <div id="leaseMapFiltersV308" class="lease-map-filters-v308" hidden></div>
   <div id="saleMapViewsV3" class="sale-map-views-v3" role="region" aria-label="지도 종류" hidden>
     <span>지도 종류</span><div role="group" aria-label="지도 종류 선택"><button type="button" data-sale-map-view="normal" aria-pressed="true">일반</button><button type="button" data-sale-map-view="satellite" aria-pressed="false">위성</button><button type="button" data-sale-map-view="district" aria-pressed="false">지적편집도</button><button type="button" data-sale-map-view="terrain" aria-pressed="false" hidden>지형 보기</button></div>
     <small data-sale-map-note hidden>지적편집도는 참고용이며 현행 지적·법적 경계와 다를 수 있습니다.</small><small data-sale-map-status role="status"></small>
@@ -759,6 +832,8 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <script data-auth-critical src="js/dialog-focus-v1.js?v=1.0.0-keyboard-focus"></script>
 <script data-auth-critical src="js/local-metrics-v1.js?v=1"></script>
 <script data-cache-predecessor="js/async-mutation-queue-v1.js?v=1.0.8-legacy-server-guard" src="js/async-mutation-queue-v1.js?v=1.0.9-data-access"></script>
+<script src="js/list-manager-v6.js?v=6.4.35-shared-data-only&amp;favorite-folder-filter-v1=1&amp;dialog-focus-v1=1&amp;cloud-cas-v1=1&amp;cloud-dirty-v1=1"></script>
+<script src="js/unified-favorites-v7.js?v=7.0.15-ai-visit-entry&amp;favorite-folder-filter-v1=1&amp;dialog-focus-v1=1&amp;handheld-layout-v1=1"></script>
 <script data-auth-critical src="js/unified-listings-v8.js?v=8.1.43-card-detail-toggle&amp;trade-market-v1=1&amp;sale-metrics-v1=3&amp;dialog-focus-v1=1&amp;thumbnail-recovery-v1=1&amp;handheld-layout-v1=1&amp;media-retry-snapshot-v1=1"></script>
 <script data-auth-critical src="js/commercial-brokerage-v1.js?v=1.2.0-minimum-thresholds"></script>
 <script data-auth-critical src="js/listing-trade-ui-v1.js?v=1.5.0-workbench"></script>
@@ -775,13 +850,13 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <script data-auth-critical src="js/building-registry-core-v164.js?v=164"></script>
 <script data-auth-critical src="js/building-registry-v164.js?v=164"></script>
 <script data-auth-critical src="js/lease-list-view-v80.js?v=1.0.0"></script>
-<script data-auth-critical src="js/sale-property-workspace-v3.js?v=3.0.0"></script>
+<script data-auth-critical src="js/sale-property-workspace-v3.js?v=3.0.1"></script>
 <script data-auth-critical src="js/wide-detail-v26.js?v=26.0.0"></script>
 <script src="js/personal-listing-cover-v85.js?v=1.0.0"></script>
 <script data-auth-critical src="js/sale-public-review-v6.js?v=6.0.0"></script>
 <script data-auth-critical src="js/land-price-history-v39.js?v=39.0.0"></script>
 <script data-auth-critical src="js/listing-map-hover-v1.js?v=1.0.0"></script>
-<script data-auth-critical src="js/map-parking-v1.js?v=1.0.0"></script>
+<script data-auth-critical src="js/map-parking-v1.js?v=1.1.8"></script>
 <script data-auth-critical src="js/map-address-region-v1.js?v=1.0.0"></script>
 <script data-auth-critical src="js/today-listings-v1.js?v=1.0.0-fresh-period"></script>
 <script src="js/property-edit-v648.js?v=1.0.1-linked-selection&amp;completed-restore-v1=1&amp;property-edit-cas-v1=1"></script>
@@ -791,24 +866,24 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <script src="js/quickadd-at.js?v=1.0.0"></script>
 <script src="js/print.js?v=1.0.0&amp;selection-observer-v1=1"></script>
 <script src="js/print-v2.js?v=2.0.0"></script>
-<script src="js/building-register-v6.js?v=8.2.9-card-elevator-icon"></script>
-<script src="js/list-manager-v6.js?v=6.4.35-shared-data-only&amp;favorite-folder-filter-v1=1&amp;dialog-focus-v1=1&amp;cloud-cas-v1=1&amp;cloud-dirty-v1=1"></script>
+<script src="js/building-register-v6.js?v=8.2.9-card-elevator-icon-saved-summary"></script>
 <script src="js/mobile-detail-fix-v6.js?v=6.4.19-filter-anchor&amp;handheld-layout-v1=1"></script>
 <script src="js/ai-visit-route-v6.js?v=6.1.0-session-location"></script>
 <script src="js/ai-visit-ui-v6.js?v=6.0.0"></script>
 <script src="js/ai-visit-session-v6.js?v=6.4.40-location-privacy&amp;cloud-cas-v1=1&amp;cloud-dirty-v1=1"></script>
-<script src="js/unified-favorites-v7.js?v=7.0.15-ai-visit-entry&amp;favorite-folder-filter-v1=1&amp;dialog-focus-v1=1&amp;handheld-layout-v1=1"></script>
 <script data-auth-critical src="js/map-tile-recovery-v105.js?v=1"></script>
 <script data-auth-critical src="js/map.js?v=8.2.22-full-initial-render&amp;admin-selection-v1=2&amp;full-list-cache-v2=1&amp;polygon-filter-v661=1&amp;trade-market-v1=1&amp;map-listing-count-v825=1&amp;snapshot-revision-v1=1"></script>
-<script src="js/map-quick-tools-v657.js?v=6.5.10-done-only-filter&amp;polygon-filter-v661=1&amp;new-listing-periods-v1=1"></script>
-<script src="js/current-location-v96.js?v=1.0.0"></script>
+<script data-auth-critical src="js/map-quick-tools-v657.js?v=6.5.14-view-switches&amp;polygon-filter-v661=1&amp;new-listing-periods-v1=1"></script>
+<script data-auth-critical src="js/current-location-v96.js?v=1.0.0"></script>
+<script src="js/map-site-tools-v313.js?v=2"></script>
 <script data-auth-critical src="js/selected-listing-merge-v99.js?v=1"></script>
 <script data-auth-critical src="js/visit-kakao-share-v101.js?v=1"></script>
   <script src="js/operations-center-v7.js?v=7.22.7-list-transaction-link"></script>
   <script src="js/operations-collection-v8.js?v=7.26.1-review-audit"></script>
   <script src="js/operations-admin-v1.js?v=1.2.0-linked-identity&amp;live-role-v1=1&amp;owner-local-v51=1&amp;issue-progress-v53=1"></script>
 <script src="js/announcement-v1.js?v=1.0.2-data-access"></script>
-<script data-auth-critical src="js/mobile-app-v1.js?v=1.0.5-tablet-logo-reload&amp;phone-v2=1&amp;handheld-layout-v1=1"></script>
+<script data-auth-critical src="js/mobile-app-v1.js?v=1.0.5-tablet-logo-reload&amp;phone-v2=1&amp;handheld-layout-v1=1&amp;list-detail-filter=1"></script>
+<script data-auth-critical src="js/lease-map-filters-v308.js?v=315"></script>
 <script data-auth-critical src="js/phone-app-v2.js?v=2.0.0-portrait&amp;handheld-layout-v1=1"></script>
 <script data-auth-critical src="js/phone-device-check-v1.js?v=1.2.0-desktop-fit"></script>
 </template>

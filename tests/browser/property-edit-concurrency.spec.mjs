@@ -7,6 +7,10 @@ async function tenantRemovalFixtureV255(page,context){
 
 test('v255 tenant removal is immediate, selectable by number, reversible before saving and never changes a master on cancel',async({page,context})=>{
   const before=await tenantRemovalFixtureV255(page,context),button=page.locator('[data-remove-tenant-v255="01033334444"]');await expect(page.locator('[data-remove-tenant-v255]')).toHaveCount(2);
+  const editor = page.locator('#propertyEditModalV630');
+  const fields = editor.locator('input:not([type=checkbox]), select, textarea');
+  await expect(fields).toHaveCount(12);
+  await expect(editor.locator('input:not([type=checkbox]):not([autocomplete=off]), select:not([autocomplete=off]), textarea:not([autocomplete=off])')).toHaveCount(0);
   const started=Date.now();await button.click();await expect(page.locator('#peTenantPhoneV630')).toHaveValue('',{timeout:500});expect(Date.now()-started).toBeLessThan(1000);
   await expect(page.locator('#peLandlordPhoneV630')).toHaveValue('010-1111-2222');await expect(page.locator('[data-remove-tenant-v255="01055556666"]')).toBeVisible();await expect(page.locator('#peMemoV630')).toHaveValue('직접 쓴 메모\n세입자01033334444 / 세입자01055556666');
   await page.locator('[data-undo-tenant-v255]').click();await expect(button).toBeVisible();await expect(page.locator('#propertyEditStatusV630')).toHaveText('');await button.click();

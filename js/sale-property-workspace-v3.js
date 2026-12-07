@@ -10,9 +10,22 @@
   function positionMapViews(){
     if(!controls||controls.hidden)return;
     controls.style.top='';
-    if(document.documentElement.classList.contains('js-phone-app-v2'))return;
-    var button=document.getElementById('mapQuickViewBtn')||mapViewButtons[0],host=controls.offsetParent;
-    if(button&&host){var rect=host.getBoundingClientRect();controls.style.top=Math.max(8,Math.min(button.getBoundingClientRect().top-rect.top,rect.height-controls.offsetHeight-8))+'px';}
+    controls.style.right='';
+    var button=mapViewButtons.find(function(node){return node.getClientRects().length;}),host=controls.offsetParent;
+    var rail=button?.closest('#mapQuickTools[data-foldable-tools-v319]');
+    if(document.documentElement.classList.contains('js-phone-app-v2')){
+      if(rail){
+        var bounds=rail.getBoundingClientRect(),anchor=button.getBoundingClientRect();
+        controls.style.right=(global.innerWidth-bounds.left+8)+'px';
+        controls.style.top=Math.max(bounds.top,Math.min(anchor.top,bounds.bottom-controls.offsetHeight))+'px';
+      }
+      return;
+    }
+    if(button&&host){
+      var rect=host.getBoundingClientRect(),trigger=button.getBoundingClientRect();
+      controls.style.right=(rect.right-(rail?rail.getBoundingClientRect().left:trigger.left)+8)+'px';
+      controls.style.top=Math.max(8,Math.min(trigger.top-rect.top,rect.height-controls.offsetHeight-8))+'px';
+    }
   }
   function toggleMapViews(){
     if(!controls)return;
@@ -160,6 +173,7 @@
   document.addEventListener('click',function(event){if(controls&&!controls.contains(event.target)&&!mapViewButtons.some(function(button){return button.contains(event.target);}))closeMapViews();});
   document.addEventListener('keydown',function(event){if(event.key==='Escape'&&controls&&!controls.hidden){var inside=controls.contains(document.activeElement);closeMapViews();if(inside){var button=mapViewButtons.find(function(button){return button.getClientRects().length;})||document.getElementById('mapQuickViewBtn');if(button)button.focus({preventScroll:true});}}});
   global.addEventListener('resize',positionMapViews);
+  document.getElementById('mapQuickTools')?.addEventListener('scroll',positionMapViews,{passive:true});
   global.addEventListener('js-listing-trade-mode-change',function(){closeMapViews();update();});
   global.JSSalePropertyWorkspaceV3={choose:choose,mountDetail:mountDetail,sync:update};update();
 })(window);

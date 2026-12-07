@@ -32,7 +32,9 @@ test("folder/detail/browser back retains folder and then returns through folder 
 });
 
 test("filter toolbar choices are staged, can cancel, and zero monthly maximum is preserved", async ({page}) => {
-  const trigger = page.locator('#jsMobileSearchFormV1 [data-mobile-action="filter"]');
+  await expect(page.locator('#jsMobileSearchFormV1 [data-mobile-action="filter"]')).toHaveCount(0);
+  await page.locator('[data-mobile-view="list"]').click();
+  const trigger = {click: () => openDetailedFilters(page)};
   await trigger.click();
   await page.locator(".js-phone-filter-advanced summary").click();
   await expect(page.locator('#v6DetailSheet_sourceFilter')).toHaveCount(0);
@@ -147,3 +149,4 @@ test("first landscape login has usable PC layout and no pre-auth inert lock on p
   await page.locator("#list .item-building-name").first().click();
   await expect(page.locator("#unifiedDetailDrawerV8")).toHaveAttribute("aria-hidden","false");
 });
+import {openDetailedFilters} from './open-detailed-filters.mjs';

@@ -1,58 +1,152 @@
-/* Approved lease preview: contact/state, roadview/more, source/memo. */
+/* Lease cards show their existing controls in one row below the listing. */
 html #sidebar #selectionActionBar > .selection-print-btn-v283 { display:none!important; }
 html[data-listing-trade-mode="lease"] #sidebar #selectionActionBar > .selection-print-btn-v283 { display:inline-flex!important; }
 html[data-listing-trade-mode="lease"] #sidebar #selectionActionBar > .selection-visit-btn,
 html[data-listing-trade-mode="lease"] #sidebar #selectionActionBar > #selectionMoreV242 { display:none!important; }
 html[data-listing-trade-mode="lease"] #sidebar #selectionActionBar > #mergeSelectedListingsBtnV99 { background:#fff0f0!important; border-color:#efb7bc!important; color:#ad3f4a!important; }
 
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id],
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .standard-card-grid-v661,
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-compact-main-v650 { height:auto!important; max-height:none!important; overflow:visible!important; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] {
+  --lease-photo-side:108px;
+  --lease-address-size:16px;
+  --lease-action-height:38px;
+  --lease-status-min-width:38px;
+  height:auto!important; max-height:none!important; overflow:visible!important;
+}
+html:not(.js-phone-app-v2)[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] {
+  padding-block:2px!important;
+}
+html.js-phone-app-v2[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] {
+  --lease-photo-side:80px;
+  --lease-address-size:14px;
+}
+@media (pointer:coarse) {
+  html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] {
+    --lease-action-height:44px;
+    --lease-status-min-width:44px;
+  }
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .standard-card-grid-v661 {
+  display:grid!important;
+  grid-template-columns:var(--lease-photo-side) minmax(0,1fr)!important;
+  grid-template-rows:auto auto var(--lease-action-height)!important;
+  gap:3px 8px!important; align-items:center!important;
+  height:auto!important; max-height:none!important; overflow:visible!important;
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-compact-main-v650 {
+  display:contents!important;
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .standard-card-grid-v661 > .unified-thumb-v8 {
+  grid-column:1!important; grid-row:1/span 2!important; align-self:center!important;
+  width:var(--lease-photo-side)!important; min-width:var(--lease-photo-side)!important; max-width:var(--lease-photo-side)!important;
+  height:var(--lease-photo-side)!important; min-height:var(--lease-photo-side)!important; max-height:var(--lease-photo-side)!important;
+  border-radius:6px!important;
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .unified-thumb-v8 > :is(img,span) {
+  width:100%!important; height:100%!important; max-height:100%!important; object-fit:cover!important;
+}
 
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-head-select-v650 { position:static!important; inset:auto!important; flex:0 0 24px!important; width:24px!important; height:24px!important; margin:0!important; padding:0!important; }
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-head-select-v650 input { width:24px!important; height:24px!important; margin:0!important; }
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-address-line-v283 { display:flex!important; align-items:center; gap:7px; flex:0 0 100%; width:100%; min-width:0; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-address-line-v283 > :is(.item-address-text,.item-building-name),
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-address-line-v283 > .item-address-room-v650 .item-room-badge {
+  font-size:var(--lease-address-size)!important;
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-address-line-v283 > .item-building-name {
+  flex:0 4 auto!important; min-width:2em; max-width:100%;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap!important;
+  font-weight:650!important; line-height:1.375!important;
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-address-line-v283 > .item-address-room-v650 .item-room-badge {
+  font-weight:700!important; line-height:1.25!important; padding:0 4px!important;
+}
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .gongsil-source-badge:is(.verification-held-v160,.verification-pending-v661,.verification-done-v661) { display:none!important; }
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-action-left { display:contents!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-action-row { display:grid!important; grid-template-columns:repeat(2,minmax(0,1fr))!important; grid-template-rows:repeat(3,38px)!important; gap:8px!important; min-height:130px!important; height:auto!important; max-height:none!important; overflow:visible!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-action-left > button,
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-action-row > .item-memo-toggle { display:inline-flex!important; align-items:center; justify-content:center; box-sizing:border-box!important; width:100%!important; min-width:0!important; max-width:none!important; height:38px!important; min-height:38px!important; max-height:38px!important; padding:2px 4px!important; border:1px solid #d7e2ee!important; border-radius:5px!important; font-size:13px!important; line-height:18px!important; font-weight:650!important; white-space:nowrap!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-contact-button-v654 { grid-column:1!important; grid-row:1!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-state-button-v283 { grid-column:2!important; grid-row:1!important; background:#fff6e4!important; border-color:#ead9ad!important; color:#896520!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-state-button-v283[data-state-v283="확인"] { background:#e8f7ef!important; border-color:#b9e5cd!important; color:#187451!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-state-button-v283[data-state-v283="보류"] { background:#fff0db!important; border-color:#e7c187!important; color:#965e13!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-state-button-v283:disabled { background:#eef1f4!important; color:#778491!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-roadview-btn { grid-column:1!important; grid-row:2!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-more-button-v283 { grid-column:2!important; grid-row:2!important; background:#f8fafc!important; color:#47647e!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-source-link-btn { grid-column:1!important; grid-row:3!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-source-link-btn.unified-expand-btn-v8 { background:#eaf3ff!important; border-color:#b9d4f1!important; color:#0868c4!important; white-space:normal!important; line-height:16px!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-action-row > .item-memo-toggle { grid-column:2!important; grid-row:3!important; }
-.lease-more-actions-v283[hidden] { display:none!important; }
-
-html:not(.js-phone-app-v2) #sidebar #list .item.lease-card-v280.lease-actions-card-v283 .standard-card-grid-v661 { grid-template-columns:108px minmax(0,1fr) 200px!important; grid-template-rows:auto auto!important; min-height:137px; }
-html:not(.js-phone-app-v2) #sidebar #list .item.lease-card-v280.lease-actions-card-v283 .item-compact-head-v650 { padding-right:0!important; gap:2px 6px!important; align-self:end; }
-html:not(.js-phone-app-v2) #sidebar #list .item.lease-card-v280.lease-actions-card-v283 .item-compact-price-v650 { flex-direction:column!important; align-items:flex-start!important; align-self:start; }
-html:not(.js-phone-app-v2) #sidebar #list .item.lease-card-v280.lease-actions-card-v283 .item-action-row { grid-column:3!important; grid-row:1/span 2!important; width:200px!important; align-self:center; }
-html:not(.js-phone-app-v2) #sidebar #list .item.lease-card-v280.lease-actions-card-v283 .price-main { order:1; }
-html:not(.js-phone-app-v2) #sidebar #list .item.lease-card-v280.lease-actions-card-v283 .price-main b { line-height:1; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .lease-rent-line-v284 { display:flex; align-items:center; flex-wrap:wrap; gap:4px; max-width:100%; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-action-row {
+  --lease-action-slot:calc((100% - 10px) / 6);
+  --lease-status-slot:min(var(--lease-action-slot), max(var(--lease-status-min-width), calc(var(--lease-action-slot) / 2)));
+  --lease-source-slot:calc(2 * var(--lease-action-slot) - var(--lease-status-slot));
+  display:grid!important; grid-column:1 / -1!important; grid-row:3!important;
+  grid-template-columns:var(--lease-status-slot) repeat(2,var(--lease-action-slot)) var(--lease-source-slot) repeat(2,var(--lease-action-slot))!important;
+  grid-template-rows:var(--lease-action-height)!important;
+  gap:2px!important; width:100%!important; min-width:0!important;
+  height:var(--lease-action-height)!important; min-height:var(--lease-action-height)!important; max-height:none!important;
+  padding:0!important; margin:0!important; overflow:visible!important;
+}
+/* The transparent two-pixel border insets the painted face while keeping the native hit box. */
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] :is(.item-action-left > button, .item-action-row > .item-memo-toggle) {
+  display:inline-flex!important; align-items:center; justify-content:center; box-sizing:border-box!important;
+  position:relative!important; grid-row:1!important; grid-column:auto!important; margin:0!important;
+  width:100%!important; min-width:0!important; max-width:none!important;
+  height:var(--lease-action-height)!important; min-height:var(--lease-action-height)!important; max-height:var(--lease-action-height)!important;
+  padding:1px 2px!important; border:2px solid transparent!important; border-radius:15px!important;
+  background-clip:padding-box!important;
+  box-shadow:none!important;
+  font-size:12px!important; line-height:16px!important; font-weight:650!important; white-space:nowrap!important;
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] :is(.item-action-left > button, .item-action-row > .item-memo-toggle):enabled:is(:active, .lease-action-pressed-v283) {
+  filter:brightness(.88)!important;
+  box-shadow:inset 0 2px 4px #17324b30!important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] :is(.item-action-left > button, .item-action-row > .item-memo-toggle):enabled:is(:active, .lease-action-pressed-v283) {
+    border-top-width:3px!important; border-bottom-width:1px!important;
+  }
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-state-button-v283 { background-color:#fff6e4!important; color:#896520!important; white-space:normal!important; overflow-wrap:anywhere; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-state-button-v283[data-state-v283="확인"] { background-color:#e8f7ef!important; color:#187451!important; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-state-button-v283[data-state-v283="보류"] { background-color:#ffdbaa!important; color:#7a4210!important; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-state-button-v283:disabled { background-color:#eef1f4!important; color:#778491!important; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-edit-btn-v630 { color:#47647e!important; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] :is(.item-roadview-btn, .item-edit-btn-v630, .item-source-link-btn:not(.unified-expand-btn-v8, .transaction-check-button-v8135), .item-memo-toggle:not(.on)):enabled { background-color:#eaf0f6!important; }
+@media (hover:hover) {
+  html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] :is(.item-roadview-btn, .item-edit-btn-v630, .item-source-link-btn:not(.unified-expand-btn-v8, .transaction-check-button-v8135), .item-memo-toggle:not(.on)):enabled:hover { background-color:#e1ebf5!important; }
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-source-link-btn.unified-expand-btn-v8 { background-color:#eaf3ff!important; color:#0868c4!important; white-space:normal!important; line-height:16px!important; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] :is(.item-compact-head-v650,.item-compact-price-v650) {
+  grid-column:2!important;
+  display:flex!important; min-width:0; width:auto!important;
+  padding:0!important; margin:0!important; max-height:none!important; overflow:visible!important;
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-compact-head-v650 {
+  grid-row:1!important; align-self:end!important;
+  flex-direction:row!important; flex-wrap:wrap!important; align-items:center!important; gap:2px 6px!important;
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-compact-price-v650 {
+  grid-row:2!important; align-self:start!important;
+  flex-direction:column!important; align-items:flex-start!important; gap:2px!important;
+  height:auto!important; min-height:0!important; background:transparent!important;
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-price-values-v652 {
+  display:flex!important; flex-direction:column!important; align-items:flex-start!important; gap:3px!important; width:100%!important;
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-rent-line-v284 {
+  display:flex; align-items:center; min-height:34px; max-width:100%;
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .price-main {
+  max-width:100%; white-space:normal!important; overflow-wrap:anywhere; background:transparent!important;
+}
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .price-main b { line-height:1; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .price-main .price-label-full-v650 { display:inline!important; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .price-main .price-label-short-v650 { display:none!important; }
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .lease-address-line-v283 > .item-address-room-v650 { display:inline-flex!important; order:2!important; width:auto!important; min-width:0!important; max-width:100%; flex:0 0 auto!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .lease-facts-v280 { display:flex!important; flex:0 1 auto!important; flex-wrap:nowrap!important; align-items:baseline; gap:0!important; max-width:100%; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .lease-facts-v280 { display:flex!important; flex:0 1 auto!important; flex-wrap:wrap!important; align-items:baseline; gap:0!important; max-width:100%; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .lease-card-meta-v283 {
+  display:inline-flex; flex-wrap:wrap; align-items:center; gap:2px 5px; margin-inline-end:7px;
+  max-width:100%; font-size:11px; line-height:16px;
+}
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .lease-facts-v280 > :is(.price-area,.price-fee,.price-premium) { display:inline-block!important; min-width:0; white-space:normal; overflow-wrap:anywhere; }
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .lease-facts-v280 > :is(.price-fee,.price-premium) { border-left:1px solid #b9c7d5; margin-left:7px; padding-left:7px; }
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .lease-facts-v280 .price-label-full-v650 { display:none!important; }
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .lease-facts-v280 .price-label-short-v650 { display:inline!important; }
-html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .item-compact-head-v650 { flex-direction:row!important; flex-wrap:wrap!important; align-items:center!important; }
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .item-building-year-head-v652 { display:inline-flex!important; align-items:center; font-size:12px!important; line-height:18px!important; }
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .item-building-year-mobile-v652 { display:none!important; }
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .price-separator { display:none!important; }
-.js-phone-app-v2 #sidebar #list .item.lease-actions-card-v283 .item-price-values-v652 { flex-direction:column!important; align-items:flex-start!important; }
 .js-phone-app-v2 #sidebar #list .item.lease-actions-card-v283 .lease-facts-v280 > :is(.price-area,.price-fee,.price-premium) { font-size:14px!important; line-height:22px!important; font-weight:750!important; }
 html:not(.js-phone-app-v2) #sidebar #list .item.lease-card-v280.lease-actions-card-v283 .lease-facts-v280 { order:3; flex:0 0 auto!important; }
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-action-text-v280 { display:inline!important; }
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .item-action-icon-v662 { display:none!important; }
-.js-phone-app-v2 #sidebar #list .item.lease-actions-card-v283 .item-action-row { margin-top:8px!important; }
-.js-phone-app-v2 #sidebar #list .item.lease-actions-card-v283 .item-memo-label-v728 { font-size:13px!important; }
+html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283 .item-memo-label-v728 { font-size:inherit!important; }
 
 .lease-popup-v283 { width:min(310px,calc(100vw - 32px)); max-height:80dvh; overflow:auto; box-sizing:border-box; padding:16px; border:1px solid #dce5ee; border-radius:12px; background:#fff; color:#243b53; box-shadow:0 10px 35px #17324b33; }
 .lease-popup-v283::backdrop { background:#14263f4d; }
@@ -60,8 +154,10 @@ html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v2
 .lease-popup-v283 h2 { margin:0; font-size:17px; }
 .lease-popup-v283 p { margin:5px 0 14px; font-size:13px; color:#60778d; }
 .lease-popup-v283 .lease-popup-close-v283 { width:36px; height:36px; border:0; border-radius:6px; font-size:24px; background:#f2f5f8; cursor:pointer; }
-.lease-popup-v283 .lease-state-choices-v283,.lease-popup-v283 .lease-more-actions-v283 { display:grid; gap:8px; }
-.lease-popup-v283 .lease-state-choices-v283 > button,.lease-popup-v283 .lease-more-actions-v283 > button { display:block!important; width:100%!important; min-height:42px!important; padding:8px 12px!important; border:1px solid #dce5ee!important; border-radius:6px!important; background:#f8fafc!important; color:#34526c!important; font-size:14px!important; text-align:left; cursor:pointer; }
+.lease-popup-v283 .lease-state-choices-v283 { display:grid; gap:8px; }
+.lease-popup-v283 .lease-state-choices-v283 > button { display:block!important; width:100%!important; min-height:42px!important; padding:8px 12px!important; border:1px solid #dce5ee!important; border-radius:6px!important; background:#f8fafc!important; color:#34526c!important; font-size:14px!important; text-align:left; cursor:pointer; }
 .lease-popup-v283 .item-action-icon-v662 { display:none; }
 .lease-popup-v283 [data-state-v283="확인"] { color:#187451!important; background:#e8f7ef!important; }
 .lease-popup-v283 [data-state-v283="보류"] { color:#965e13!important; background:#fff0db!important; }
+
+html[data-listing-trade-mode="lease"] #list .lease-actions-card-v283 .item-address-text { touch-action:manipulation; }

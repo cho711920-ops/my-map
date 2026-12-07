@@ -2,7 +2,10 @@ import {test, expect} from '@playwright/test';
 
 async function showViewMenu(page,isMobile) {
   if(isMobile){
-    if(!await page.locator('#v6DetailSheetPortal').isVisible())await page.locator('#jsMobileSearchFormV1 [data-mobile-action="filter"]').click();
+    if(!await page.locator('#v6DetailSheetPortal').isVisible()){
+      await page.locator('[data-mobile-view="list"]').click();
+      await openDetailedFilters(page);
+    }
   }else{
     if(!await page.evaluate(()=>typeof toggleMapQuickPopoverV657==='function'))await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});
     if(await page.locator('#mapQuickViewBtn').getAttribute('aria-expanded')!=='true')await page.locator('#mapQuickViewBtn').click();
@@ -154,7 +157,7 @@ for(const device of [{name:'phone landscape',width:844,height:390,phone:true},{n
   }finally{await context.unrouteAll({behavior:'ignoreErrors'});await context.close();}
 });
 
-test('v249 market tabs preserve mode actions and the larger filter target fits the reclaimed header',async({page,context,isMobile})=>{
+test('market tabs preserve mode actions with a clear search header and detail conditions in More',async({page,context,isMobile})=>{
   const state=await quickRailSetupV243(page,context,isMobile);state.writes.length=0;
   await page.evaluate(()=>{window.__marketAppliesV249=0;const apply=window.applyFilter;window.applyFilter=function(...args){__marketAppliesV249++;return apply.apply(this,args);};});
   for(const mode of ['building_sale','land_sale','lease']){
@@ -163,17 +166,50 @@ test('v249 market tabs preserve mode actions and the larger filter target fits t
     expect(await page.evaluate(()=>JSListingTradeV1.getMode())).toBe(mode);
   }
   expect(await page.evaluate(()=>__marketAppliesV249)).toBe(3);await page.locator('[data-market-v249="lease"]').click();expect(await page.evaluate(()=>__marketAppliesV249)).toBe(3);
-  const geometry=await page.locator('#detailBtn').evaluate(b=>{const r=b.getBoundingClientRect(),search=document.getElementById('keyword').getBoundingClientRect(),tabs=document.querySelector('.market-tabs-v249').getBoundingClientRect();return{w:r.width,h:r.height,search:search.width,inside:r.left>=0&&r.right<=innerWidth&&r.top>=0,tabsEnd:tabs.right,searchStart:search.left};});
-  expect(geometry.w).toBeGreaterThanOrEqual(76);expect(geometry.h).toBeGreaterThanOrEqual(48);expect(geometry.search).toBeGreaterThan(90);expect(geometry.inside).toBe(true);expect(geometry.tabsEnd).toBeLessThanOrEqual(geometry.searchStart);
+  await expect(page.locator('.filters #detailBtn, #jsMobileSearchFormV1 [data-mobile-action="filter"], #topResetBtn')).toHaveCount(0);
+  await expect(page.locator('#listToolbar #detailBtn')).toHaveCount(0);
+  await expect(page.locator('#listToolbar #listSearchV313')).toBeInViewport({ratio:1});
   // The approved keyword footprint stays fixed; wider action spacing uses spare header room.
-  const compact=await page.locator('#detailBtn').evaluate(b=>{const bar=b.closest('.filters'),style=getComputedStyle(bar),tabs=document.querySelector('.listing-trade-mode-v1'),tell=document.querySelector('.desktop-tell-v8'),field=document.getElementById('keyword'),search=document.querySelector('.search-row .search-btn');const available=bar.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),fixed=tabs.offsetWidth+tell.offsetWidth+search.offsetWidth+b.offsetWidth+(innerWidth<=1000?60:68)+2*(innerWidth<=1000?4:6);const target=matchMedia('(min-width:1200px) and (hover:hover) and (pointer:fine)').matches?Math.max(180,(available-fixed+24)/4):(available-fixed)/2;return{halfDelta:Math.abs(field.offsetWidth-target),gap:tell.offsetLeft-tabs.offsetLeft-tabs.offsetWidth};});
+  const compact=await page.locator('#keyword').evaluate(field=>{const bar=field.closest('.filters'),style=getComputedStyle(bar),tabs=document.querySelector('.listing-trade-mode-v1'),tell=document.querySelector('.desktop-tell-v8'),search=document.querySelector('.search-row .search-btn');const available=bar.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),fixed=tabs.offsetWidth+tell.offsetWidth+search.offsetWidth+(innerWidth<=1000?76+60+8:80+68+12);const target=matchMedia('(min-width:1200px) and (hover:hover) and (pointer:fine)').matches?Math.max(180,(available-fixed)/4):(available-fixed)/2;return{halfDelta:Math.abs(field.offsetWidth-target),gap:tell.offsetLeft-tabs.offsetLeft-tabs.offsetWidth};});
   expect(compact.halfDelta).toBeLessThanOrEqual(2);expect(compact.gap).toBeGreaterThanOrEqual(12);
-  const actions=await page.evaluate(()=>{const nodes=[document.getElementById('detailBtn'),document.getElementById('topResetBtn'),document.querySelector('.filters > .customer-shortcut-v287')],boxes=nodes.map(n=>n.getBoundingClientRect());return{fonts:nodes.map(n=>getComputedStyle(n).fontSize),heights:boxes.map(r=>r.height),gaps:[boxes[0].left-document.querySelector('.search-row').getBoundingClientRect().right,boxes[1].left-boxes[0].right,boxes[2].left-boxes[1].right],inside:boxes.every(r=>r.left>=0&&r.right<=innerWidth)};});
-  expect(new Set(actions.fonts).size).toBe(1);expect(actions.heights).toEqual([48,48,48]);expect(Math.min(...actions.gaps)).toBeGreaterThanOrEqual(8);expect(actions.inside).toBe(true);
-  if(!isMobile)for(const width of [1920,2560]){await page.setViewportSize({width,height:900});const wide=await page.locator('#detailBtn').evaluate(b=>{const bar=b.closest('.filters'),style=getComputedStyle(bar),tabs=document.querySelector('.listing-trade-mode-v1'),tell=document.querySelector('.desktop-tell-v8'),field=document.getElementById('keyword'),search=document.querySelector('.search-row .search-btn'),reset=document.getElementById('topResetBtn'),available=bar.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),fixed=tabs.offsetWidth+tell.offsetWidth+search.offsetWidth+80+68+2*6;return{delta:Math.abs(field.offsetWidth-(available-fixed)/4),w:b.offsetWidth,h:b.offsetHeight,right:reset.getBoundingClientRect().right};});expect(wide.delta).toBeLessThanOrEqual(2);expect(wide.w).toBe(104);expect(wide.h).toBe(48);expect(wide.right).toBeLessThanOrEqual(width);}
-  await page.locator('#detailBtn').click();
+  const customer = await page.locator('.filters > .customer-shortcut-v287').evaluate(button => {
+    const search = document.querySelector('.search-row').getBoundingClientRect();
+    const rect = button.getBoundingClientRect();
+    return {
+      height: rect.height,
+      gap: rect.left - search.right,
+      inside: rect.right <= innerWidth,
+    };
+  });
+  expect(customer.height).toBe(48);
+  expect(customer.gap).toBeGreaterThanOrEqual(8);
+  expect(customer.inside).toBe(true);
+  if (!isMobile) for (const width of [1920, 2560]) {
+    await page.setViewportSize({width, height: 900});
+    const wide = await page.locator('#keyword').evaluate(field => {
+      const bar = field.closest('.filters');
+      const style = getComputedStyle(bar);
+      const available = bar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const tabs = document.querySelector('.listing-trade-mode-v1');
+      const tell = document.querySelector('.desktop-tell-v8');
+      const search = document.querySelector('.search-row .search-btn');
+      const customer = bar.querySelector('.customer-shortcut-v287');
+      const previousHeaderFixed = tabs.offsetWidth + tell.offsetWidth + search.offsetWidth + 80 + 68 + 2 * 6;
+      return {
+        delta: Math.abs(field.offsetWidth - (available - previousHeaderFixed) / 4),
+        width: customer.offsetWidth,
+        height: customer.offsetHeight,
+        right: customer.getBoundingClientRect().right,
+      };
+    });
+    expect(wide.delta).toBeLessThanOrEqual(2);
+    expect(wide.width).toBe(104);
+    expect(wide.height).toBe(48);
+    expect(wide.right).toBeLessThanOrEqual(width);
+  }
+  await openDetailedFilters(page);
   if(isMobile){await expect(page.locator('#v6DetailSheetPortal .v6-detail-sheet')).toBeVisible();await page.locator('#v6DetailSheetPortal .v6-detail-sheet-close').click();}
-  else{await expect(page.locator('#detailFilter')).toBeVisible();await page.locator('#detailBtn').click();}
+  else{await expect(page.locator('#detailFilter')).toBeVisible();await page.locator('#detailFilter .detail-close-v313').click();}
   expect(state.errors).toEqual([]);expect(state.writes).toEqual([]);
 });
 
@@ -184,7 +220,9 @@ test('v249 bottom More preserves all four existing actions, closes outside and r
   const more=page.locator('#mapMoreBtnV249'),menu=page.locator('#mapQuickPopoverMoreV249');
   for(const [selector,action] of [['.top-parcel-lookup-v1','parcel'],['.desktop-operations-action','operations'],['.quick-add-btn','add'],['#topLogoutBtnV1','logout']]){
     await more.click();await expect(menu).toBeVisible();await expect(menu).toBeInViewport({ratio:1});
-    await expect(menu.locator(':scope > button')).toHaveCount(4);
+    await expect(menu.locator(':scope > button')).toHaveCount(6);
+    await expect(menu.locator('#detailBtn')).toBeVisible();
+    await expect(menu.locator('#mapSiteNotesV313')).toBeVisible();
     await menu.locator(selector).click();await expect(menu).toBeHidden();expect((await page.evaluate(()=>__managementV249)).at(-1)).toBe(action);
   }
   expect(await page.evaluate(()=>__managementV249)).toEqual(['parcel','operations','add','logout']);
@@ -195,33 +233,120 @@ test('v249 bottom More preserves all four existing actions, closes outside and r
   await more.click();await page.screenshot({path:info.outputPath('market-management-v249.png')});
 });
 
-test('v300 G bookmark tabs keep all seven tools and existing view actions reachable',async({page,context,isMobile},info)=>{
+test('vertical tools place seven map layers under measurement and keep existing view actions reachable',async({page,context,isMobile},info)=>{
   const state=await quickRailSetupV243(page,context,isMobile);
   const primary=page.locator('.map-quick-tools-inner > .map-quick-tool-btn, .map-quick-tools-inner > .map-quick-tool-wrap > .map-quick-tool-btn');
-  await expect(primary).toHaveCount(7);
-  expect(await primary.locator(':scope > span').allTextContents()).toEqual(['보기','로드뷰','찜목록','다중선택','측정','현위치','더보기']);
-  for(const button of await primary.all())await expect(button).toBeInViewport();
+  const layers=page.locator('.map-quick-layer-tools > .map-quick-tool-btn');
+  await expect(primary).toHaveCount(8);
+  await expect(layers).toHaveCount(7);
+  const tools=primary.or(layers);
+  expect(await tools.locator(':scope > span').allTextContents()).toEqual(['보기','로드뷰','찜목록','다중선택','측정','지도 종류','주차장','복권 판매점','학군','최근 영업신고','트램/지하철','담배 판매점','현위치','사무실','더보기']);
+  for(const button of await tools.all()){await button.scrollIntoViewIfNeeded();await expect(button).toBeInViewport({ratio:1});}
   await expect(page.locator('.map-quick-tools-inner')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
   const tabs=await primary.evaluateAll(buttons=>buttons.map(b=>{const r=b.getBoundingClientRect(),icon=b.querySelector('svg').getBoundingClientRect(),label=b.querySelector('span').getBoundingClientRect(),style=getComputedStyle(b);return {width:r.width,height:r.height,right:r.right,top:r.top,bottom:r.bottom,leftRadius:parseFloat(style.borderTopLeftRadius),rightRadius:parseFloat(style.borderTopRightRadius),font:parseFloat(getComputedStyle(b.querySelector('span')).fontSize),iconEnd:icon.right,labelStart:label.left,centers:Math.abs((icon.top+icon.bottom-label.top-label.bottom)/2)};}));
-  for(const tab of tabs){expect(Math.abs(tab.width-108)).toBeLessThanOrEqual(1);expect(tab.height).toBeGreaterThanOrEqual(44);expect(tab.height).toBeLessThanOrEqual(48);expect(tab.leftRadius).toBeGreaterThanOrEqual(20);expect(tab.rightRadius).toBe(0);expect(tab.font).toBeGreaterThanOrEqual(14);expect(tab.labelStart-tab.iconEnd).toBeGreaterThanOrEqual(7);expect(tab.centers).toBeLessThanOrEqual(1);}
-  for(let i=1;i<tabs.length;i++){expect(Math.abs(tabs[i].right-tabs[0].right)).toBeLessThanOrEqual(1);expect(tabs[i].top-tabs[i-1].bottom).toBeGreaterThanOrEqual(3);}
+  for(const tab of tabs){expect(Math.abs(tab.width-44)).toBeLessThanOrEqual(1);expect(tab.height).toBeGreaterThanOrEqual(44);expect(tab.height).toBeLessThanOrEqual(48);expect(tab.leftRadius).toBeGreaterThanOrEqual(20);expect(tab.rightRadius).toBe(0);expect(tab.font).toBeGreaterThanOrEqual(14);expect(tab.labelStart-tab.iconEnd).toBeGreaterThanOrEqual(7);expect(tab.centers).toBeLessThanOrEqual(1);}
+  const rows=await tools.evaluateAll(buttons=>buttons.map(b=>{const r=b.getBoundingClientRect();return {width:r.width,height:r.height,right:r.right,top:r.top,bottom:r.bottom};}));
+  for(let i=0;i<rows.length;i++){
+    expect(rows[i].width).toBe(tabs[0].width);
+    expect(rows[i].height).toBeGreaterThanOrEqual(isMobile?44:40);
+    expect(Math.abs(rows[i].right-tabs[0].right)).toBeLessThanOrEqual(1);
+    if(i)expect(Math.abs(rows[i].top-rows[i-1].bottom-8)).toBeLessThanOrEqual(1);
+  }
   const edge=await page.locator('#sidebar').evaluate(e=>e.getBoundingClientRect().left);expect(Math.abs(tabs[0].right-edge)).toBeLessThanOrEqual(1);
 
   const before=await page.evaluate(()=>JSON.stringify(allItems));state.writes.length=0;
-  await page.locator('#mapQuickViewBtn').click();const menu=page.locator('#mapQuickPopoverView');await expect(menu).toBeVisible();await expect(menu).toBeInViewport({ratio:1});
-  await expect(page.locator('#mapQuickViewBtn')).toHaveCSS('background-color','rgb(5, 104, 232)');
-  for(const id of ['mapQuickTodayBtn','mapQuickHideDoneBtn','mapQuickDoneOnlyBtn','saleMapViewsBtnV45','mapParkingBtnV1'])await expect(menu.locator('#'+id)).toBeVisible();
+  const viewButton=page.locator('#mapQuickViewBtn'),menu=page.locator('#mapQuickPopoverView');
+  await expect(viewButton).toHaveAttribute('aria-expanded','false');
+  await expect(viewButton).toHaveCSS('background-color','rgb(255, 255, 255)');
+  await viewButton.click();await expect(menu).toBeVisible();await expect(menu).toBeInViewport({ratio:1});
+  await expect(viewButton).toHaveCSS('width','108px');
+  await expect(page.locator('#mapMeasureBtnV243')).toHaveCSS('width','44px');
+  await expect(viewButton).toHaveCSS('background-color','rgb(5, 104, 232)');
+  const switches=menu.getByRole('switch');
+  await expect(switches).toHaveText(['전체','계약완료 숨김','계약완료만 보기','오늘 신규매물']);
+  const switchRows=await switches.evaluateAll(buttons=>buttons.map(button=>{
+    const {left,right,top,bottom,height}=button.getBoundingClientRect();
+    return {left,right,top,bottom,height};
+  }));
+  for(const [index,row] of switchRows.entries()){
+    expect(row.height).toBeGreaterThanOrEqual(44);
+    expect(row.left).toBe(switchRows[0].left);
+    expect(row.right).toBe(switchRows[0].right);
+    if(index)expect(row.top).toBeGreaterThan(switchRows[index-1].bottom);
+  }
+  await expect(menu.locator('#saleMapViewsBtnV45,#mapParkingBtnV1,#mapLotteryBtnV1,[data-context-layer]')).toHaveCount(0);
   await expectDefaultView(page);
   await page.locator('#mapQuickDoneOnlyBtn').click();await expect(page.locator('#mapQuickDoneOnlyBtn')).toHaveAttribute('aria-checked','true');await expect(page.locator('#mapQuickHideDoneBtn')).toHaveAttribute('aria-checked','false');
   await page.locator('#mapQuickHideDoneBtn').click();await expect(page.locator('#mapQuickHideDoneBtn')).toHaveAttribute('aria-checked','true');await expect(page.locator('#mapQuickDoneOnlyBtn')).toHaveAttribute('aria-checked','false');
   await page.locator('#mapQuickTodayBtn').click();await expect(page.locator('#mapQuickTodayBtn')).toHaveAttribute('aria-checked','true');
+  await page.locator('#mapQuickHideDoneBtn').click();
+  await expect(page.locator('#mapQuickAllBtnV261')).toHaveAttribute('aria-checked','true');
+  await expect(page.locator('#mapQuickTodayBtn')).toHaveAttribute('aria-checked','true');
+  await page.locator('#mapQuickAllBtnV261').click();
+  await expect(page.locator('#mapQuickHideDoneBtn')).toHaveAttribute('aria-checked','true');
+  await expect(page.locator('#mapQuickTodayBtn')).toHaveAttribute('aria-checked','true');
   await page.locator('#mapQuickTodayBtn').click();await expect(page.locator('#mapQuickTodayBtn')).toHaveAttribute('aria-checked','false');
   await page.screenshot({path:info.outputPath('view-menu-v243.png')});
-  await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(page.locator('#mapQuickViewBtn')).toBeFocused();await expect(page.locator('#mapQuickViewBtn')).toHaveClass(/has-active-view-v243/);
+  await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(page.locator('#mapQuickViewBtn')).toBeFocused();await expect(viewButton).toHaveClass(/has-active-view-v243/);
+  await expect(viewButton).toHaveCSS('width','44px');
+  await expect(viewButton).toHaveCSS('background-color','rgb(255, 255, 255)');
   await page.locator('#mapQuickViewBtn').click();await page.locator('#saleMapViewsBtnV45').click();await expect(page.locator('#saleMapViewsV3')).toBeVisible();await expect(menu).toBeHidden();
-  await page.keyboard.press('Escape');await expect(page.locator('#saleMapViewsV3')).toBeHidden();await expect(page.locator('#mapQuickViewBtn')).toBeFocused();
+  await page.keyboard.press('Escape');await expect(page.locator('#saleMapViewsV3')).toBeHidden();await expect(page.locator('#saleMapViewsBtnV45')).toBeFocused();
   expect(await page.evaluate(()=>JSON.stringify(allItems))).toBe(before);expect(state.writes).toEqual([]);expect(state.errors).toEqual([]);
+  if(!isMobile){
+    await page.setViewportSize({width:1280,height:450});
+    const rail=page.locator('#mapQuickTools'),more=page.locator('#mapMoreBtnV249');
+    expect(await rail.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+    await more.scrollIntoViewIfNeeded();await expect(more).toBeInViewport({ratio:1});
+    await more.click();await expect(page.locator('#mapQuickPopoverMoreV249')).toBeInViewport({ratio:1});
+    await page.keyboard.press('Escape');await expect(more).toBeFocused();
+    await page.locator('#mapCurrentLocationBtnV96').scrollIntoViewIfNeeded();
+    await expect(page.locator('#mapCurrentLocationBtnV96')).toBeInViewport({ratio:1});
+  }
 });
+
+test('portrait map opens a folded tool on the first tap and leaves the list view clear', async({page,context,isMobile})=>{
+  test.skip(!isMobile,'portrait handset');
+  const {writes,errors}=await setup(page,context,false);
+  await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});
+  await page.locator('[data-mobile-view="map"]').click();
+  const rail=page.locator('#mapQuickTools');
+  const view=rail.locator('#mapQuickViewBtn');
+  const measure=rail.locator('#mapMeasureBtnV243');
+  await expect(view).toHaveCSS('width','44px');
+  const railBox=await rail.boundingBox();
+  for(const button of [view, measure, rail.locator('#saleMapViewsBtnV45')]){
+    const box=await button.boundingBox();
+    const icon=await button.locator('svg').boundingBox();
+    expect(box.x+box.width).toBeCloseTo(railBox.x+railBox.width,0);
+    expect(icon.y+icon.height/2).toBeCloseTo(box.y+box.height/2,0);
+    await expect(button.locator('svg')).toHaveCSS('fill','none');
+  }
+  await expect(page.locator('#mapParkingPhoneBtnV1')).toBeHidden();
+  await view.tap();
+  await expect(view).toHaveCSS('width','108px');
+  await expect(rail.getByRole('region',{name:'보기 설정'})).toBeInViewport({ratio:1});
+  await measure.tap();
+  await expect(view).toHaveCSS('width','44px');
+  await expect(measure).toHaveCSS('width','108px');
+  await expect(rail.getByRole('region',{name:'측정과 영역 검색'})).toBeInViewport({ratio:1});
+  await measure.tap();
+  await expect(measure).toHaveCSS('width','44px');
+  const mapType=rail.locator('#saleMapViewsBtnV45');
+  await mapType.tap();
+  const mapTypePanel=page.locator('#saleMapViewsV3');
+  await expect(mapType).toHaveCSS('width','108px');
+  await expect(mapTypePanel).toBeInViewport({ratio:1});
+  expect((await mapTypePanel.boundingBox()).x+(await mapTypePanel.boundingBox()).width)
+    .toBeLessThan((await mapType.boundingBox()).x);
+  await mapType.tap();
+  await expect(mapTypePanel).toBeHidden();
+  await page.locator('[data-mobile-view="list"]').tap();
+  await expect(rail).toBeHidden();
+  expect(errors).toEqual([]);
+  expect(writes).toEqual([]);
+});
+
 test('v243 measurement menu preserves radius choices, closes outside and keeps the six tools compact across markets',async({page,context,isMobile},info)=>{
   const state=await quickRailSetupV243(page,context,isMobile);state.writes.length=0;
   for(const mode of ['lease','building_sale','land_sale']){
@@ -235,16 +360,109 @@ test('v243 measurement menu preserves radius choices, closes outside and keeps t
     await page.locator('#mapQuickViewBtn').click();await expect(page.locator('#mapQuickPopoverView')).toBeVisible();
     await expectDefaultView(page);
     await page.locator('#mapMeasureBtnV243').click();await expect(page.locator('#mapQuickPopoverView')).toBeHidden();
+    await expect(page.locator('#mapQuickViewBtn')).toHaveCSS('background-color','rgb(255, 255, 255)');
+    await expect(page.locator('#mapMeasureBtnV243')).toHaveCSS('background-color','rgb(5, 104, 232)');
     await page.locator('#map').click({position:{x:10,y:50}});await expect(menu).toBeHidden();
   }
-  await page.evaluate(()=>{window.map={};window.kakao={maps:{event:{addListener(){}}}};});
-  await page.locator('#mapMeasureBtnV243').click();await page.locator('#mapDistanceBtn').click();
-  await expect(page.locator('#mapQuickPopoverMeasureV243')).toBeHidden();await expect(page.locator('#mapMeasureBtnV243')).toHaveAttribute('aria-pressed','true');await expect(page.locator('#mapMeasureStatusTextV657')).toContainText('이동 경로');
-  await page.locator('.map-measure-status-close-v660').click();await expect(page.locator('#mapMeasureBtnV243')).toHaveAttribute('aria-pressed','false');
-  await page.locator('#mapMeasureBtnV243').click();await page.locator('#mapRadiusBtn').click();await page.locator('#mapQuickPopoverRadius').getByRole('button',{name:'300m',exact:true}).click();
-  await expect(page.locator('#mapMeasureStatusTextV657')).toContainText('300m');await expect(page.locator('#mapMeasureBtnV243')).toHaveAttribute('aria-pressed','true');
-  await page.locator('.map-measure-status-close-v660').click();
-  await page.locator('#mapMeasureBtnV243').click();await page.locator('#mapPolygonBtn').click();await expect(page.locator('#map')).toHaveClass(/map-polygon-drawing-v661/);await expect(page.locator('#mapMeasureBtnV243')).toHaveAttribute('aria-pressed','true');
-  await page.locator('.map-measure-status-close-v660').click();await expect(page.locator('#map')).not.toHaveClass(/map-polygon-drawing-v661/);await expect(page.locator('#mapMeasureBtnV243')).toHaveAttribute('aria-pressed','false');
+  await page.evaluate(()=>{
+    const fixture=window.measureFixture={events:{},shapes:new Set(),filterCalls:[]};
+    class Shape {
+      constructor(options) { this.options=options; }
+      setMap(target) { if(target) fixture.shapes.add(this); else fixture.shapes.delete(this); }
+      setPath(path) { this.options.path=path; }
+      setPosition(position) { this.options.position=position; }
+      setContent(content) { this.options.content=content; }
+      getLength() { return (this.options.path.length-1)*100; }
+    }
+    window.map={};
+    window.kakao={maps:{Polyline:Shape,Circle:Shape,Polygon:Shape,CustomOverlay:Shape,
+      event:{addListener(_map,event,callback){fixture.events[event]=callback;}}}};
+    window.applyFilter=()=>{
+      fixture.filterCalls.push(window.mapRadiusFilterV658?.meters || window.mapPolygonFilterV661?.points.length || 0);
+      return [];
+    };
+  });
+  await expect.poll(()=>page.evaluate(()=>typeof measureFixture.events.click)).toBe('function');
+  const point=(lat,lng)=>page.evaluate(([lat,lng])=>{
+    measureFixture.events.click({latLng:{getLat:()=>lat,getLng:()=>lng}});
+  },[lat,lng]);
+  const measure=page.locator('#mapMeasureBtnV243');
+  const panel=page.locator('#mapMeasureStatusV657');
+  const value=panel.locator('#mapMeasureStatusValueV657');
+  const menu=page.locator('#mapQuickPopoverMeasureV243');
+  const shapeCount=()=>page.evaluate(()=>measureFixture.shapes.size);
+
+  await measure.click();
+  await menu.getByRole('button',{name:'거리측정',exact:true}).click();
+  await expect(menu).toBeHidden();
+  await expect(measure).toHaveText('측정 해제');
+  await expect(measure).toHaveAttribute('aria-pressed','true');
+  await expect(panel.getByRole('status')).toContainText('이동 경로의 시작점');
+  await point(36.35,127.38);
+  await point(36.35,127.39);
+  await expect(value).toHaveText('누적 100m');
+  const finish=panel.getByRole('button',{name:'측정 끝내기'});
+  await expect(finish).toBeInViewport({ratio:1});
+  expect(await finish.evaluate(button=>button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(isMobile ? 44 : 38);
+  await finish.click();
+  await expect(panel.getByRole('status')).toContainText('측정 완료');
+  await expect(panel.getByRole('button',{name:'해제',exact:true})).toBeFocused();
+  await point(36.36,127.38);
+  await expect(value).toHaveText('누적 100m');
+  expect(await shapeCount()).toBe(2);
+  await measure.click();
+  await expect(panel).toBeHidden();
+  await expect(menu).toBeHidden();
+  await expect(measure).toHaveText('측정');
+  expect(await shapeCount()).toBe(0);
+
+  await measure.click();
+  await page.locator('#mapRadiusBtn').click();
+  await page.locator('#mapQuickPopoverRadius').getByRole('button',{name:'300m',exact:true}).click();
+  await expect(value).toHaveText('반경 300m');
+  await expect(panel.getByRole('button',{name:'취소',exact:true})).toBeVisible();
+  await point(36.35,127.38);
+  await expect(panel.getByRole('status')).toContainText('원 안 매물 0개만 표시 중');
+  expect(await shapeCount()).toBe(2);
+  await panel.getByRole('button',{name:'해제',exact:true}).click();
+  await expect(panel).toBeHidden();
+  await expect(measure).toBeFocused();
+  expect(await shapeCount()).toBe(0);
+
+  await measure.click();
+  await page.locator('#mapPolygonBtn').click();
+  const polygon=panel.getByRole('button',{name:'영역 적용',exact:true});
+  await expect(polygon).toBeDisabled();
+  await expect(page.locator('#map')).toHaveClass(/map-polygon-drawing-v661/);
+  await point(36.35,127.38);
+  await point(36.35,127.39);
+  await expect(polygon).toBeDisabled();
+  await point(36.36,127.39);
+  await expect(polygon).toBeEnabled();
+  await expect(value).toHaveText('경계점 3개');
+  await polygon.click();
+  await expect(value).toHaveText('영역 적용됨');
+  await expect(page.locator('#map')).not.toHaveClass(/map-polygon-drawing-v661/);
+  expect(await shapeCount()).toBe(4);
+  await panel.getByRole('button',{name:'해제',exact:true}).click();
+  await expect(measure).toHaveAttribute('aria-pressed','false');
+  expect(await shapeCount()).toBe(0);
+  expect(await page.evaluate(()=>measureFixture.filterCalls)).toEqual([300,0,3,0]);
   await page.screenshot({path:info.outputPath('six-tools-v243.png')});expect(state.writes).toEqual([]);expect(state.errors).toEqual([]);
+});
+import {openDetailedFilters} from './open-detailed-filters.mjs';
+test('v316 reload preserves the latest selected sale market before rendering rows', async ({page, isMobile}) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');
+  for (const [market,id] of [['building_sale','FIXTURE-BUILDING'],['land_sale','FIXTURE-LAND']]) {
+    if(isMobile)await page.locator('#jsMobileTradeModeV1').selectOption(market);
+    else await page.locator('[data-market-v249="'+market+'"]').click();
+    await expect(page.locator('#list .item[data-property-id="'+id+'"]')).toHaveCount(1);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');
+    await expect(page.locator('html')).toHaveAttribute('data-listing-trade-mode',market);
+    await expect(page.locator('#list .item')).toHaveCount(1);
+    await expect(page.locator('#list .item')).toHaveAttribute('data-property-id',id);
+    await expect(page.locator('#mapListingCountValueV825')).toHaveText('1개');
+  }
 });

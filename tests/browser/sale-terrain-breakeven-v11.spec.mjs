@@ -4,10 +4,6 @@ test.beforeEach(async({page,context})=>{
   await page.goto('/');await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');
 });
 async function openMapTypesV243(page,isMobile) {
-  if(!isMobile){
-    if(!await page.evaluate(()=>typeof toggleMapQuickPopoverV657==='function')){await page.evaluate(()=>{window.kakao=window.kakao||{maps:{}};kakao.maps.event=kakao.maps.event||{addListener(){},removeListener(){}};});await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});}
-    if(!await page.locator('#mapQuickPopoverView').isVisible())await page.locator('#mapQuickViewBtn').click();
-  }
   await page.locator(isMobile?'#saleMapViewsPhoneBtnV45':'#saleMapViewsBtnV45').click();
 }
 async function mode(page,isMobile,value,view='list'){await page.locator(isMobile?'#jsMobileTradeModeV1':'#listingTradeModeSelectV1').selectOption(value);if(isMobile)await page.locator('[data-mobile-view="'+view+'"]').click();}

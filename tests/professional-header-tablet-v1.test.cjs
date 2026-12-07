@@ -13,18 +13,17 @@ assert.match(html, /class="js-brand-subtitle-v2">대전 상가 매물지도<\/sm
 
 [
   'onclick="applyFilter()"',
-  'onclick="toggleDetailFilter()"',
-  'onclick="resetFilter()"',
   'onclick="JSSaleWorkbenchV1.openTopLookup()"',
   "onclick=\"openOperationsCenter('dashboard')\"",
   'onclick="JSUnifiedListingsV8.openTell()"',
   'onclick="openQuickAddModal()"',
   'onclick="jsSecureLogout(this)"'
 ].forEach((handler) => assert.ok(html.includes(handler), `기존 상단 기능 연결 유지: ${handler}`));
+assert.doesNotMatch(html, /id="topResetBtn"|onclick="resetFilter\(\)"/);
 
-assert.ok((html.match(/class="top-action-icon-v638"/g) || []).length >= 6, "상단 주요 기능에 선형 아이콘이 있어야 합니다.");
+assert.ok((html.match(/class="top-action-icon-v638"/g) || []).length >= 5, "기존 주요 기능에 선형 아이콘이 있어야 합니다.");
 
-const labels = ["Tell", "필터", "초기화", "토지조회", "운영현황", "빠른등록", "로그아웃"];
+const labels = ["Tell", "토지조회", "운영현황", "빠른등록", "로그아웃"];
 let previous = -1;
 labels.forEach((label) => {
   const index = html.indexOf(`<span>${label}</span>`, previous + 1);

@@ -43,7 +43,7 @@ test("drawing button follows radius search and completes a polygon filter", () =
   assert.match(quickTools, /polygonPoints\.length < 3/);
   assert.match(quickTools, /new kakao\.maps\.Polygon/);
   assert.match(quickTools, /window\.mapPolygonFilterV661 = \{[\s\S]*?points:/);
-  assert.match(quickTools, /측정 메뉴의 그리기를 다시 누르면 영역이 완성됩니다/);
+  assert.match(quickTools, /action: "영역 적용", ready/);
   assert.match(css, /#map\.map-polygon-drawing-v661[\s\S]*?cursor: crosshair/);
   assert.match(css, /\.map-polygon-vertex-v661\.first/);
 });
@@ -57,5 +57,5 @@ test("polygon is a first-class removable map and list filter", () => {
   assert.match(map, /window\.mapRadiusFilterV658 \|\| window\.mapPolygonFilterV661/);
   assert.match(quickTools, /window\.mapRadiusFilterV658 = null;[\s\S]*?window\.mapPolygonFilterV661 = null/);
   assert.match(html, /style\.css\?v=6\.10\.1-map-status-top&amp;polygon-filter-v661=1/);
-  assert.match(html, /map-quick-tools-v657\.js\?v=6\.5\.10-done-only-filter&amp;polygon-filter-v661=1/);
+  assert.match(html, /map-quick-tools-v657\.js\?v=[^\x22&]+&amp;polygon-filter-v661=1(?:&amp;|\x22)/);
 });

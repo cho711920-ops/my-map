@@ -86,6 +86,18 @@ for(const [id,mode] of [['FIXTURE-LEASE-1','lease'],['FIXTURE-BUILDING','buildin
  await expect(drawer.locator('.source-description-clean-v140')).not.toContainText('공인중개사무소');
  await expect(drawer.locator('.source-description-clean-v140')).toContainText('화장실 남·여 각 1');
  await expect(drawer.locator('.source-description-original-v140 > div')).toHaveText(raw);
+ if(mode==='lease'){
+  const memo=drawer.locator('.unified-detail-memo-v8');
+  const cleaned=memo.locator(':scope > .source-description-clean-v140');
+  const font=await memo.evaluate(el=>{
+    const style=getComputedStyle(el);
+    return {size:style.fontSize,weight:style.fontWeight,lineHeight:style.lineHeight};
+  });
+  expect(parseFloat(font.size)).toBeGreaterThanOrEqual(14);
+  await expect(cleaned).toHaveCSS('font-size',font.size,{timeout:1000});
+  await expect(cleaned).toHaveCSS('font-weight',font.weight);
+  await expect(cleaned).toHaveCSS('line-height',font.lineHeight);
+ }
 });
 
 
@@ -206,7 +218,26 @@ for(const sample of reportsV146)test('v146 list and memo editor retain facts, ra
  for(const value of sample.keep)expect(await card.locator('textarea').inputValue()).toContain(value);
  expect(await card.locator('.memo-editor-original-v144 > div').textContent()).toBe(sample.raw);
  await card.locator('textarea').fill('직접 적은 임장 메모');await page.evaluate(()=>showList(visibleListItems));await expect(card.locator('textarea')).toHaveValue('직접 적은 임장 메모');
- await card.getByRole('button',{name:'취소',exact:true}).click();expect(await page.evaluate(()=>allItems[0].memo)).toBe(sample.raw);expect(writes).toEqual([]);
+ await card.getByRole('button',{name:'취소',exact:true}).click();
+ if(sample.key==='doan1924-broker-footer'){
+  await page.route('**/api/data?*',async route=>{
+   const q=new URL(route.request().url()).searchParams;
+   if(q.get('action')!=='unifiedListingDetail')return route.fallback();
+   const response=await route.fetch();
+   const data=await response.json();
+   data.originals=data.originals.map(original=>({...original,memo:sample.raw}));
+   await route.fulfill({json:data});
+  });
+  await page.evaluate(()=>JSUnifiedListingsV8.open('FIXTURE-LEASE-1'));
+  const memo=page.locator('#unifiedDetailDrawerV8.open .unified-detail-memo-v8');
+  const body=memo.locator(':scope > .source-description-clean-v140');
+  await expect(body).toBeVisible();
+  for(const value of sample.keep)await expect(body).toContainText(value);
+  for(const value of sample.remove)await expect(body).not.toContainText(value);
+  await expect(memo.locator('details')).not.toHaveAttribute('open','');
+  expect(await memo.locator('details > div').textContent()).toBe(sample.raw);
+ }
+ expect(await page.evaluate(()=>allItems[0].memo)).toBe(sample.raw);expect(writes).toEqual([]);
 });
 
 const confirmedV236=JSON.parse(readFileSync('tests/fixtures/source-description-v236.json','utf8'));

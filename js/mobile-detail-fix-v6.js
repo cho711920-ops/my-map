@@ -302,6 +302,7 @@
     if (!button || !sheet) return;
 
     var rect = button.getBoundingClientRect();
+    if (!rect.width) rect = (document.getElementById("mapMoreBtnV249") || button).getBoundingClientRect();
     var viewportWidth = Math.max(
       Number(window.innerWidth) || 0,
       Number(document.documentElement && document.documentElement.clientWidth) || 0

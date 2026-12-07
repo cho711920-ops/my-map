@@ -18,7 +18,7 @@ assert.match(ui, /window\.loadSheet\(true\)/);
 assert.match(css, /duplicate-cleanup-primary/);
 assert.match(css, /duplicate-cleanup-target/);
 
-assert.match(collector, /async function consolidateExisting\(env, user, body\)/);
+assert.match(collector, /async function consolidateExisting\(env, user, body, automatic = false\)/);
 assert.match(collector, /duplicateMasterIds/);
 assert.match(collector, /UPDATE listing_sources SET listing_id=\?1/);
 assert.match(collector, /UPDATE listing_media SET listing_id=\?1/);

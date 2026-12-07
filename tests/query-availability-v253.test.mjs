@@ -31,7 +31,7 @@ for(const mode of ['lease','building_sale','land_sale'])for(const doneOnly of [f
   const expected=queryWireV151(await runSnapshotQueryV151({items:structuredClone(f.items),metadata:f.metadata,stream:f.stream()},spec,2),'R253');
   assert.deepEqual(actual,expected,JSON.stringify(filters));assert.doesNotMatch(JSON.stringify(actual),/operating_memo|010-1111-2222/);
  }
- assert.ok(reads.every(k=>k.endsWith('/listings.json')||k.includes('query-availability-v253')));
+ assert.ok(reads.every(k=>k.endsWith('/listings.json')||k===availabilityKeyV253(mode,doneOnly?'completed':'all')));
  assert.equal(filterPreparedQueryV220({...packet,numericCatalogV177:{...packet.numericCatalogV177,availabilityViewV253:'active'}},base),null);
 });
 test('v253 cache builds once, patches by revision, rejects incomplete/wrong-view or changed-revision results',async()=>{

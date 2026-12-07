@@ -34,7 +34,7 @@
       });groups.set(pair[0],rows);
     });
     view.rows.forEach(function(row){if(!Number.isSafeInteger(row.queryMatchedOriginalCountV152)||row.queryMatchedOriginalCountV152<0||row.queryMatchedOriginalCountV152>1&&!groups.has(row.propertyId))throw Error('Missing numeric group');});
-    return {packet:packet,rows:view.rows,groups:groups,mode:catalog.marketV215||'building_sale'};
+    return {packet:packet,rows:view.rows,groups:groups,baseRows:catalog.marketV215==='lease'?baseRows:null,mode:catalog.marketV215||'building_sale'};
   }
   function number(value,fallback){var raw=String(value??'').trim();if(!raw)return fallback;var result=Number(raw.replace(/,/g,''));return Number.isFinite(result)?result:fallback;}
   function keywordMatcherV290(prepared,keyword,memos){
@@ -53,17 +53,25 @@
     var f=spec.filters||{},parcels=parcelsV193(f);
     if(!accept&&!Object.entries(f).some(function(pair){return pair[1]&&pair[0]!=='sortFilter';}))return Object.assign({},prepared.packet,{numericLocalV177:true});
     var bounded=!!(f.minDeposit||f.maxDeposit),min=number(f.minDeposit,0),max=number(f.maxDeposit,Infinity),rows=[];
+    var reusableRows=spec.mode==='lease'&&predicate&&!prepared.packet.fields.includes('regDate')?prepared.baseRows:null;
+    function matches(row){
+      if(accept&&!accept(row))return false;
+      if(parcels.length&&!parcels.some(function(group){return global.matchesExactJibunAddress(row,group);}))return false;
+      if(predicate)return predicate(row);
+      var price=global.JSListingTradeV1.displayPrice(row);
+      return global.JSListingTradeV1.matchesItem(row,'building_sale')&&(!bounded||row.displayValuePresence?.salePrice!==false)&&
+        price>=min&&price<=max&&global.JSSaleWorkbenchV1.matches(row,f);
+    }
     prepared.rows.forEach(function(base){
-      var candidates=prepared.groups.get(base.propertyId)||[base],matched=[];
-      candidates.forEach(function(row){
-        if(accept&&!accept(row))return;
-        if(parcels.length&&!parcels.some(function(group){return global.matchesExactJibunAddress(row,group);}))return;
-        var price=global.JSListingTradeV1.displayPrice(row);
-        if(predicate?predicate(row):global.JSListingTradeV1.matchesItem(row,'building_sale')&&(!bounded||row.displayValuePresence?.salePrice!==false)&&price>=min&&price<=max&&global.JSSaleWorkbenchV1.matches(row,f))matched.push(row);
-      });
+      var group=prepared.groups.get(base.propertyId),currentValues=reusableRows&&!group&&reusableRows.get(base.propertyId);
+      if(currentValues){
+        if(matches(base))rows.push(currentValues.slice());
+        return;
+      }
+      var matched=(group||[base]).filter(matches);
       if(!matched.length)return;
       var row=Object.assign({},matched[0]);
-      if(prepared.groups.has(base.propertyId)){row.queryMatchedOriginalCountV152=matched.length;row.unifiedOriginalCountV8=matched.length;row.sourceTypesV8=Array.from(new Set(matched.flatMap(function(value){return value.sourceTypesV8||[];})));}
+      if(group){row.queryMatchedOriginalCountV152=matched.length;row.unifiedOriginalCountV8=matched.length;row.sourceTypesV8=Array.from(new Set(matched.flatMap(function(value){return value.sourceTypesV8||[];})));}
       rows.push(prepared.packet.fields.map(function(field){return row[field]??null;}));
     });
     // Default order is master registration time and sheet ordinal, unchanged

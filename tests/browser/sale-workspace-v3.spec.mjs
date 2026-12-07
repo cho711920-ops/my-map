@@ -1,9 +1,5 @@
 import {test,expect} from '@playwright/test';
 async function openMapTypesV243(page,isMobile) {
-  if(!isMobile){
-    if(!await page.evaluate(()=>typeof toggleMapQuickPopoverV657==='function')){await page.evaluate(()=>{window.kakao=window.kakao||{maps:{}};kakao.maps.event=kakao.maps.event||{addListener(){},removeListener(){}};});await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});}
-    if(!await page.locator('#mapQuickPopoverView').isVisible())await page.locator('#mapQuickViewBtn').click();
-  }
   await page.locator(isMobile?'#saleMapViewsPhoneBtnV45':'#saleMapViewsBtnV45').click();
 }
 test.beforeEach(async({page,context})=>{

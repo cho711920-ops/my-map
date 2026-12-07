@@ -125,18 +125,18 @@ function ensurePropertyEditModalV630() {
           '<input id="peNameV630" type="text" inputmode="text" autocomplete="off" maxlength="120" spellcheck="false">' +
         '</label>' +
         '<label class="property-edit-wide-v630 property-edit-readonly-label-v631">주소 (변경불가)' +
-          '<input id="peAddressV630" type="text" readonly aria-readonly="true">' +
+          '<input id="peAddressV630" type="text" autocomplete="off" readonly aria-readonly="true">' +
         '</label>' +
-        '<label>호실<input id="peRoomV630" type="text"></label>' +
-        '<label>보증금<input id="peDepositV630" type="number" inputmode="numeric"></label>' +
-        '<label>월세<input id="peRentV630" type="number" inputmode="numeric"></label>' +
-        '<label>관리비<input id="peFeeV630" type="number" inputmode="numeric"></label>' +
-        '<label>권리금<input id="pePremiumV630" type="number" inputmode="numeric"></label>' +
-        '<label>평수<input id="peAreaV630" type="number" inputmode="decimal" step="0.1"></label>' +
-        '<label class="property-edit-contact-v136">임대인 전화번호<input id="peLandlordPhoneV630" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000"></label>' +
-        '<label class="property-edit-contact-v136">세입자 전화번호<input id="peTenantPhoneV630" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000"></label>' +
+        '<label>호실<input id="peRoomV630" type="text" autocomplete="off"></label>' +
+        '<label>보증금<input id="peDepositV630" type="number" autocomplete="off" inputmode="numeric"></label>' +
+        '<label>월세<input id="peRentV630" type="number" autocomplete="off" inputmode="numeric"></label>' +
+        '<label>관리비<input id="peFeeV630" type="number" autocomplete="off" inputmode="numeric"></label>' +
+        '<label>권리금<input id="pePremiumV630" type="number" autocomplete="off" inputmode="numeric"></label>' +
+        '<label>평수<input id="peAreaV630" type="number" autocomplete="off" inputmode="decimal" step="0.1"></label>' +
+        '<label class="property-edit-contact-v136">임대인 전화번호<input id="peLandlordPhoneV630" type="tel" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></label>' +
+        '<label class="property-edit-contact-v136">세입자 전화번호<input id="peTenantPhoneV630" type="tel" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></label>' +
         '<label class="property-edit-wide-v630 property-edit-state-v136">상태' +
-          '<select id="peStateV630">' +
+          '<select id="peStateV630" autocomplete="off">' +
             '<option value="">계약가능</option>' +
             '<option value="확인">확인매물</option>' +
             '<option value="미확인">미확인 매물</option>' +
@@ -147,7 +147,7 @@ function ensurePropertyEditModalV630() {
         '<div id="propertyEditMemoContactsV224" class="property-edit-wide-v630"></div>' +
       '</div>' +
         '<label class="property-edit-wide-v630 property-edit-memo-v136">메모' +
-          '<textarea id="peMemoV630" rows="5"></textarea>' +
+          '<textarea id="peMemoV630" rows="5" autocomplete="off"></textarea>' +
         '</label>' +
       '</div>' +
 
@@ -682,6 +682,10 @@ function savePropertyEditV630() {
   var saveButton = document.getElementById("propertyEditSaveBtnV630");
   var deleteButton = document.getElementById("propertyEditDeleteBtnV648");
   var status = document.getElementById("propertyEditStatusV630");
+  if (window.JSQueryListingsV152?.sourceWritePendingV323?.(item.propertyId)) {
+    status.textContent = "이 매물의 이전 변경을 저장 중입니다. 입력 내용은 유지됩니다.";
+    return;
+  }
 
   /*
    * 저장 직전 화면 상태를 보관합니다.

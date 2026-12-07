@@ -11,6 +11,7 @@ import { getBuildingRegister, getElevatorCapacityForListing } from "./building-r
 import { getSaleTransactions } from "./sale-transactions.js";
 import { getSaleParcelFacts } from "./sale-parcel-facts.js";
 import { getLandPriceHistory } from "./land-price-history.js";
+import { handleMapContext, refreshRestaurantActivity, refreshTobaccoRetailers } from "./map-context-layers.js";
 import { runScheduledElevatorEnrichment } from "./elevator-enrichment.js";
 import { runScheduledCollectorRetention } from "./collector-retention.js";
 import { unifiedCacheStream } from "./unified-cache-stream.js";
@@ -1086,6 +1087,10 @@ async function handleApi(request, env, context) {
       { "cache-control": "no-store" });
   }
   if (url.pathname === "/api/session") return handleSession(request, env);
+  if (url.pathname === "/api/map-context") {
+    await requireSession(request, env);
+    return handleMapContext(request, env, context);
+  }
   if (url.pathname === "/api/sheet") return handleSheet(request, env, context);
   if (url.pathname === "/api/collector") {
     const collection = handleCollectorApi(request, env);
@@ -1303,6 +1308,23 @@ export default {
     }
   },
   async scheduled(_event, env, context) {
+    const minute = new Date(_event.scheduledTime).getUTCMinutes();
+    if (minute % 15 === 0) {
+      context.waitUntil(refreshRestaurantActivity(env).catch(error => {
+        console.warn("Restaurant map refresh failed", {
+          reason: String(error?.name || "Error"),
+          sourceStatus: error?.status
+        });
+      }));
+    }
+    if (minute % 15 === 5) {
+      context.waitUntil(refreshTobaccoRetailers(env).catch(error => {
+        console.warn("Tobacco map refresh failed", {
+          reason: String(error?.name || "Error"),
+          sourceStatus: error?.status
+        });
+      }));
+    }
     context.waitUntil(runScheduledMaintenance(env, context));
     context.waitUntil((queryEnabledV152(env)?warmQueryViewsV152(env,()=>readDataRevision(env,"listings")):warmMissingListingSnapshots(env)).catch(error => {
       console.error("listing snapshot warm failed", {name: String(error?.name || "Error"), code:String(error?.code || ""),

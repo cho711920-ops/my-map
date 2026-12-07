@@ -40,6 +40,7 @@
     loading: false,
     detailsLoading: false,
     previewShown: false,
+    exactAddress: false,
     requestToken: 0
   };
 
@@ -239,11 +240,18 @@
         esc(message || "건축물대장을 조회하고 있습니다") +
         '</b><span>기본정보를 먼저 표시하고 상세자료를 이어서 불러옵니다.</span></div>';
       if (state.previewShown && state.item) {
+        var savedBadge = persistentBadgeFromItemV810(state.item);
+        var savedFields = [];
+        if (savedBadge?.year) savedFields.push("사용승인 " + savedBadge.year + "년");
+        if (savedBadge && asNumber(state.item.buildingElevators) != null) savedFields.push("승강기 " + savedBadge.elevators + "대");
+        var savedLine = savedFields.length
+          ? '<p><b>매물에 저장된 대장 정보</b> · ' + esc(savedFields.join(" · ")) + '</p>'
+          : "";
         body.innerHTML = '<section class="building-register-preview">' +
           '<span>매물정보로 먼저 확인</span><strong>' +
           esc(state.item.name || state.item.type || "건물명 확인 중") +
           '</strong><p>' + esc([state.item.address, state.item.room].filter(Boolean).join(" · ")) +
-          '</p></section>' + loading;
+          '</p>' + savedLine + '</section>' + loading;
       } else {
         body.innerHTML = loading;
       }
@@ -296,7 +304,7 @@
     };
   }
 
-  function resolveParcel(item) {
+  function resolveParcel(item, exactAddress) {
     return new Promise(function (resolve, reject) {
       if (typeof kakao === "undefined" || !kakao.maps || !kakao.maps.services) {
         reject(new Error("카카오 주소 서비스를 준비하지 못했습니다."));
@@ -306,8 +314,15 @@
         ? geocoder
         : new kakao.maps.services.Geocoder();
       var done = function (results, status) {
-        if (status === kakao.maps.services.Status.OK && results && results[0] && results[0].address) {
-          try { resolve(parcelFromAddress(results[0].address)); } catch (error) { reject(error); }
+        var addresses = status === kakao.maps.services.Status.OK ? results || [] : [];
+        var matched = exactAddress
+          ? addresses.find(function(row) {
+              return row.address && normalizedBuildingAddressKeyV810(row.address.address_name).replace(/^대전/, "") ===
+                normalizedBuildingAddressKeyV810(item.address).replace(/^대전/, "");
+            })
+          : addresses[0];
+        if (matched?.address) {
+          try { resolve(parcelFromAddress(matched.address)); } catch (error) { reject(error); }
           return true;
         }
         return false;
@@ -315,6 +330,10 @@
 
       service.addressSearch(String(item.address || ""), function (results, status) {
         if (done(results, status)) return;
+        if (exactAddress) {
+          reject(new Error("선택한 지번의 법정동 코드를 확인하지 못했습니다."));
+          return;
+        }
         var coords = typeof getItemCoordinates === "function" ? getItemCoordinates(item) : null;
         if (!coords || typeof service.coord2Address !== "function") {
           reject(new Error("매물 주소의 지번을 확인하지 못했습니다."));
@@ -1155,18 +1174,32 @@
     }
     var requestToken = state.requestToken;
     var cached = !force ? readCache(state.parcel) : null;
-    if (cached && cached.ok) {
+    if (cached?.ok && matchesRequestedRegisterV313(cached)) {
       applyRegisterData(cached, requestToken, false);
       // Render first; at most one quiet server revalidation per parcel/day.
       return refreshCachedRegister(requestToken);
     }
 
-    setLoading(force ? "최신 건축물대장을 다시 조회하고 있습니다" : "건축물대장을 조회하고 있습니다");
-    var firstMode = force ? "full" : "summary";
+    var savedSummary = !force ? readBadgeCache(state.parcel) : null;
+    var showSavedSummary = savedSummary?.ok && matchesRequestedRegisterV313(savedSummary) &&
+      ((savedSummary.buildings || []).length || (savedSummary.recaps || []).length);
+    if (showSavedSummary) applyRegisterData(savedSummary, requestToken, false);
+    if (showSavedSummary || (force && state.data?.ok)) {
+      state.detailsLoading = true;
+      updateRefreshButton();
+    } else {
+      setLoading(force ? "최신 건축물대장을 다시 조회하고 있습니다" : "건축물대장을 조회하고 있습니다");
+    }
+    var firstMode = force || showSavedSummary ? "full" : "summary";
     return requestRegister(force, firstMode).then(function (data) {
       if (requestToken !== state.requestToken) return null;
-      applyRegisterData(data, requestToken, !data.partial);
-      if (!data.partial || force) return data;
+      state.detailsLoading = false;
+      if ((force || showSavedSummary) && state.data?.ok && (data.partial || data.incomplete || data.refreshDeferred)) {
+        render();
+        return state.data;
+      }
+      applyRegisterData(data, requestToken, !data.partial && !data.incomplete && !data.refreshDeferred);
+      if (!data.partial || firstMode === "full") return data;
 
       state.detailsLoading = true;
       updateRefreshButton();
@@ -1191,6 +1224,11 @@
       setError(error && error.message);
       return null;
     });
+  }
+
+  function matchesRequestedRegisterV313(data) {
+    if (!state.exactAddress) return true;
+    return !data.parcelFallback?.used && (!data.parcel || parcelKey(data.parcel) === parcelKey(state.requestedParcel));
   }
 
   function extractListingFloor(room) {
@@ -1711,12 +1749,7 @@
     });
   }
 
-  window.openBuildingRegisterV640 = function (encodedKey) {
-    var item = findItem(encodedKey);
-    if (!item) {
-      alert("매물 정보를 찾지 못했습니다.");
-      return;
-    }
+  function openBuildingRegisterForItemV313(item, exactAddress) {
     state.item = item;
     state.parcel = null;
     state.requestedParcel = null;
@@ -1726,6 +1759,7 @@
     state.unitIndex = 0;
     state.detailsLoading = false;
     state.previewShown = true;
+    state.exactAddress = exactAddress;
     var requestToken = ++state.requestToken;
     openModal();
     var cachedParcel = readParcelCache(item);
@@ -1736,7 +1770,7 @@
       return;
     }
     setLoading("매물의 지번을 확인하고 있습니다");
-    resolveParcel(item).then(function (parcel) {
+    resolveParcel(item, exactAddress).then(function (parcel) {
       if (requestToken !== state.requestToken) return null;
       state.parcel = parcel;
       state.requestedParcel = parcel;
@@ -1746,10 +1780,22 @@
       if (requestToken !== state.requestToken) return;
       setError(error && error.message);
     });
+  }
+
+  window.openBuildingRegisterV640 = function (encodedKey) {
+    var item = findItem(encodedKey);
+    if (!item) {
+      alert("매물 정보를 찾지 못했습니다.");
+      return;
+    }
+    openBuildingRegisterForItemV313(item, false);
   };
 
   // Exact-parcel sale research never supplies a propertyId or persists a badge.
   window.JSBuildingRegisterReadOnlyV6 = {
+    openAtAddress: function(address) {
+      if (address) openBuildingRegisterForItemV313({ address: address }, true);
+    },
     cached: function(parcel) {
       return [readCache(parcel), readBadgeCache(parcel)].filter(Boolean).sort(function(a,b) {
         return Date.parse(b.fetchedAt || '') - Date.parse(a.fetchedAt || '');

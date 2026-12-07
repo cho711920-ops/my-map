@@ -20,6 +20,10 @@ test("only authentication assets execute before the session is approved", () => 
   assert.match(auth, /const criticalScripts = scripts\.filter[\s\S]*?for \(const script of criticalScripts\)/);
   assert.match(auth, /deferredAuthenticatedAssetsPromise = scheduleDeferredLoad/);
   assert.match(auth, /requestIdleCallback/);
+  assert.match(html, /<script data-auth-critical src="js\/map-quick-tools-v657\.js\?/);
+  assert.match(html, /<script data-auth-critical src="js\/current-location-v96\.js\?/);
+  assert.match(html, /openUnifiedFavoritesV7\(\); closeMapQuickPopoversV657\(\)/);
+  assert.match(html, /<script src="js\/list-manager-v6\.js[^<]+<\/script>\s*<script src="js\/unified-favorites-v7\.js/);
   assert.match(auth, /const preloadLinks = earlyPreloadLinks\.length \? earlyPreloadLinks : criticalScripts\.map/);
   assert.match(auth, /JSDataAccessV6\.warmInitialData\(\)/);
   assert.match(auth, /authenticatedAssetsPromise = null;[\s\S]*?throw error/);

@@ -13,9 +13,10 @@ import {buildSheetSnapshot,buildUnifiedSnapshot} from './bounded-snapshot-build.
 import {queryCardMediaV159} from './query-card-media-v159.js';
 import {queryDeltaV160} from './query-delta-v160.js';
 import {preparedQuerySheetV175,QUERY_SALE_FIELDS_V175} from './query-sheet-v175.js';
-import {preparedQueryTransferV189} from './query-transfer-v189.js';
+import {preparedQueryTransferV189,queryViewKey} from './query-transfer-v189.js';
 import {preparedNavigationV217} from './query-navigation-v217.js';
 import {preparedNavigationV228} from './query-navigation-v228.js';
+import {getLeasePresetV309,leasePresetKeyV309,nextLeasePresetV309,storeLeasePresetV309} from './query-lease-presets-v309.js';
 
 const REVISION='api-cache/revision/listings.json';
 const KEYS={lease:['api-cache/d1-sheet-lease-v133-critical.csv','api-cache/query-metadata-v152-lease.json'],
@@ -29,7 +30,7 @@ const WIRE_FIELDS=['propertyId','key','name','address','room','type','state','so
   'sourceTypesV8','sourceSnapshotKey','deposit','rent','fee','premium','area','displayValuePresence','floor','advertisedRoomV1',
   'sourceFloorVerifiedV1','salePrice','saleDetails','sheetRow','registrationAt','unifiedAbsenceConfirmedTimeV1',
   'queryGroupKeyV152','queryPendingVisitV152','queryConfirmedVisitV152','queryMatchedOriginalCountV152',
-  'thumbnailV8','querySelectedOriginalIdV152','querySelectedPhotoCountV157'];
+  'thumbnailV8','querySelectedOriginalIdV152','querySelectedPhotoCountV157','buildingYear','buildingInfoStatus'];
 const SALE_NAV_FIELDS=QUERY_SALE_FIELDS_V175;
 let numericInputsV176=null;
 function retainNumericInputsV176(value){
@@ -92,6 +93,7 @@ export function queryWireV151(rows,token){return {ok:true,version:152,grouping:'
     if(field==='registrationAt')return row.registrationAt||row.regDate||null;
     if(field==='querySelectedOriginalIdV152')return row[field]??row.unifiedDisplayOriginalsV2?.[0]?.originalId??null;
     if(field==='querySelectedPhotoCountV157'){const value=Number(row[field]??row.unifiedDisplayOriginalsV2?.[0]?.photoCount);return Number.isSafeInteger(value)&&value>=0?value:null;}
+    if(field==='buildingYear'||field==='buildingInfoStatus')return row[field]||null;
     return row[field]??null;
   }))};}
 export function defaultQueryV151(spec){return !spec.favoriteOnly&&!spec.doneOnly&&!spec.gongsilOnly&&!spec.newListingDays&&spec.hideDone&&
@@ -225,7 +227,7 @@ export async function patchPreparedQueryV152(env,state,spec,packet,readPoint=nul
 
 export async function currentBaseRowsV176(env,state,spec){
   if(spec.hideDone===false||spec.doneOnly||spec.newListingDays===1)return null;
-  const object=await env.MEDIA.get('api-cache/query-view-'+(spec.mode==='building_sale'?'v184-':'v215-')+spec.mode+'.json');
+  const object=await env.MEDIA.get(queryViewKey(spec.mode));
   if(object?.customMetadata?.revision!==state.revision){await object?.body?.cancel();return null;}
   try{const packet=await new Response(body(object)).json();
     if(packet.revision!==state.revision)return null;
@@ -411,6 +413,15 @@ async function loadAndQuery(env,state,spec,availabilityCatalogV253=false){
   // generation. Retaining its full CSV beside a second build exceeds 128MB.
   return first||queryAttemptV153(env,state,spec,true,availabilityCatalogV253);
 }
+async function warmLeasePresetV309(env,state,base,key) {
+  const next=await nextLeasePresetV309(env.MEDIA,state.revision);
+  if(!next)return;
+  const packet=await preparedFilterPacketV238(env,state,base,key);
+  if(packet?.revision!==state.revision)return;
+  const filtered=filterPreparedQueryV220(packet,{...base,filters:next.filters});
+  if(filtered)await storeLeasePresetV309(env.MEDIA,next.path,state.revision,
+    JSON.stringify({...filtered,numericCatalogDeferredV220:true}),async()=>(await revision(env)).revision===state.revision);
+}
 
 export async function privateListingQueryV151(request,env,context) {
   if(request.method!=='POST')return Response.json({ok:false,message:'Method not allowed'},{status:405});
@@ -446,7 +457,17 @@ export async function privateListingQueryV151(request,env,context) {
     if((await revision(env)).revision!==state.revision)throw failure('대표 사진 조회 중 목록이 갱신되었습니다.');
     return new Response(warm?null:JSON.stringify(media),{status:warm?204:200,headers:{...queryHeadersV152(state.revision),'x-js-query-schema':'readonly-media-v159'}});
   }
-  const cachedKey='api-cache/query-view-'+(spec.mode==='building_sale'?'v184-':'v215-')+spec.mode+'.json',common=defaultQueryV151(spec);
+  const cachedKey=queryViewKey(spec.mode),common=defaultQueryV151(spec);
+  const leasePreset=input.preparedFilterOnlyV238===true&&!warm&&!input.catalogOnlyV232&&!input.navigationOnlyV217&&
+    !Object.hasOwn(input,'since')?leasePresetKeyV309(spec):null;
+  if(leasePreset){
+    const stored=await getLeasePresetV309(env.MEDIA,leasePreset,state.revision,queryHeadersV152(state.revision)).catch(()=>null);
+    if(stored){
+      if((await revision(env)).revision===state.revision)return stored;
+      await stored.body?.cancel();
+      throw failure('필터 적용 중 목록 기준이 변경되었습니다.');
+    }
+  }
   if(input.keywordIdsOnlyV289===true){
     if(warm||common||Object.hasOwn(input,'since')||input.basisRevisionV289!==state.revision||!preparedFilterScopeV220({...spec,filters:{...spec.filters,keyword:''}})||!createListingQueryRuntimeV151([],null).keywordPredicateV252(spec))throw failure('검색 필터 기준이 다릅니다.');
     if(input.keywordRepairIdsV289!==undefined){
@@ -511,7 +532,11 @@ export async function privateListingQueryV151(request,env,context) {
     const response=await preparedCatalogV232({env,key:cachedKey,revision:state.revision,headers:queryHeadersV152(state.revision),context:warm?null:context,
       loadFull:()=>privateListingQueryV151(new Request('https://listing-query.internal/',{method:'POST',headers:{'x-js-query-cache-wait-v189':'1'},body:JSON.stringify({revision:state.revision,spec})}),env,context)});
     if((await revision(env)).revision!==state.revision){await response.body?.cancel();throw failure('필터 조회 중 자료가 갱신되었습니다.');}
-    if(warm){await response.body?.cancel();return new Response(null,{status:204,headers:queryHeadersV152(state.revision)});}
+    if(warm){
+      await response.body?.cancel();
+      if(spec.mode==='lease'&&context?.waitUntil)context.waitUntil(warmLeasePresetV309(env,state,spec,cachedKey).catch(()=>{}));
+      return new Response(null,{status:204,headers:queryHeadersV152(state.revision)});
+    }
     return response;
   }
   if(input.navigationOnlyV217===true){
@@ -556,7 +581,7 @@ export async function privateListingQueryV151(request,env,context) {
     const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(spec))));
     const hash=Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('');
     const bareParcel=String(spec.filters.keyword||'').split(',').some(group=>/^\d+-\d+$/.test(group.replace(/\s+/g,'')));
-    customCache={key:'api-cache/query-custom-'+(bareParcel?'v244-':'v184-')+spec.mode+'-'+(digest[0]%4)+'.json',hash};
+    customCache={key:'api-cache/query-custom-v310-'+(bareParcel?'parcel-':'')+spec.mode+'-'+(digest[0]%4)+'.json',hash};
     const cached=await env.MEDIA.get(customCache.key);
     if(cached?.customMetadata?.revision===state.revision&&cached.customMetadata?.queryHash===hash){
       // Compatible pre-v220 cached results also need the preparation signal.
@@ -591,6 +616,8 @@ export async function privateListingQueryV151(request,env,context) {
         if(filtered){
           if((await revision(env)).revision!==state.revision)throw failure('필터 적용 중 목록 기준이 변경되었습니다.');
           const serialized=JSON.stringify({...filtered,numericCatalogDeferredV220:true});rememberQuery(signature,serialized);
+          if(leasePreset&&context?.waitUntil)context.waitUntil(storeLeasePresetV309(env.MEDIA,leasePreset,state.revision,
+            serialized,async()=>(await revision(env)).revision===state.revision).catch(()=>{}));
           return new Response(serialized,{headers:{...queryHeadersV152(state.revision),'x-js-query-prepared-v220':'1'}});
         }
       }

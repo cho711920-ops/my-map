@@ -18,6 +18,10 @@
     other: true
   };
   var currentMode = "lease";
+  try {
+    var rememberedMode = global.sessionStorage?.getItem("js-listing-market-v316");
+    if (Object.hasOwn(MODES, rememberedMode)) currentMode = rememberedMode;
+  } catch (_) {}
 
   function clean(value) { return String(value == null ? "" : value).trim(); }
 
@@ -154,6 +158,7 @@
     // This also invalidates pending detail responses without restoring stale focus.
     if (previousMode !== mode && global.JSUnifiedListingsV8 && typeof global.JSUnifiedListingsV8.closeForOverlay === "function") global.JSUnifiedListingsV8.closeForOverlay();
     currentMode = mode;
+    try { global.sessionStorage?.setItem("js-listing-market-v316", currentMode); } catch (_) {}
     if (previousMode !== currentMode && (!options || options.resetFilters !== false)) {
       ["keyword", "industryFilter", "sourceFilter", "typeFilter", "minDeposit", "maxDeposit", "minRent", "maxRent", "minPremium", "maxPremium", "minArea", "maxArea", "minFloor", "maxFloor", "floorQuickFilter", "brokerageFeeFilter"]
         .forEach(function(id) {
