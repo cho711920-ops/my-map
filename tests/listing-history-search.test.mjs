@@ -1,0 +1,94 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync, readdirSync } from "node:fs";
+import { handleD1GetAction, handleD1PostAction } from "../cloudflare/src/d1-api.js";
+
+const user = { email: "owner@example.invalid", role: "owner" };
+
+function fixture(t) {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const dir = new URL("../cloudflare/migrations/", import.meta.url);
+  for (const file of readdirSync(dir).filter(file => file.endsWith(".sql")).sort()) {
+    db.exec(readFileSync(new URL(file, dir), "utf8"));
+  }
+  function prepare(sql, args = []) {
+    const indexes = [];
+    const query = sql.replace(/\?(\d+)/g, (_, index) => { indexes.push(Number(index) - 1); return "?"; });
+    const params = () => indexes.length ? indexes.map(index => args[index]) : args;
+    return {
+      bind: (...values) => prepare(sql, values),
+      async first() { return db.prepare(query).get(...params()) || null; },
+      async all() { return { results: db.prepare(query).all(...params()) }; },
+      async run() { return { meta: { changes: Number(db.prepare(query).run(...params()).changes) } }; }
+    };
+  }
+  const env = { DB: { prepare, async batch(statements) {
+    db.exec("BEGIN");
+    try {
+      const results = [];
+      for (const statement of statements) results.push(await statement.run());
+      db.exec("COMMIT");
+      return results;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  } } };
+  const insertListing = db.prepare("INSERT INTO listings(id,property_id,title,building_name,address,room,status,operating_memo,monthly_rent) VALUES (?,?,?,?,?,?,?,?,?)");
+  insertListing.run("a","test-123","가상 상가","가상빌딩","대전 서구 탄방동 646","4층","계약완료","최신 메모",150);
+  insertListing.run("b","test-124","다른 상가","다른 건물","대전 서구 괴정동 35","1층","확인","다른 메모",90);
+  const insertHistory = db.prepare("INSERT INTO listing_history(listing_id,action,before_json,after_json) VALUES (?,?,?,?)");
+  const add = (id, action, before, after) => Number(insertHistory.run(id, action, JSON.stringify(before), JSON.stringify(after)).lastInsertRowid);
+  return { db, add, get: params => handleD1GetAction(env, user, params), post: (body, actor=user) => handleD1PostAction(env, actor, body) };
+}
+
+test("history search finds older literal matches before pagination and filters by transitions into completed", async t => {
+  const f = fixture(t);
+  const old = f.add("a","toggleDone",{status:"active"},{status:"계약완료"});
+  f.add("a","updateProperty",{status:"계약완료",monthly_rent:130},{status:"계약완료",monthly_rent:150});
+  f.add("a","updateProperty",{status:"계약완료"},{status:"확인"});
+  for (let i = 0; i < 23; i++) f.add("a","updateProperty",{state:"보류"},{state:"계약완료"});
+  for (let i = 0; i < 75; i++) f.add("b","updatePropertyMemo",{memo:"전"},{memo:"후"});
+  const query = { action:"listingHistory", search:"탄방동646", completedOnly:"1", limit:20 };
+  const first = await f.get(query);
+  assert.equal(first.items.length,20);
+  assert.ok(first.items.every(item => item.propertyId==="test-123" && item.currentStatus==="계약완료"));
+  const second = await f.get({ ...query, cursor:first.nextCursor });
+  assert.equal(second.items.length,4);
+  assert.equal(second.items.at(-1).id,old);
+  assert.equal(second.nextCursor,0);
+  for (const search of ["가상 빌딩","TEST-123"]) {
+    assert.equal((await f.get({ ...query, search })).items[0].propertyId,"test-123");
+  }
+  assert.equal((await f.get({ ...query, search:"%" })).items.length,0);
+});
+
+test("reopening the latest contract completion preserves prices and notes and reconnects only eligible original sources", async t => {
+  const f = fixture(t);
+  const old = f.add("a","toggleDone",{status:"active"},{status:"계약완료"});
+  const snapshot = [{id:"unassigned"},{id:"other"}];
+  const latest = f.add("a","updateProperty",{status:"확인",operating_memo:"과거",linkedSources:snapshot},{status:"계약완료",operating_memo:"과거 완료"});
+  for (let i = 0; i < 24; i++) f.add("a","updateProperty",{status:"계약완료",monthly_rent:i},{status:"계약완료",monthly_rent:i+1});
+  f.db.exec("INSERT INTO listing_sources(id,listing_id,source,source_listing_id) VALUES ('unassigned',NULL,'네이버','1'),('other','b','네이버','2')");
+  const request = { action:"listingHistoryRestorePreview", reopenCompleted:"1", historyId:latest };
+  await assert.rejects(f.get({ ...request, historyId:old }), /최신 계약완료 기록/);
+  const preview = await f.get(request);
+  assert.equal(preview.address,"대전 서구 탄방동 646");
+  assert.deepEqual(preview.fields.map(field => [field.field,field.current,field.target]),[["status","계약완료","확인"]]);
+  const body = { action:"restoreListingHistory", reopenCompleted:true, historyId:latest, expectedVersion:preview.expectedVersion,
+    expectedPropertyId:"test-123", fields:["status"], expectedValues:{status:"계약완료"} };
+  await assert.rejects(f.post(body,{email:"member@example.invalid",role:"member"}), /관리자만/);
+  await assert.rejects(f.post({ ...body, expectedVersion:preview.expectedVersion-1 }), /다른 작업에서/);
+  await assert.rejects(f.post({ ...body, expectedPropertyId:"test-124" }), /다른 작업에서/);
+  const saved = await f.post(body);
+  assert.equal(saved.fullReload,true);
+  assert.equal(saved.restoredSourceCount,1);
+  assert.equal(saved.sourceConflicts,1);
+  const row=f.db.prepare("SELECT status,monthly_rent,operating_memo FROM listings WHERE id='a'").get();
+  assert.deepEqual({ ...row },{status:"확인",monthly_rent:150,operating_memo:"최신 메모"});
+  assert.equal(f.db.prepare("SELECT listing_id FROM listing_sources WHERE id='unassigned'").get().listing_id,"a");
+  assert.equal(f.db.prepare("SELECT listing_id FROM listing_sources WHERE id='other'").get().listing_id,"b");
+  await assert.rejects(f.post(body), /현재 계약완료인 매물/);
+});

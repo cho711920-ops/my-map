@@ -27,7 +27,7 @@ async function context(env, user, input) {
   const history = await env.DB.prepare(`SELECT id, listing_id, action, before_json, after_json
     FROM listing_history WHERE id=?1 LIMIT 1`).bind(id).first();
   if (!history || !ACTIONS.has(clean(history.action))) throw failure("복구할 수 있는 변경이력이 아닙니다.");
-  const listing = await env.DB.prepare(`SELECT * FROM listings WHERE id=?1 OR property_id=?1 LIMIT 1`)
+  const listing = await env.DB.prepare(`SELECT * FROM listings WHERE id=?1 OR property_id=?1 ORDER BY (id=?1) DESC LIMIT 1`)
     .bind(clean(history.listing_id)).first();
   if (!listing) throw failure("복구 대상 매물을 찾을 수 없습니다.", 404);
   return { history, listing, fields: historyRestoreFields(history, listing) };
@@ -36,7 +36,8 @@ async function context(env, user, input) {
 export async function previewListingHistoryRestore(env, user, query) {
   const { history, listing, fields } = await context(env, user, query);
   return { ok: true, historyId: history.id, propertyId: listing.property_id || listing.id,
-    expectedVersion: Number(listing.version) || 0, title: listing.title || listing.address || "매물", fields };
+    expectedVersion: Number(listing.version) || 0, title: listing.title || listing.address || "매물",
+    address: listing.address || "", room: listing.room || "", fields };
 }
 
 export async function restoreSelectedListingHistory(env, user, body) {

@@ -2,7 +2,8 @@
   "use strict";
 
   var previousSwitch = global.switchOperationsTab;
-  var state = { profile: null, history: [], nextCursor: 0, users: [], localAccounts: [], loading: false };
+  var state = { profile: null, history: [], nextCursor: 0, users: [], localAccounts: [], loading: false,
+    historyRequest: 0, restoreRequest: 0, search: "", completedOnly: false };
 
   function text(value) { return String(value == null ? "" : value).trim(); }
   function escapeHtml(value) {
@@ -74,17 +75,43 @@
     node.className = "operations-center-message" + (tone ? " " + tone : "");
   }
 
-  function renderHistory() {
+  function ensureHistoryPanel() {
     var panel = document.getElementById("operationsHistoryPanel");
+    if (!panel || panel.querySelector("[data-history-results]")) return panel;
+    panel.innerHTML = '<section class="operations-admin-toolbar operations-history-toolbar-v1"><div><strong>매물 변경이력</strong>' +
+      '<span>주소, 건물명, 매물번호로 지난 기록을 찾을 수 있습니다.</span></div>' +
+      '<button type="button" onclick="refreshListingHistoryV1()">새로고침</button>' +
+      '<form class="operations-history-search-v1" role="search" aria-label="매물 변경이력 검색">' +
+      '<input name="search" type="search" maxlength="100" autocomplete="off" placeholder="주소·건물명·매물번호" aria-label="주소·건물명·매물번호">' +
+      '<button type="submit">검색</button><label><input type="checkbox" name="completedOnly"> 계약완료만</label>' +
+      '<button type="button" data-history-clear>초기화</button></form></section>' +
+      '<div data-history-results></div>';
+    var form = panel.querySelector("form");
+    function searchHistory() {
+      state.restoreRequest++;
+      state.search = text(form.elements.search.value);
+      state.completedOnly = form.elements.completedOnly.checked;
+      return loadHistory(true);
+    }
+    form.addEventListener("submit", function (event) { event.preventDefault(); searchHistory(); });
+    form.elements.completedOnly.addEventListener("change", searchHistory);
+    form.querySelector("[data-history-clear]").addEventListener("click", function () {
+      form.reset(); searchHistory(); form.elements.search.focus();
+    });
+    return panel;
+  }
+
+  function renderHistory() {
+    var panel = ensureHistoryPanel();
     if (!panel) return;
     var canRestore = state.profile && state.profile.canManageUsers;
-    panel.innerHTML = '<section class="operations-admin-toolbar"><div><strong>매물 변경이력</strong>' +
-      '<span>누가 언제 어떤 값을 바꿨는지 확인합니다.</span></div>' +
-      '<button type="button" onclick="refreshListingHistoryV1()">새로고침</button></section>' +
-      '<div class="operations-history-list-v1">' +
+    panel.querySelector("[data-history-results]").innerHTML = '<div class="operations-history-list-v1">' +
       (state.history.length ? state.history.map(function (item) {
         var title = text(item.title) || text(item.propertyId) || "매물";
         var location = [item.address, item.room].map(text).filter(Boolean).join(" · ");
+        var canReopen = item.currentStatus === "계약완료" && (item.changes || []).some(function(change) {
+          return change.field === "status" && change.after === "계약완료" && change.before !== "계약완료";
+        });
         var changes = (item.changes || []).slice(0, 8).map(function (change) {
           return '<li><b>' + escapeHtml(fieldLabel(change.field)) + '</b><span>' +
             escapeHtml(shortValue(change.before)) + '</span><i>→</i><em>' +
@@ -95,25 +122,37 @@
           '</time></header><div class="operations-history-meta-v1"><b>' + escapeHtml(actionLabel(item.changeAction)) +
           '</b><span>' + escapeHtml(item.actorEmail || "시스템") + '</span></div>' +
           (changes ? '<ul>' + changes + '</ul>' : '<p>세부 값이 없는 시스템 처리 기록입니다.</p>') +
-          (canRestore && item.restorable ? '<footer><button type="button" onclick="restoreListingHistoryV1(' +
-            Number(item.id || 0) + ')">이전으로 복구</button></footer>' : '') + '</article>';
-      }).join("") : '<div class="operations-admin-empty-v1">저장된 변경이력이 없습니다.</div>') +
+          (canRestore && item.restorable ? '<footer>' +
+            (canReopen ? '<button type="button" onclick="restoreListingHistoryV1(' + Number(item.id || 0) + ',true)">계약완료 해제</button>' :
+              '<button type="button" onclick="restoreListingHistoryV1(' + Number(item.id || 0) + ')">이전으로 복구</button>') + '</footer>' : '') + '</article>';
+      }).join("") : '<div class="operations-admin-empty-v1">' +
+        (state.loading ? '변경이력을 불러오는 중입니다.' : state.search || state.completedOnly ? '검색 조건에 맞는 변경이력이 없습니다.' : '저장된 변경이력이 없습니다.') + '</div>') +
       '</div>' + (state.nextCursor ? '<button class="operations-admin-more-v1" type="button" onclick="loadMoreListingHistoryV1()">이전 기록 더 보기</button>' : '');
   }
 
   function loadHistory(reset) {
-    if (state.loading) return Promise.resolve();
+    if (!reset && (state.loading || !state.nextCursor)) return Promise.resolve();
+    var request = ++state.historyRequest;
+    var account = text(global.JSAuthenticatedAccountEmail);
+    function current() { return request === state.historyRequest && account === text(global.JSAuthenticatedAccountEmail); }
     state.loading = true;
-    if (reset) { state.history = []; state.nextCursor = 0; }
+    if (reset) { state.history = []; state.nextCursor = 0; renderHistory(); }
     setMessage("변경이력을 불러오는 중입니다.", "loading");
-    return apiGet("listingHistory", { cursor: state.nextCursor || 0, limit: 60 }).then(function (result) {
+    return apiGet("listingHistory", { cursor: state.nextCursor || 0, limit: 60,
+      search: state.search, completedOnly: state.completedOnly ? "1" : "0" }).then(function (result) {
+      if (!current()) return;
+      state.loading = false;
       state.history = state.history.concat(result.items || []);
       state.nextCursor = Number(result.nextCursor || 0);
       renderHistory();
-      setMessage("변경이력을 최신 상태로 불러왔습니다.", "success");
+      setMessage(state.search || state.completedOnly ? "변경이력 " + state.history.length + "건을 찾았습니다." : "변경이력을 최신 상태로 불러왔습니다.", "success");
     }).catch(function (error) {
+      if (!current()) return;
+      state.loading = false;
       setMessage(error.message, "error");
-    }).finally(function () { state.loading = false; });
+      var results = document.querySelector("#operationsHistoryPanel [data-history-results]");
+      if (reset && results) results.innerHTML = '<div class="operations-admin-empty-v1">변경이력을 불러오지 못했습니다. 검색을 다시 실행해 주세요.</div>';
+    }).finally(function () { if (request === state.historyRequest) state.loading = false; });
   }
 
   function roleLabel(role) {
@@ -220,6 +259,7 @@
   }
 
   function deactivateAdminTabs() {
+    state.restoreRequest++;
     ["operationsHistoryPanel", "operationsUsersPanel"].forEach(function (id) {
       var node = document.getElementById(id);
       if (node) node.hidden = true;
@@ -239,33 +279,41 @@
   };
   global.refreshListingHistoryV1 = function () { return loadHistory(true); };
   global.loadMoreListingHistoryV1 = function () { return loadHistory(false); };
-  global.restoreListingHistoryV1 = function (historyId) {
+  global.restoreListingHistoryV1 = function (historyId, reopenCompleted) {
     var old = document.getElementById("listingHistoryRestoreDialogV1");
     if (old) { old.close(); old.remove(); }
+    var request = ++state.restoreRequest, account = text(global.JSAuthenticatedAccountEmail);
+    function current() { return request === state.restoreRequest && account === text(global.JSAuthenticatedAccountEmail); }
     setMessage("복구 전 현재 값과 변경이력을 비교합니다.", "loading");
-    return apiGet("listingHistoryRestorePreview", {historyId: historyId}).then(function(preview) {
+    return apiGet("listingHistoryRestorePreview", {historyId: historyId, reopenCompleted: reopenCompleted ? "1" : "0"}).then(function(preview) {
+      if (!current()) return;
       var dialog = document.createElement("dialog");
       dialog.id = "listingHistoryRestoreDialogV1";
       dialog.className = "sale-workbench-dialog history-restore-dialog-v1";
       dialog.setAttribute("aria-labelledby", "historyRestoreTitleV1");
       var fields = preview.fields || [];
-      dialog.innerHTML = '<header><h3 id="historyRestoreTitleV1">복구 항목 선택 · ' + escapeHtml(preview.title) +
+      dialog.innerHTML = '<header><h3 id="historyRestoreTitleV1">' + (reopenCompleted ? '계약완료 해제 · ' : '복구 항목 선택 · ') + escapeHtml(preview.title) +
         '</h3><button type="button" data-close aria-label="복구 닫기">×</button></header>' +
-        '<p>선택한 항목만 이전 값으로 돌립니다. 원본·검수 보류 자료는 변경하지 않으며 현재 값도 이력에 남습니다.</p>' +
+        (reopenCompleted
+          ? '<p><strong>' + escapeHtml([preview.address, preview.room].map(text).filter(Boolean).join(" · ")) + '</strong><br>계약완료를 해제하고 이전 상태로 되돌립니다. 현재 임대조건과 메모는 유지됩니다.</p>'
+          : '<p>선택한 항목만 이전 값으로 돌립니다. 현재 값도 이력에 남습니다.</p>') +
         '<div class="sale-compare-scroll"><table><thead><tr><th>복구</th><th>항목</th><th>현재 값</th><th>복구할 이전 값</th></tr></thead><tbody>' +
         fields.map(function(entry, index) {
           return '<tr><td><input type="checkbox" data-restore-index="' + index + '" aria-label="' + escapeHtml(fieldLabel(entry.field)) +
             ' 복구"' + (entry.alreadyRestored ? ' disabled' : entry.changedSinceHistory ? '' : ' checked') + '></td><th>' +
             escapeHtml(fieldLabel(entry.field)) + (entry.alreadyRestored ? '<small>이미 같은 값</small>' : entry.changedSinceHistory ? '<small>이후 다시 변경됨 · 직접 선택</small>' : '') +
-            '</th><td><pre>' + escapeHtml(restoreDisplayValueV1(entry.current)) + '</pre></td><td><pre>' + escapeHtml(restoreDisplayValueV1(entry.target)) + '</pre></td></tr>';
+            '</th><td><pre>' + escapeHtml(restoreDisplayValueV1(entry.current)) + '</pre></td><td><pre>' +
+            escapeHtml(reopenCompleted && (!entry.target || entry.target === "active") ? "계약가능" : restoreDisplayValueV1(entry.target)) + '</pre></td></tr>';
         }).join('') + '</tbody></table></div><p data-result role="status" aria-live="polite">' +
-        (fields.length ? '이후 다시 변경된 항목은 자동 선택하지 않습니다.' : '이 이력에서 복구할 이전 값이 없습니다.') +
-        '</p><footer><button type="button" data-close>취소</button><button type="button" data-apply' + (fields.length ? '' : ' disabled') + '>선택한 항목 복구</button></footer>';
+        (fields.length ? (reopenCompleted ? '' : '이후 다시 변경된 항목은 자동 선택하지 않습니다.') : '이 이력에서 복구할 이전 값이 없습니다.') +
+        '</p><footer><button type="button" data-close>취소</button><button type="button" data-apply' + (fields.length ? '' : ' disabled') +
+        '>' + (reopenCompleted ? '계약완료 해제' : '선택한 항목 복구') + '</button></footer>';
       dialog.querySelectorAll("[data-close]").forEach(function(button) { button.onclick = function() { dialog.close(); }; });
       dialog.addEventListener("close", function() { dialog.remove(); });
       dialog.addEventListener("cancel", function(event) { if (dialog.dataset.saving === "1") event.preventDefault(); });
       document.body.appendChild(dialog); dialog.showModal();
       dialog.querySelector("[data-apply]").onclick = function() {
+        if (!current()) { dialog.close(); return; }
         var selected = Array.from(dialog.querySelectorAll("[data-restore-index]:checked")).map(function(input) { return fields[Number(input.dataset.restoreIndex)]; });
         var status = dialog.querySelector("[data-result]");
         if (!selected.length) { status.textContent = "복구할 항목을 하나 이상 선택하세요."; return; }
@@ -275,18 +323,21 @@
         dialog.querySelectorAll("button, input").forEach(function(button) { button.disabled = true; });
         status.textContent = "현재 값이 바뀌지 않았는지 확인하며 복구합니다…";
         apiPost("restoreListingHistory", {historyId: historyId, fields: selected.map(function(entry) { return entry.field; }),
-          expectedVersion: preview.expectedVersion, expectedValues: expected}).then(function() {
+          expectedVersion: preview.expectedVersion, expectedValues: expected, reopenCompleted: reopenCompleted === true,
+          expectedPropertyId: preview.propertyId, expectedAccountEmail: account}).then(function(result) {
           dialog.close();
-          if (typeof global.loadSheet === "function") global.loadSheet(true);
+          if (typeof global.loadSheet === "function") global.loadSheet(true, result.fullReload === true);
           return loadHistory(true);
-        }).then(function() { setMessage("선택한 항목만 이전 값으로 복구했습니다.", "success"); })
+        }).then(function() {
+          if (current()) setMessage(reopenCompleted ? "이 매물의 계약완료 상태를 해제했습니다." : "선택한 항목만 이전 값으로 복구했습니다.", "success");
+        })
           .catch(function(error) {
             status.textContent = error.message || "복구에 실패했습니다. 닫고 현재 값을 다시 확인해 주세요.";
             // On conflicts never silently update the precondition or retry stale selections.
             dialog.querySelectorAll("[data-close]").forEach(function(button) { button.disabled = false; });
           }).finally(function() { dialog.dataset.saving = "0"; });
       };
-    }).catch(function(error) { setMessage(error.message, "error"); });
+    }).catch(function(error) { if (current()) setMessage(error.message, "error"); });
   };
 
   function restoreDisplayValueV1(value) {
@@ -353,6 +404,7 @@
 
   apiGet("userProfile").then(function (profile) {
     state.profile = profile;
+    if (state.history.length) renderHistory();
     var usersTab = document.getElementById("operationsTabUsers");
     if (usersTab) usersTab.hidden = !profile.canManageUsers;
   }).catch(function () {

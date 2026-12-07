@@ -1458,21 +1458,28 @@ export function businessHistoryDiff(beforeValue, afterValue, includeCreatedField
 }
 
 async function listingHistory(env, query) {
-  const limit = Math.max(20, Math.min(100, Number(query.limit) || 60));
-  const cursor = Math.max(0, Number(query.cursor) || 0);
+  const limit = Math.max(20, Math.min(100, Math.trunc(Number(query.limit)) || 60));
+  const cursor = Math.max(0, Math.trunc(Number(query.cursor)) || 0);
   const propertyId = clean(query.propertyId).slice(0, 100);
+  const search = clean(query.search).slice(0, 100).replace(/\s+/g, "").toLowerCase();
+  const completedOnly = clean(query.completedOnly) === "1" ? 1 : 0;
   const result = await env.DB.prepare(`SELECT h.id, h.listing_id, h.action, h.actor_email,
       h.before_json, h.after_json, h.created_at,
       COALESCE(l.property_id, h.listing_id) AS property_id,
       COALESCE(l.title, '') AS title, COALESCE(l.address, '') AS address,
-      COALESCE(l.room, '') AS room
+      COALESCE(l.room, '') AS room, COALESCE(l.status, '') AS current_status
     FROM listing_history h
     LEFT JOIN listings l ON l.id=h.listing_id
     WHERE (?1='' OR h.listing_id=?1 OR l.property_id=?1)
       AND h.action IN ('quickAdd', 'updateProperty', 'updatePropertyMemo', 'toggleDone', 'deleteProperty', 'restoreListingHistory')
       AND (?2=0 OR h.id < ?2)
+      AND (?4='' OR instr(replace(lower(COALESCE(l.address,'')), ' ', ''), ?4)>0
+        OR instr(replace(lower(COALESCE(l.title,'')), ' ', ''), ?4)>0
+        OR instr(replace(lower(COALESCE(l.building_name,'')), ' ', ''), ?4)>0
+        OR instr(lower(COALESCE(l.property_id,'')), ?4)>0 OR instr(lower(h.listing_id), ?4)>0)
+      AND (?5=0 OR (${manualCompletionHistorySql}))
     ORDER BY h.id DESC LIMIT ?3`)
-    .bind(propertyId, cursor, limit + 1).all();
+    .bind(propertyId, cursor, limit + 1, search, completedOnly).all();
   const rows = result?.results || [];
   const page = rows.slice(0, limit);
   return {
@@ -1487,6 +1494,7 @@ async function listingHistory(env, query) {
         title: clean(row.title),
         address: clean(row.address),
         room: clean(row.room),
+        currentStatus: clean(row.current_status),
         changeAction: clean(row.action),
         actorEmail: clean(row.actor_email),
         createdAt: clean(row.created_at),
@@ -1497,6 +1505,45 @@ async function listingHistory(env, query) {
     nextCursor: rows.length > limit ? Number(page[page.length - 1]?.id || 0) : 0,
     source: "D1"
   };
+}
+
+function recordedHistoryStatus(column) {
+  const valid = `CASE WHEN json_valid(h.${column}) THEN h.${column} ELSE '{}' END`;
+  return `COALESCE(json_extract(${valid}, '$.status'), json_extract(${valid}, '$.state'))`;
+}
+
+const manualCompletionHistorySql = `h.action IN ('toggleDone', 'updateProperty', 'restoreListingHistory')
+  AND ${recordedHistoryStatus("after_json")}='계약완료' AND ${recordedHistoryStatus("before_json")}<>'계약완료'`;
+
+async function completedHistoryReopenContext(env, user, input) {
+  const preview = await previewListingHistoryRestore(env, user, input);
+  const status = preview.fields.find(entry => entry.field === "status");
+  if (!status || status.current !== "계약완료" || status.recordedAfter !== "계약완료" ||
+      !["", "active", "확인", "미확인", "보류"].includes(status.target)) {
+    throw Object.assign(new Error("현재 계약완료인 매물의 계약완료 기록을 선택해 주세요."), { statusCode: 409 });
+  }
+  const latest = await env.DB.prepare(`SELECT h.id, h.before_json FROM listing_history h
+    WHERE h.listing_id=(SELECT id FROM listings WHERE property_id=?1) AND ${manualCompletionHistorySql}
+    ORDER BY h.id DESC LIMIT 1`).bind(preview.propertyId).first();
+  if (Number(latest?.id) !== Number(preview.historyId)) {
+    throw Object.assign(new Error("더 최근에 계약완료한 기록이 있습니다. 최신 계약완료 기록에서 해제해 주세요."), { statusCode: 409 });
+  }
+  const recorded = parseJson(latest.before_json, {})?.linkedSources;
+  return { preview: { ...preview, fields: [status] }, sources: Array.isArray(recorded) ? recorded : [] };
+}
+
+async function reopenCompletedListingFromHistory(env, user, body) {
+  const { preview, sources } = await completedHistoryReopenContext(env, user, body);
+  if (body.expectedVersion !== preview.expectedVersion || body.expectedPropertyId !== preview.propertyId ||
+      !Array.isArray(body.fields) || body.fields.length !== 1 || body.fields[0] !== "status" ||
+      body.expectedValues?.status !== "계약완료") throw propertyEditConflictV1();
+  const originalValues = Array(13).fill(null);
+  originalValues[12] = "계약완료";
+  const result = await updateProperty(env, user, {
+    key: { propertyId: preview.propertyId }, originalValues, editedFields: ["state"],
+    updated: { state: preview.fields[0].target }
+  }, { version: preview.expectedVersion, sources });
+  return { ...result, action: "restoreListingHistory", historyId: preview.historyId, restoredFields: ["status"] };
 }
 
 async function userProfile(user) {
@@ -1560,7 +1607,10 @@ async function userManagement(env, user) {
 }
 
 export async function handleD1GetAction(env, user, query, options = {}) {
-  if (query.action === "listingHistoryRestorePreview") return previewListingHistoryRestore(env, user, query);
+  if (query.action === "listingHistoryRestorePreview") {
+    if (clean(query.reopenCompleted) === "1") return (await completedHistoryReopenContext(env, user, query)).preview;
+    return previewListingHistoryRestore(env, user, query);
+  }
   const action = clean(query.action);
   if (!env.DB || !isD1GetAction(action)) return null;
   if (action === 'heldListingSearchV299') return heldListingSearchV299(env, query);
@@ -1707,12 +1757,15 @@ function propertyEditRecoveryStatementsV1(env, listingId, recovered, now, histor
   ]);
 }
 
-async function updateProperty(env, user, body) {
+async function updateProperty(env, user, body, completion = null) {
   const propertyId = propertyIdFrom(body);
   if (!propertyId) throw Object.assign(new Error("매물ID가 없습니다."), { statusCode: 400 });
   const autoInvestmentV235=!!body.saleEdit?.investmentCalculationV235;
   const before = await env.DB.prepare(autoInvestmentV235?`SELECT *, ${sourceSnapshotProofSql()} AS source_snapshot_proof FROM listings WHERE property_id = ?1`:"SELECT * FROM listings WHERE property_id = ?1").bind(propertyId).first();
   if (!before) throw Object.assign(new Error("매물을 찾을 수 없습니다."), { statusCode: 404 });
+  if (completion && (Number(before.version) !== completion.version || before.status !== "계약완료")) {
+    throw propertyEditConflictV1();
+  }
   const investmentProofV235=before.source_snapshot_proof;
   if(autoInvestmentV235)await hashSourceSnapshotRows([before]);
   const { value, changes } = propertyEditPatchV1(before, body);
@@ -1759,7 +1812,7 @@ async function updateProperty(env, user, body) {
   const linkedSourcesBefore = await linkedSourceHistorySnapshot(env, before.id);
   const restoringCompleted = clean(before.status) === "계약완료" && afterHistory.status !== "계약완료";
   const completedSnapshot = restoringCompleted
-    ? await latestCompletedSourceSnapshot(env, before.id)
+    ? completion?.sources ?? await latestCompletedSourceSnapshot(env, before.id)
     : [];
   const recovery = restoringCompleted
     ? await completionSourceRecoveryPlan(env, before.id, completedSnapshot, now)
@@ -2504,7 +2557,9 @@ async function executePost(env, user, body) {
   const action = clean(body.action);
   if (action === "saveAllowedUser") return saveAllowedUser(env, user, body);
   if (action === "saveLocalAccount") return saveLocalAccount(env, user, body);
-  if (action === "restoreListingHistory") return restoreSelectedListingHistory(env, user, body);
+  if (action === "restoreListingHistory") {
+    return body.reopenCompleted === true ? reopenCompletedListingFromHistory(env, user, body) : restoreSelectedListingHistory(env, user, body);
+  }
   if (action === "updatePropertyMemo") return updateMemo(env, user, body);
   if (action === "updateProperty") return updateProperty(env, user, body);
   if (action === "toggleDone") return toggleDone(env, user, body);
