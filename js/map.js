@@ -3660,13 +3660,26 @@ function buildClusterOverlayContentV655(cluster, classNames) {
 
   if (cluster && cluster.worldGrid) classes += " world-grid-cluster-v690";
   var densityStyle = typeof window !== "undefined" && window.JSMapClusterVisualV1 ? window.JSMapClusterVisualV1.style(cluster) : "";
-  var needsPhone = cluster.items.some(function(item) {
-    return item.state === "보류" && listingHoldReasonV327(item) === "phone";
-  });
-  var phoneBadge = needsPhone ? '<span class="cluster-phone-check-v327" role="img" aria-label="전화번호 확인필요" title="전화번호 확인필요">' +
-    buildCardActionIconV662("phone") + '</span>' : "";
-  return '<div class="' + classes + (needsPhone ? ' has-cluster-phone-check-v327' : '') + '"' + densityStyle + yieldAttributesV185 +
-    ' onclick="openCluster(\'' + encodeURIComponent(cluster.key) + '\')">' + count + phoneBadge + '</div>';
+  var needsPhone = false, hasResidential = false;
+  for (var item of cluster.items) {
+    if (item.state !== "보류") continue;
+    var holdReason = listingHoldReasonV327(item);
+    if (holdReason === "phone") needsPhone = true;
+    if (holdReason === "residential") hasResidential = true;
+    if (needsPhone && hasResidential) break;
+  }
+  var badges = "";
+  if (needsPhone) {
+    classes += " has-cluster-phone-check-v327";
+    badges += '<span class="cluster-phone-check-v327" role="img" aria-label="전화번호 확인필요" title="전화번호 확인필요">' +
+      buildCardActionIconV662("phone") + '</span>';
+  }
+  if (hasResidential) {
+    classes += " has-cluster-residential-v330";
+    badges += '<span class="cluster-residential-v330" role="img" aria-label="주거용 보류" title="주거용 보류">주거</span>';
+  }
+  return '<div class="' + classes + '"' + densityStyle + yieldAttributesV185 +
+    ' onclick="openCluster(\'' + encodeURIComponent(cluster.key) + '\')">' + count + badges + '</div>';
 }
 
 // Display-only, using the exact same advertised gross-rent calculation as cards.

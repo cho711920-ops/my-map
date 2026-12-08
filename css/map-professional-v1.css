@@ -188,7 +188,7 @@ html.js-map-design-v1 .circle-marker.admin-region-cluster-v655.admin-region-sele
 html.js-map-design-v1 #map .circle-marker.verification-held-v160:not(.done) {--cluster-fill:rgba(251,146,60,.82)!important;--cluster-text:#7c2d12!important;background:rgba(251,146,60,.82)!important;border-color:#f97316!important;}
 html.js-map-design-v1 #map .circle-marker.verification-held-v160.selected:not(.done) {--cluster-fill:#ffedd5!important;background:#ffedd5!important;border:2px solid #ea580c!important;}
 #map .circle-marker.verification-held-v160:not(.done) {background:rgba(251,146,60,.82)!important;color:#7c2d12!important;border-color:#f97316!important;}
-#map .circle-marker.has-cluster-phone-check-v327 { position: relative; }
+#map .circle-marker:is(.has-cluster-phone-check-v327, .has-cluster-residential-v330) { position: relative; }
 #map .cluster-phone-check-v327 {
   position: absolute; top: -4px; left: calc(100% - 5px);
   display: grid; place-items: center; width: 21px; height: 21px;
@@ -199,6 +199,14 @@ html.js-map-design-v1 #map .circle-marker.verification-held-v160.selected:not(.d
   display: grid; place-items: center; width: 15px; height: 15px;
 }
 #map .cluster-phone-check-v327 svg { width: 15px; height: 15px; }
+#map .cluster-residential-v330 {
+  position: absolute; top: -4px; left: calc(100% - 5px);
+  display: inline-flex; align-items: center; box-sizing: border-box; min-height: 16px;
+  padding: 1px 4px; border: 1px solid #cbd5e1; border-radius: 5px;
+  background: #fff; color: #334155; box-shadow: 0 1px 3px #1e293b24;
+  font-size: 10px; font-weight: 750; line-height: 1.2; white-space: nowrap; pointer-events: none;
+}
+#map .cluster-phone-check-v327 + .cluster-residential-v330 { top: 21px; }
 
 /* Building-sale returns have their own palette. Lease visit/hold colors stay
  * intact; selected markers retain their yield color with a blue outer ring. */

@@ -893,6 +893,24 @@ test('hold saves only the selected master state, survives reload and can return 
   });
   expect(orange.color).toContain('251, 146, 60');expect(orange.count).toBeUndefined();
   expect(orange).toMatchObject({phoneColor:'rgb(180, 35, 45)',phoneLabel:'전화번호 확인필요',total:'1'});
+  const labels=await page.evaluate(()=>{
+    const host=document.createElement('div');document.getElementById('map').append(host);
+    const residential={state:'보류',holdReason:'residential'},phone={state:'보류',holdReason:'phone'};
+    const result=[[residential],[phone,residential],[{state:'확인',holdReason:'residential'},{state:'보류',holdReason:'other'}]].map(items=>{
+      const cluster={key:'residential-label-check',items,worldGrid:true};
+      host.innerHTML=buildClusterOverlayContentV655(cluster,getFieldVisitClusterClassV684(cluster,false));
+      const marker=host.firstElementChild,badge=marker.querySelector('.cluster-residential-v330'),phoneBadge=marker.querySelector('.cluster-phone-check-v327');
+      return {label:badge?.textContent||'',name:badge?.getAttribute('aria-label')||'',phone:!!phoneBadge,digits:marker.firstChild.textContent,
+        separated:!phoneBadge||!badge||phoneBadge.getBoundingClientRect().bottom<badge.getBoundingClientRect().top,
+        small:!badge||Number.parseFloat(getComputedStyle(badge).fontSize)===10};
+    });
+    host.remove();return result;
+  });
+  expect(labels).toEqual([
+    {label:'주거',name:'주거용 보류',phone:false,digits:'1',separated:true,small:true},
+    {label:'주거',name:'주거용 보류',phone:true,digits:'2',separated:true,small:true},
+    {label:'',name:'',phone:false,digits:'2',separated:true,small:true}
+  ]);
   const mixed=await page.evaluate(()=>{
     const held={state:'보류',memo:'(임장가자)'},confirmed=()=>({state:'확인',memo:'(확인매물)'});
     return ['address','grid','region'].map(mode=>{
@@ -3231,12 +3249,14 @@ test('v283 per-card state popup saves only its master, preserves a different sel
    await popup.getByRole('button',{name:'주거용',exact:true}).click();
    await expect.poll(()=>state.masters[0].holdReason).toBe('residential');
    await expect(page.locator('#map .cluster-phone-check-v327')).toHaveCount(0);
+   await expect(page.locator('#map .cluster-residential-v330')).toHaveText('주거');
    await expect(card.locator('.lease-state-button-v283')).toHaveAttribute('aria-label',/주거용/);
    expect(state.mutations.at(-1)).toMatchObject({holdReason:'residential',expectedHoldReason:'phone'});
    await neighbor.locator('.action-select-check').setChecked(true);
   }
   await expect.poll(()=>state.masters[0].state).toBe(next);
   await expect(card.locator('.lease-state-button-v283')).toHaveText(next);
+  await expect(page.locator('#map .cluster-residential-v330')).toHaveCount(next==='보류'?1:0);
   expect(state.masters[0].memo).toBe(beforeMemo);expect(state.masters[1]).toEqual(beforeOther);
   expect(state.mutations.at(-1).key).toEqual({propertyId:'FIXTURE-LEASE-1'});
   expect(state.mutations.at(-1).editedFields).toEqual(['state']);
