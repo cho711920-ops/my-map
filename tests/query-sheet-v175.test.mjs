@@ -4,10 +4,12 @@ const{createListingQueryRuntimeV151:make}=await import('../cloudflare/generated/
 const{readQuerySheetV175}=await import('../cloudflare/src/query-sheet-v175.js');
 const{runSnapshotQueryV151}=await import('../cloudflare/src/query-engine-v151.js');
 const proof='sha256-v1:'+'a'.repeat(64),cell=v=>'"'+String(v??'').replaceAll('"','""')+'"';
-function csv(memo='직접 쓴 메모, 줄바꿈\n임장 확인'){
+function csv(memo='직접 쓴 메모, 줄바꿈\n임장 확인',holdReason){
  const detail={landAreaM2:330.5785,grossAreaM2:661.157,totalDeposit:5000,monthlyIncome:200,descriptionText:'원문 전체 보존용 설명',manualSaleFieldsV1:['monthlyIncome']};
  const row=['건물','서구 괴정동 1-1','1층','상가',1000,70,0,0,20,'','',memo,'active','2026-11-11','네이버','M-1','','','2000',0,'','','','2026-11-11','',36.35,127.38,0,'sale','building',50000,JSON.stringify(detail),proof,'active'];
- return [Array.from({length:34},(_,i)=>'header'+i),row].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
+ const headers=Array.from({length:34},(_,i)=>'header'+i);
+ if(holdReason!==undefined){headers.push('보류사유');row.push(holdReason);row[12]='보류';}
+ return [headers,row].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
 }
 function fragments(text,width=3){const bytes=new TextEncoder().encode(text);let at=0;return new ReadableStream({pull(c){if(at===bytes.length)return c.close();c.enqueue(bytes.slice(at,at+=Math.min(width,bytes.length-at)));}});}
 test('streamed master CSV preserves quoted Korean text, every fact and exact row identity across byte boundaries',async()=>{
@@ -21,7 +23,9 @@ test('streamed master CSV preserves quoted Korean text, every fact and exact row
  }
 });
 test('truncated, wrong-width, malformed UTF-8 and empty streamed sheets fail closed',async()=>{
- for(const text of ['',csv().replace(',"header33"',''),csv().slice(0,-5)])await assert.rejects(readQuerySheetV175(fragments(text),make([],null).csvRecordV175));
+ for(const text of ['',csv().replace(',"header33"',''),csv().slice(0,-5),csv('memo','residential').replace(',"residential"','')]){
+  await assert.rejects(readQuerySheetV175(fragments(text),make([],null).csvRecordV175));
+ }
  const invalid=new ReadableStream({start(c){c.enqueue(Uint8Array.from([0xff]));c.close();}});
  await assert.rejects(readQuerySheetV175(invalid,make([],null).csvRecordV175));
 });
@@ -40,10 +44,12 @@ test('prepared read sheets are atomic, ETag-bound and reuse compact rows without
  const {preparedQuerySheetV175}=await import('../cloudflare/src/query-sheet-v175.js');
  const objects=new Map();let uploads=0,aborts=0,changed=false;
  const bucket={async get(key){const entry=objects.get(key);return entry?{body:new Blob([entry.bytes]).stream(),customMetadata:entry.metadata,httpMetadata:entry.httpMetadata,etag:'compact'}:null;},async head(){return{etag:changed?'changed':'original'};},async createMultipartUpload(key,options){uploads++;const parts=[];return{async uploadPart(n,bytes){parts.push(bytes);return{partNumber:n,etag:String(n)};},async complete(){objects.set(key,{bytes:new Blob(parts),metadata:options.customMetadata,httpMetadata:options.httpMetadata});},async abort(){aborts++;}};}};
- const source=()=>({body:fragments(csv('숫자 100, 따옴표 "메모"\n계속'),211),etag:'original'}),helper=make([],null);
+ const source=()=>({body:fragments(csv('숫자 100, 따옴표 "메모"\n계속','residential'),211),etag:'original'}),helper=make([],null);
  const first=await preparedQuerySheetV175(bucket,'sheet',source(),helper);
  const second=await preparedQuerySheetV175(bucket,'sheet',source(),make([],null));
  assert.deepEqual(helper.unpackMasterV175(second[0]),helper.unpackMasterV175(first[0]));assert.equal(uploads,1);
+ assert.equal(helper.unpackMasterV175(second[0]).holdReason,'residential');
+ assert.equal(helper.csv(csv('메모','residential'))[0].holdReason,'residential');
  changed=true;
  await assert.rejects(preparedQuerySheetV175(bucket,'other',source(),make([],null)),/changed/);
  assert.equal(objects.has('other.query-v175-gzip.jsonl'),false);assert.equal(aborts,1);

@@ -110,13 +110,14 @@ export function createListingQueryRuntimeV151(items,unified) {
     visitFlags(item){return {queryPendingVisitV152:isFieldVisitItem(item),queryConfirmedVisitV152:isConfirmedVisitItem(item)};},
     finalize(rows,spec={}){setMode(spec.mode||'lease');return finalizeQueryV151(rows,{...spec,mode:spec.mode||'lease'});},
     expand:originals.expandUnifiedResult,
-    csv(text){const rows=parseCSVRecordsV655(text);if(!rows.length||rows[0].length!==34)throw new Error('Invalid master CSV');
-      return rows.slice(1).map((row,index)=>{if(row.length!==34)throw new Error('Truncated master CSV');
+    csv(text){const rows=parseCSVRecordsV655(text),columns=rows[0]?.length;
+      if(columns!==34&&columns!==35)throw new Error('Invalid master CSV');
+      return rows.slice(1).map((row,index)=>{if(row.length!==columns)throw new Error('Truncated master CSV');
         // CSV substring views otherwise retain its entire 12MB backing string.
         return JSON.parse(JSON.stringify(csvMasterV151(row,index+1)));});},
-    csvRecordV175(text,ordinal){const rows=parseCSVRecordsV655(text);
-      if(rows.length!==1||rows[0].length!==34)throw new Error('Invalid master CSV record');
-      if(!ordinal)return null;
+    csvRecordV175(text,ordinal,headerColumns){const rows=parseCSVRecordsV655(text),columns=rows[0]?.length;
+      if(rows.length!==1||(ordinal?columns!==headerColumns:columns!==34&&columns!==35))throw new Error('Invalid master CSV record');
+      if(!ordinal)return columns;
       // descriptionText is detail-only; keyword/industry matching uses the intact
       // operating memo. Financial facts, manual fields and all other values stay.
       const detail=parseDirectSaleDetailsV1(rows[0][31]);
@@ -170,7 +171,7 @@ export function createListingQueryRuntimeV151(items,unified) {
     },
     jsonRecordV175(text,ordinal,includeIds=null){const value=JSON.parse(text);
       if(!ordinal){if(value.querySheetV175!==175)throw new Error('Invalid prepared sheet');return null;}
-      if(!Array.isArray(value)||value.length!==34)throw new Error('Invalid prepared master row');
+      if(!Array.isArray(value)||(value.length!==34&&value.length!==35))throw new Error('Invalid prepared master row');
       if(includeIds&&!includeIds.has(clean(value[15])))return null;
       const fields=value.map(shareQueryValueV175);
       return {propertyId:clean(fields[15]),sourceSnapshotKey:clean(fields[32]),sheetRow:ordinal+1,queryCsvFieldsV175:fields};},

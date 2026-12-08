@@ -6,13 +6,13 @@ export const QUERY_SALE_FIELDS_V175=Object.freeze(['landAreaM2','grossAreaM2','e
 // text beside the parsed rows can exceed the Worker's memory before filtering.
 export async function readQuerySheetV175(stream, convert, jsonLines=false) {
   const reader=stream.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
-  let buffer='',cursor=0,start=0,quoted=false,header=false,ordinal=0;
+  let buffer='',cursor=0,start=0,quoted=false,header=false,headerLayout=null,ordinal=0;
   const items=[];
   function record(text) {
     if(text.endsWith('\r'))text=text.slice(0,-1);
     if(!text)return;
-    const item=convert(text,header?++ordinal:0);
-    if(header){if(item!==null)items.push(item);}else header=true;
+    const item=convert(text,header?++ordinal:0,headerLayout);
+    if(header){if(item!==null)items.push(item);}else{headerLayout=item;header=true;}
   }
   function scan(chunk) {
     buffer+=chunk;
