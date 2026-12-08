@@ -3643,14 +3643,11 @@ function getPremiumClusterSizeClassV635(count) {
 }
 
 function clusterHoldPresentationV333(items) {
+  if (items.some(listingHoldNotePresentV333)) return "other";
   var reason = listingHoldReasonV327(items[0]);
-  var sameReason = reason && items.every(function(item) {
-    return listingHoldReasonV327(item) === reason && (reason !== "other" || listingHoldNotePresentV333(item));
-  });
-  return {
-    reason: sameReason ? reason : "",
-    hasNotes: !sameReason && items.some(listingHoldNotePresentV333)
-  };
+  return reason && reason !== "other" && items.every(function(item) {
+    return listingHoldReasonV327(item) === reason;
+  }) ? reason : "";
 }
 
 function holdClusterIconV333(reason) {
@@ -3664,10 +3661,7 @@ function holdClusterIconV333(reason) {
 
 function openClusterHoldNotesV333(event, encodedKey) {
   var anchor = event.currentTarget;
-  if (multiClusterMode) {
-    if (anchor.matches(".circle-marker")) openCluster(encodedKey);
-    return;
-  }
+  if (multiClusterMode) return openCluster(encodedKey);
   event.stopPropagation();
   var key = decodeURIComponent(encodedKey);
   var cluster = overlays.find(function(overlay) { return overlay.__cluster?.key === key; })?.__cluster;
@@ -3694,21 +3688,18 @@ function buildClusterOverlayContentV655(cluster, classNames) {
 
   if (cluster && cluster.worldGrid) classes += " world-grid-cluster-v690";
   var densityStyle = typeof window !== "undefined" && window.JSMapClusterVisualV1 ? window.JSMapClusterVisualV1.style(cluster) : "";
-  var hold = clusterHoldPresentationV333(cluster.items);
+  var holdReason = clusterHoldPresentationV333(cluster.items);
   var key = encodeURIComponent(cluster.key).replace(/'/g, "%27");
-  if (hold.reason) {
-    var label = {phone:"전화번호 확인필요",residential:"주거용 보류",other:"보류 사유 메모"}[hold.reason];
-    var handler = hold.reason === "other" ? "openClusterHoldNotesV333(event," : "openCluster(";
-    return '<button type="button" class="' + classes + ' cluster-hold-v333" data-hold-icon="' + hold.reason + '"' +
+  if (holdReason) {
+    var label = {phone:"전화번호 확인필요",residential:"주거용 보류",other:"보류 사유 메모"}[holdReason];
+    var handler = holdReason === "other" ? "openClusterHoldNotesV333(event," : "openCluster(";
+    return '<button type="button" class="' + classes + ' cluster-hold-v333" data-hold-icon="' + holdReason + '"' +
       densityStyle + ' aria-label="' + label + ' · 매물 ' + count + '개" title="' + label + '"' +
-      ' onclick="' + handler + '\'' + key + '\')">' + holdClusterIconV333(hold.reason) +
+      ' onclick="' + handler + '\'' + key + '\')">' + holdClusterIconV333(holdReason) +
       (count > 1 ? '<span class="cluster-hold-count-v333" aria-hidden="true">' + count + '</span>' : '') + '</button>';
   }
-  var noteButton = hold.hasNotes && !multiClusterMode ?
-    '<button type="button" class="cluster-hold-mixed-note-v333" aria-label="보류 사유 메모" title="보류 사유 메모"' +
-    ' onclick="openClusterHoldNotesV333(event,\'' + key + '\')">' + holdClusterIconV333("other") + '</button>' : '';
-  return '<div class="' + classes + (noteButton ? ' cluster-hold-mixed-v333' : '') + '"' + densityStyle + yieldAttributesV185 +
-    ' onclick="openCluster(\'' + key + '\')">' + count + noteButton + '</div>';
+  return '<div class="' + classes + '"' + densityStyle + yieldAttributesV185 +
+    ' onclick="openCluster(\'' + key + '\')">' + count + '</div>';
 }
 
 // Display-only, using the exact same advertised gross-rent calculation as cards.

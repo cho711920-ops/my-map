@@ -966,24 +966,25 @@ test('hold saves only the selected master state, survives reload and can return 
   const labels=await page.evaluate(()=>{
     const host=document.createElement('div');document.getElementById('map').append(host);
     const residential={state:'보류',holdReason:'residential'},phone={state:'보류',holdReason:'phone'};
-    const other={state:'보류',holdReason:'other',holdNotePresent:true},legacy={state:'보류',holdReason:'other'};
-    const result=[[residential],[phone,phone],[phone,residential],[other,other],[other,legacy],[legacy]].map(items=>{
+    const other={state:'보류',holdReason:'other',holdNotePresent:true},legacy={state:'보류'};
+    const result=[[residential],[phone,phone],[phone,residential],[other,other],[other,legacy],[phone,other],[legacy]].map(items=>{
       const cluster={key:'hold-icon-check',items,worldGrid:true};
       host.innerHTML=buildClusterOverlayContentV655(cluster,getFieldVisitClusterClassV684(cluster,false));
       const marker=host.firstElementChild,badge=marker.querySelector('.cluster-hold-count-v333');
       return {icon:marker.dataset.holdIcon||'',total:marker.textContent,badge:badge?.textContent||'',
         small:!badge||parseFloat(getComputedStyle(badge).fontSize)<12,
-        mixedNote:!!marker.querySelector('.cluster-hold-mixed-note-v333')};
+        innerIcon:!!marker.querySelector(':scope > svg'),nestedButtons:marker.querySelectorAll('button').length};
     });
     host.remove();return result;
   });
   expect(labels).toEqual([
-    {icon:'residential',total:'',badge:'',small:true,mixedNote:false},
-    {icon:'phone',total:'2',badge:'2',small:true,mixedNote:false},
-    {icon:'',total:'2',badge:'',small:true,mixedNote:false},
-    {icon:'other',total:'2',badge:'2',small:true,mixedNote:false},
-    {icon:'',total:'2',badge:'',small:true,mixedNote:true},
-    {icon:'',total:'1',badge:'',small:true,mixedNote:false}
+    {icon:'residential',total:'',badge:'',small:true,innerIcon:true,nestedButtons:0},
+    {icon:'phone',total:'2',badge:'2',small:true,innerIcon:true,nestedButtons:0},
+    {icon:'',total:'2',badge:'',small:true,innerIcon:false,nestedButtons:0},
+    {icon:'other',total:'2',badge:'2',small:true,innerIcon:true,nestedButtons:0},
+    {icon:'other',total:'2',badge:'2',small:true,innerIcon:true,nestedButtons:0},
+    {icon:'other',total:'2',badge:'2',small:true,innerIcon:true,nestedButtons:0},
+    {icon:'',total:'1',badge:'',small:true,innerIcon:false,nestedButtons:0}
   ]);
   const mixed=await page.evaluate(()=>{
     const held={state:'보류',memo:'(임장가자)'},confirmed=()=>({state:'확인',memo:'(확인매물)'});
@@ -3361,11 +3362,10 @@ test('v283 per-card state popup saves only its master, preserves a different sel
  await page.locator('.lease-popup-v283').getByRole('button',{name:'전화번호 확인필요',exact:true}).click();
  expect(state.mutations.length).toBe(writes);expect(state.masters[1]).toEqual(beforeOther);
 });
-test('v333 hold note saves to the exact master and can be reopened and edited from a marker',async({page,context,isMobile})=>{
+test('v334 a two-listing cluster opens its one saved hold note from the entire marker',async({page,context,isMobile})=>{
  const state=await setup(page,context,{deltaQueries:true});
- // The default lease fixtures share coordinates. Keep the neighboring listing
- // selectable while putting it in its own cluster for these marker checks.
- state.masters[1].longitude+=0.004;
+ state.masters[1].address=state.masters[0].address;
+ state.masters[1].state='보류';
  async function enableMapMarkers(){
   await page.evaluate(()=>{
    map.getLevel=()=>2;
@@ -3397,10 +3397,14 @@ test('v333 hold note saves to the exact master and can be reopened and edited fr
  expect(state.mutations.at(-1)).toMatchObject({key:{propertyId:id},holdReason:'other',holdNote:original,expectedHoldNote:''});
  await state.reload();await enableMapMarkers();await state.load();
  if(isMobile)await page.locator('[data-mobile-view="map"]').click();
- const marker=page.locator('#map [data-hold-icon="other"]');
+ const marker=page.getByRole('button',{name:'보류 사유 메모 · 매물 2개',exact:true});
  await expect(marker).toHaveCount(1);
+ await expect(marker.locator(':scope > svg')).toBeVisible();
+ await expect(marker.locator('.cluster-hold-count-v333')).toHaveText('2');
+ await expect(page.locator('#map .circle-marker')).toHaveCount(1);
  if(isMobile)await marker.tap();else await marker.click();
  await expect(dialog.getByText(original,{exact:false})).toBeVisible();
+ await expect(dialog.locator('.hold-note-rows-v333 section')).toHaveCount(1);
  await dialog.getByRole('button',{name:/사유 수정/}).click();
  await expect(editor).toHaveValue(original);
  await editor.fill('사유 수정 완료');
