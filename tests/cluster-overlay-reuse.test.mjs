@@ -31,7 +31,7 @@ function fixture(){
     getStableClusterSourceItemsV690:rows=>rows,shouldUseWorldGridClustersV690:()=>true,groupByAddress:rows=>rows,
     createClustersForCurrentZoomV655:()=>c.next,isDone:item=>item.done,isClusterSelected:key=>c.selected===key,
     getFieldVisitClusterClassV684:()=>'',isAdministrativeClusterSelectedV1:cl=>c.selected===cl.key,
-    buildClusterOverlayContentV655:(cl,classes)=>cl.key+':'+cl.items.length+':'+classes,
+    buildClusterOverlayContentV655:(cl,classes)=>cl.key+':'+cl.items.length+':'+classes+(cl.holdNote?' data-hold-icon="other"':''),
     updateMapListingCountV825:rows=>{c.count=rows.length;},
     kakao:{maps:{CustomOverlay:class{
       constructor(options){stats.created++;this.id=stats.created;this.content=options.content;this.position=options.position;}
@@ -115,6 +115,22 @@ test('a reused lease marker loses its foreground layer after its selection is cl
   f.draw([cluster('a')]);
   assert.equal(f.c.overlays[0],marker);
   assert.equal(marker.__clusterZIndexV321,0);
+});
+test('hold memo sharing a pin location retains its layer across selection and reuse',()=>{
+  const f=fixture(),noted={...cluster('memo'),holdNote:true};
+  f.draw([noted,cluster('plain')]);
+  const [memo,plain]=f.c.overlays,layer=f.c.drawMapClustersOnlyV639.layerV322;
+  assert.equal(memo.__clusterZIndexV321,22);
+  assert.equal(memo.__clusterMarkerV321.parentNode,layer.memo.host);
+  assert.equal(plain.__clusterZIndexV321,0);
+  f.c.selected='memo';f.c.redrawSelectedMarkers();
+  assert.equal(memo.__clusterZIndexV321,1000);
+  f.c.selected=null;f.c.redrawSelectedMarkers();
+  assert.equal(memo.__clusterZIndexV321,22);
+  f.draw([cluster('memo'),cluster('plain')]);
+  assert.equal(f.c.overlays[0],memo);
+  assert.equal(memo.__clusterZIndexV321,0);
+  assert.equal(memo.__clusterMarkerV321.parentNode,layer.normal.host);
 });
 test('leaving the viewport and clearing removes obsolete overlays without an unbounded offscreen pool',()=>{
   const f=fixture();f.draw([cluster('a'),cluster('b')]);const retained=f.c.overlays[1];f.events.length=0;

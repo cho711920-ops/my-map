@@ -3373,6 +3373,7 @@ test('v334 a two-listing cluster opens its one saved hold note from the entire m
    kakao.maps.CustomOverlay=function(options){
     options.content.style.left='140px';
     options.content.style.top='210px';
+    options.content.style.zIndex=String(options.zIndex??0);
     this.setMap=value=>{if(value)document.getElementById('map').append(options.content);else options.content.remove();};
     this.setPosition=()=>{};
    };
@@ -3402,6 +3403,17 @@ test('v334 a two-listing cluster opens its one saved hold note from the entire m
  await expect(marker.locator(':scope > svg')).toBeVisible();
  await expect(marker.locator('.cluster-hold-count-v333')).toHaveText('2');
  await expect(page.locator('#map .circle-marker')).toHaveCount(1);
+ expect(await marker.evaluate(element=>{
+  const map=document.getElementById('map'),pin=document.createElement('button');
+  pin.type='button';
+  pin.textContent='JS';
+  pin.className='map-site-office-pin-v313';
+  const r=element.getBoundingClientRect(),m=map.getBoundingClientRect();
+  Object.assign(pin.style,{position:'absolute',left:(r.left-m.left)+'px',top:(r.top-m.top)+'px',
+    width:r.width+'px',height:r.height+'px',zIndex:'21'});
+  map.append(pin);
+  return element.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+ })).toBe(true);
  if(isMobile)await marker.tap();else await marker.click();
  await expect(dialog.getByText(original,{exact:false})).toBeVisible();
  await expect(dialog.locator('.hold-note-rows-v333 section')).toHaveCount(1);

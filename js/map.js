@@ -3781,6 +3781,7 @@ function prepareClusterOverlayLayerV322(hasClusters) {
   var layer = drawMapClustersOnlyV639.layerV322;
   if (layer && layer.map !== map) {
     layer.normal.anchor.setMap(null);
+    if (layer.memo) layer.memo.anchor.setMap(null);
     if (layer.selected) layer.selected.anchor.setMap(null);
     drawMapClustersOnlyV639.layerV322 = layer = null;
   }
@@ -3793,6 +3794,7 @@ function prepareClusterOverlayLayerV322(hasClusters) {
     drawMapClustersOnlyV639.layerV322 = layer;
   } else if (layer.centerKey !== centerKey) {
     layer.normal.anchor.setPosition(center);
+    if (layer.memo) layer.memo.anchor.setPosition(center);
     if (layer.selected) layer.selected.anchor.setPosition(center);
     layer.centerKey = centerKey;
   }
@@ -3821,8 +3823,9 @@ function createClusterOverlayV322(layer, markup) {
       if (marker.style.transform !== transform) marker.style.transform = transform;
     },
     setZIndex: function(zIndex) {
-      if (zIndex > 0 && !layer.selected) layer.selected = createClusterOverlayPlaneV322(layer.map, layer.center, zIndex);
-      var target = (zIndex > 0 ? layer.selected : layer.normal).host;
+      var plane = zIndex === 22 ? "memo" : zIndex > 0 ? "selected" : "normal";
+      if (!layer[plane]) layer[plane] = createClusterOverlayPlaneV322(layer.map, layer.center, zIndex);
+      var target = layer[plane].host;
       if (marker.parentNode === target) return;
       var focused = marker.contains(document.activeElement) ? document.activeElement : null;
       target.appendChild(marker);
@@ -3838,7 +3841,9 @@ function updateClusterOverlayContentV308(overlay, markup) {
   overlay.__clusterContentV1 = markup;
 }
 
-function setClusterOverlayZIndexV321(overlay, zIndex) {
+function setClusterOverlayZIndexV321(overlay, zIndex, markup = overlay.__clusterContentV1) {
+  // Hold notes stay clickable above office/field pins (21/20), below selected clusters (1000).
+  if (!zIndex && markup?.includes(' data-hold-icon="other"')) zIndex = 22;
   if (overlay.__clusterZIndexV321 === zIndex || typeof overlay.setZIndex !== "function") return;
   overlay.setZIndex(zIndex);
   overlay.__clusterZIndexV321 = zIndex;
@@ -4095,7 +4100,6 @@ function redrawSelectedMarkers(targets) {
 
     var selectedClass = (typeof isClusterSelected === "function" && isClusterSelected(cluster.key)) ? " selected" : "";
     o.__clusterSelectedV308 = !!selectedClass;
-    if (!cluster.regionMode) setClusterOverlayZIndexV321(o, selectedClass ? 1000 : 0);
     var doneClass = allDone ? " done" : "";
     var gongsilClass = getFieldVisitClusterClassV684(cluster, allDone);
 
@@ -4112,7 +4116,10 @@ function redrawSelectedMarkers(targets) {
       if (o.__adminRegionContentV1 === content) return;
       o.__adminRegionContentV1 = content;
       setClusterOverlayZIndexV321(o, isAdministrativeClusterSelectedV1(cluster) ? 1000 : 0);
-    } else if (o.__clusterContentV1 === content) return;
+    } else {
+      setClusterOverlayZIndexV321(o, selectedClass ? 1000 : 0, content);
+      if (o.__clusterContentV1 === content) return;
+    }
     updateClusterOverlayContentV308(o, content);
   });
 }
