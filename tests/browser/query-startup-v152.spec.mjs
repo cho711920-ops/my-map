@@ -2124,13 +2124,20 @@ for(const mode of ['lease','building_sale','land_sale'])test('v225 status action
  let releaseAck;const ack=new Promise(resolve=>{releaseAck=resolve;}),writes=[];
  await page.route('**/api/data',async route=>{if(route.request().method()!=='POST')return route.fallback();const body=route.request().postDataJSON();if(body.action!=='updateProperty')return route.fallback();writes.push(body);await ack;
   const item=state.masters.find(row=>row.propertyId===body.key.propertyId);item.state=body.updated.state;item.sourceSnapshotKey=hash(225);state.setRevision('v225-state-'+mode);
-  return route.fulfill({json:{ok:true,persisted:true,queued:false,propertyId:item.propertyId,updated:body.updated,changedFields:['status']}});
+  if(body.holdReason)item.displayValuePresence={...item.displayValuePresence,holdReason:body.holdReason};
+  return route.fulfill({json:{ok:true,persisted:true,queued:false,propertyId:item.propertyId,
+    updated:{...body.updated,...(body.holdReason?{holdReason:body.holdReason}:{})},changedFields:['status']}});
  });
  const releaseQuery=state.hold();
  try{
   await card.locator('input[type=checkbox]').first().check();
-  if(mode==='lease')await card.locator('.lease-state-button-v283').click();
-  const stateChoice=mode==='lease'?page.locator('.lease-popup-v283').getByRole('button',{name:'보류',exact:true}):page.locator('#selectionActionBar .selection-hold-btn-v160');
+  const popup=page.locator('.lease-popup-v283');
+  if(mode==='lease'){
+   await card.locator('.lease-state-button-v283').click();
+   await popup.getByRole('button',{name:'보류',exact:true}).click();
+   expect(writes).toHaveLength(0);
+  }
+  const stateChoice=mode==='lease'?popup.getByRole('button',{name:'전화번호 확인필요',exact:true}):page.locator('#selectionActionBar .selection-hold-btn-v160');
   await stateChoice.evaluate(button=>{window.statePaintV225={};button.addEventListener('click',()=>{const started=performance.now();const frame=()=>{if(document.querySelector('[data-state-saving-v225]')){window.statePaintV225.ms=performance.now()-started;return;}requestAnimationFrame(frame);};requestAnimationFrame(frame);},{once:true,capture:true});});
   if(mode==='lease')await stateChoice.click();else await clickSelectionExtraV242(page,stateChoice);
   await expect(card.locator('[data-state-saving-v225]')).toHaveText('보류 저장 중');await expect(card).toHaveAttribute('aria-busy','');
