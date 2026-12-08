@@ -145,11 +145,15 @@ test('v283 lease selection toolbar exposes print before pale-red merge while sal
   await page.evaluate(mode=>{JSListingTradeV1.setMode(mode);JSMapListPanelV1.open();applyFilter();},mode);
   await page.locator('#list .action-select-check').first().check();
   const bar=page.locator('#selectionActionBar');
-  await expect(bar.locator(':scope>button:visible')).toHaveText(mode==='lease'?['찜하기','선택인쇄','선택병합','계약완료']:['찜하기','선택병합','임장완료','계약완료']);
+  await expect(bar.locator(':scope>button:visible')).toHaveText(mode==='lease'?['찜하기','선택인쇄','선택병합','계약완료','일괄']:['찜하기','선택병합','임장완료','계약완료']);
   await expect(page.locator('#selectionMoreV242'))[mode==='lease'?'toBeHidden':'toBeVisible']();
   const mergeColor=await page.locator('#mergeSelectedListingsBtnV99').evaluate(el=>getComputedStyle(el).backgroundColor);
   if(mode==='lease'){
    expect(mergeColor).toBe('rgb(255, 240, 240)');
+   const contract=await bar.getByRole('button',{name:'계약완료',exact:true}).boundingBox();
+   const bulk=await bar.getByRole('button',{name:'일괄',exact:true}).boundingBox();
+   expect(Math.abs(bulk.y-contract.y)).toBeLessThan(1);
+   expect(bulk.x-contract.x-contract.width).toBeGreaterThanOrEqual(8);
    const card=page.locator('#list .item').first();
    await expect(card.locator('.item-edit-btn-v630')).toBeVisible();
    await expect(card.locator('.lease-more-button-v283')).toHaveCount(0);

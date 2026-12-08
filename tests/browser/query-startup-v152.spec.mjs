@@ -830,6 +830,47 @@ test('refresh reuses a current verified index without transferring the full list
   expect(await page.evaluate(()=>visibleListItems.find(item=>item.propertyId==='FIXTURE-LEASE-2').rent)).toBe(150);
 });
 
+test('lease bulk hold and visit update exactly the checked listings and keep their other fields',async({page,context})=>{
+  const state=await setup(page,context,{deltaQueries:true});await state.load();
+  await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});
+  if(await page.evaluate(()=>isPhoneListingV2()))await page.getByRole('button',{name:/현재 범위 매물.*보기/}).click();
+  const ids=['FIXTURE-LEASE-1','FIXTURE-LEASE-2'];
+  const before=structuredClone(state.masters);
+  const open=()=>page.locator('#selectionActionBar').getByRole('button',{name:'일괄',exact:true}).click();
+  const selectAll=()=>page.locator('#listToolbar .list-master-select').click();
+  const status=id=>page.locator('#list [data-property-id="'+id+'"] .lease-state-button-v283');
+  const choose=label=>page.locator('dialog.lease-popup-v283').getByRole('button',{name:label,exact:true});
+  await selectAll();await expect(page.locator('#selectionActionCount')).toHaveText('2건 선택');
+  await open();await expect(page.getByRole('dialog',{name:'선택 매물 일괄 처리'})).toContainText('처리 대상 2개 매물');
+  await choose('보류').click();await expect(choose('기타')).toBeVisible();
+  await page.keyboard.press('Escape');expect(state.mutations).toEqual([]);
+  await open();await choose('보류').click();
+  await page.evaluate(()=>clearSelectedPrintItems());
+  const declined=page.waitForEvent('dialog').then(async dialog=>{expect(dialog.message()).toContain('매물 선택이 바뀌었습니다');await dialog.dismiss();});
+  await Promise.all([choose('전화번호 확인필요').click(),declined]);
+  expect(state.mutations).toEqual([]);
+  await selectAll();await open();await choose('보류').click();await choose('전화번호 확인필요').click();
+  for(const id of ids)await expect(status(id)).toHaveText('보류');
+  await expect.poll(()=>state.mutations.map(mutation=>mutation.key.propertyId).sort()).toEqual(ids);
+  expect(state.mutations.every(mutation=>mutation.holdReason==='phone')).toBe(true);
+  await expect(page.locator('#selectionActionBar')).toBeHidden();
+  await state.reload();await state.load();
+  await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});
+  if(await page.evaluate(()=>isPhoneListingV2()))await page.getByRole('button',{name:/현재 범위 매물.*보기/}).click();
+  for(const id of ids)await expect(status(id)).toHaveAttribute('title','보류 · 전화번호 확인필요');
+  await selectAll();await open();await choose('임장완료').click();
+  for(const id of ids)await expect(status(id)).toHaveText('확인');
+  await expect.poll(()=>state.mutations.slice(2).map(mutation=>mutation.key.propertyId).sort()).toEqual(ids);
+  await expect(page.locator('#selectionActionBar')).toBeHidden();
+  for (const [index,item] of state.masters.entries()){
+    if(ids.includes(item.propertyId)){
+      expect(item.state).toBe('확인');expect(item.holdReason).toBe('');
+      expect(item.memo).toBe(before[index].memo);
+      expect(item.deposit).toBe(before[index].deposit);expect(item.rent).toBe(before[index].rent);
+    }else expect(item).toEqual(before[index]);
+  }
+});
+
 test('hold saves only the selected master state, survives reload and can return to confirmed or unconfirmed',async({page,context})=>{
   const state=await setup(page,context,{deltaQueries:true});await state.load();
   await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});

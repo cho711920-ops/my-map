@@ -1,6 +1,15 @@
 /* Lease cards show their existing controls in one row below the listing. */
-html #sidebar #selectionActionBar > .selection-print-btn-v283 { display:none!important; }
-html[data-listing-trade-mode="lease"] #sidebar #selectionActionBar > .selection-print-btn-v283 { display:inline-flex!important; }
+html #sidebar #selectionActionBar > :is(.selection-print-btn-v283,.selection-bulk-btn) { display:none!important; }
+html[data-listing-trade-mode="lease"] #sidebar #selectionActionBar > :is(.selection-print-btn-v283,.selection-bulk-btn) { display:inline-flex!important; }
+html[data-listing-trade-mode="lease"] #sidebar #selectionActionBar > .selection-bulk-btn {
+  margin-inline-start:6px; background:#eff6ff!important; border-color:#bfdbfe!important; color:#1d4ed8!important;
+}
+html[data-listing-trade-mode="lease"] #sidebar #selectionActionBar > .selection-bulk-btn:active {
+  background:#dbeafe!important; box-shadow:inset 0 2px 3px #17324b26;
+}
+@media (max-width:520px) {
+  html[data-listing-trade-mode="lease"] #sidebar #selectionActionBar > .selection-bulk-btn { margin-inline-start:4px; }
+}
 html[data-listing-trade-mode="lease"] #sidebar #selectionActionBar > .selection-visit-btn,
 html[data-listing-trade-mode="lease"] #sidebar #selectionActionBar > #selectionMoreV242 { display:none!important; }
 html[data-listing-trade-mode="lease"] #sidebar #selectionActionBar > #mergeSelectedListingsBtnV99 { background:#fff0f0!important; border-color:#efb7bc!important; color:#ad3f4a!important; }

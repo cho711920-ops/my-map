@@ -113,6 +113,9 @@
     rows=rows.filter(function(row){return row.state!=='계약완료';});
     if(!rows.length){global.alert('처리할 매물을 선택해 주세요.');return false;}
     rows=rows.filter(function(row){return !stateChangesV225.get(String(row.propertyId))?.pending&&!Array.from(sourceChangesV225.values()).some(function(change){return change.account===account&&change.ids.includes(String(row.propertyId));})&&!global.originalMetadataMutationPendingV1?.(row);});
+    if(onlyIds?.length>1&&(rows.length!==onlyIds.length||rows.some(function(row){return !row.sourceSnapshotKey;}))){
+      global.alert('일부 매물의 상태를 확인할 수 없습니다. 목록을 다시 확인해 주세요.');return false;
+    }
     if(!rows.length||rows.some(function(row){return !row.sourceSnapshotKey;}))return false;
     if(next==='계약완료'&&!global.confirm(rows.length===1?'정말 거래완료 하시겠습니까?':'선택한 '+rows.length+'개 매물을 정말 거래완료 하시겠습니까?'))return false;
     var share=next==='확인'?global.JSVisitKakaoShareV101?.capture(rows):null,end=beginVerificationBatchV210(),saved=[],failed=[],cursor=0;

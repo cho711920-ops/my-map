@@ -1984,11 +1984,18 @@ function queueVerificationSaveV210(account, payload) {
 
 async function markSelectedVerificationV160(state, onlyIds, holdReason) {
   if (!['보류','확인','미확인'].includes(state)) return false;
-  if (onlyIds && (!Array.isArray(onlyIds) || onlyIds.length!==1 || !String(onlyIds[0]||'').trim())) return false;
+  if (onlyIds) {
+    if (!Array.isArray(onlyIds) || !onlyIds.length || onlyIds.some(function(id){return !String(id||'').trim();})) return false;
+    onlyIds=Array.from(new Set(onlyIds.map(function(id){return String(id).trim();})));
+  }
   if (window.JSQueryListingsV152?.active?.()) return window.JSQueryListingsV152.setSelectedStateV225(state,onlyIds,holdReason);
   if (window.JSQueryListingsV152?.guardSelected?.(function(){markSelectedVerificationV160(state,onlyIds,holdReason);})) return false;
-  var targets=(onlyIds ? allItems.filter(function(item){return String(item.propertyId)===String(onlyIds[0]);}) : getSelectedPrintItems()).filter(function(item){return !isDone(item);});
+  var wanted=onlyIds?new Set(onlyIds):null;
+  var targets=(wanted ? allItems.filter(function(item){return wanted.has(String(item.propertyId).trim());}) : getSelectedPrintItems()).filter(function(item){return !isDone(item);});
   if (!targets.length) {alert('처리할 매물을 선택해 주세요.');return false;}
+  if (wanted?.size>1 && (targets.length!==wanted.size || new Set(targets.map(function(item){return String(item.propertyId).trim();})).size!==wanted.size)) {
+    alert('일부 매물의 상태를 확인할 수 없습니다. 목록을 다시 확인해 주세요.');return false;
+  }
   if (targets.some(function(item){return doneTogglePendingKeys[actionSelectionKeyV660(item)];})) return false;
   var accountV160=String(window.JSAuthenticatedAccountEmail||'').trim().toLowerCase();
   var failed=[],saved=[],share=state==='확인'?window.JSVisitKakaoShareV101?.capture(targets):null;
