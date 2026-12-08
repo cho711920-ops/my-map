@@ -37,11 +37,11 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <link rel="preload" as="script" href="https://dapi.kakao.com/v2/maps/sdk.js?appkey=5aac168af365fa2024b4fd331bcf9463&amp;libraries=services&amp;autoload=false" fetchpriority="low">
 <!-- Public code downloads overlap authentication; templates still control execution. -->
 <link rel="preload" as="script" href="js/data-access-v6.js?v=6.0.3-earliest-warmup&amp;snapshot-revision-v1=1" fetchpriority="low">
-<link rel="preload" as="script" href="js/initial-listings-cache-v1.js?v=1.2.0-full-snapshot-hold-note" fetchpriority="low">
+<link rel="preload" as="script" href="js/initial-listings-cache-v1.js?v=1.2.0-full-snapshot" fetchpriority="low">
 <link rel="preload" as="script" href="js/query-collection-v152.js?v=152" fetchpriority="low">
 <link rel="preload" as="script" href="js/query-preview-v154.js?v=154" fetchpriority="low">
 <link rel="preload" as="script" href="js/query-thumbnails-v159.js?v=159" fetchpriority="low">
-<link rel="preload" as="script" href="js/query-startup-v152.js?v=153-hold-note" fetchpriority="low">
+<link rel="preload" as="script" href="js/query-startup-v152.js?v=153" fetchpriority="low">
 <template id="jsAuthenticatedHeadAssets">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://img.kr.gcp-karroter.net">
@@ -53,8 +53,8 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <script src="js/query-collection-v152.js?v=152"></script>
 <script src="js/query-preview-v154.js?v=154"></script>
 <script src="js/data-access-v6.js?v=6.0.3-earliest-warmup&amp;snapshot-revision-v1=1"></script>
-<script src="js/query-startup-v152.js?v=153-hold-note"></script>
-<script data-auth-critical src="js/initial-listings-cache-v1.js?v=1.2.0-full-snapshot-hold-note"></script>
+<script src="js/query-startup-v152.js?v=153"></script>
+<script data-auth-critical src="js/initial-listings-cache-v1.js?v=1.2.0-full-snapshot"></script>
 <script src="js/query-thumbnails-v159.js?v=159"></script>
 <script src="js/query-numeric-v177.js"></script>
 <script src="js/phone-device-v1.js?v=2.0.0-desktop-fit"></script>
@@ -89,7 +89,7 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <link rel="stylesheet" href="css/handheld-orientation-v1.css?v=1.1.0-phone-wide-fit">
 <link rel="stylesheet" href="css/handheld-detail-landscape-v1.css?v=1.0.0">
 <link rel="stylesheet" href="css/landscape-desktop-fit-v1.css?v=1.0.0">
-<link rel="stylesheet" href="css/map-professional-v1.css?v=1.0.4">
+<link rel="stylesheet" href="css/map-professional-v1.css?v=1.0.3">
 <link rel="stylesheet" href="css/current-location-v96.css?v=1.0.1">
 <link rel="stylesheet" href="css/sale-professional-v2.css?v=2.0.0">
 <link rel="stylesheet" href="css/sale-review-enhancements-v8.css?v=8.0.0">
@@ -107,7 +107,7 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <link rel="stylesheet" href="css/selected-listing-merge-v99.css?v=1">
 <link rel="stylesheet" href="css/visit-kakao-share-v101.css?v=1">
 <link rel="stylesheet" href="css/lease-list-design-v280.css?v=280">
-<link rel="stylesheet" href="css/lease-card-actions-v283.css?v=333">
+<link rel="stylesheet" href="css/lease-card-actions-v283.css?v=283">
 <link rel="stylesheet" href="css/customer-shortcut-v287.css?v=312">
 <link rel="stylesheet" href="css/held-listing-search-v299.css?v=299">
 </template>
@@ -844,8 +844,8 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <script data-auth-critical src="js/sale-dossier-v9.js?v=9.0.0"></script>
 <script data-auth-critical src="js/sale-review-v10.js?v=10.0.0"></script>
 <script data-auth-critical src="js/sale-review-flow-v12.js?v=12.0.0"></script>
-<script data-auth-critical src="js/lease-card-actions-v283.js?v=333"></script>
-<script data-auth-critical src="js/script.js?v=6.10.8-favorite-property-id-hold-note&amp;full-list-cache-v2=1&amp;polygon-filter-v661=1&amp;trade-market-v1=1&amp;sale-metrics-v1=3&amp;new-listing-periods-v1=1&amp;completed-restore-v1=1&amp;zero-range-favorite-folder-v1=1&amp;search-select-all-v824=1&amp;handheld-layout-v1=1&amp;roadview-sdk-retry-v1=1&amp;roadview-coordinates-v52=1&amp;list-action-selection-v54=1"></script>
+<script data-auth-critical src="js/lease-card-actions-v283.js?v=283"></script>
+<script data-auth-critical src="js/script.js?v=6.10.8-favorite-property-id&amp;full-list-cache-v2=1&amp;polygon-filter-v661=1&amp;trade-market-v1=1&amp;sale-metrics-v1=3&amp;new-listing-periods-v1=1&amp;completed-restore-v1=1&amp;zero-range-favorite-folder-v1=1&amp;search-select-all-v824=1&amp;handheld-layout-v1=1&amp;roadview-sdk-retry-v1=1&amp;roadview-coordinates-v52=1&amp;list-action-selection-v54=1"></script>
 <script data-auth-critical src="js/held-listing-search-v299.js?v=299"></script>
 <script data-auth-critical src="js/map-list-panel-v1.js?v=1.0.0"></script>
 <script data-auth-critical src="js/building-registry-core-v164.js?v=164"></script>
@@ -873,7 +873,7 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <script src="js/ai-visit-ui-v6.js?v=6.0.0"></script>
 <script src="js/ai-visit-session-v6.js?v=6.4.40-location-privacy&amp;cloud-cas-v1=1&amp;cloud-dirty-v1=1"></script>
 <script data-auth-critical src="js/map-tile-recovery-v105.js?v=1"></script>
-<script data-auth-critical src="js/map.js?v=8.2.22-full-initial-render-hold-note&amp;admin-selection-v1=2&amp;full-list-cache-v2=1&amp;polygon-filter-v661=1&amp;trade-market-v1=1&amp;map-listing-count-v825=1&amp;snapshot-revision-v1=1"></script>
+<script data-auth-critical src="js/map.js?v=8.2.22-full-initial-render&amp;admin-selection-v1=2&amp;full-list-cache-v2=1&amp;polygon-filter-v661=1&amp;trade-market-v1=1&amp;map-listing-count-v825=1&amp;snapshot-revision-v1=1"></script>
 <script data-auth-critical src="js/map-quick-tools-v657.js?v=6.5.14-view-switches&amp;polygon-filter-v661=1&amp;new-listing-periods-v1=1"></script>
 <script data-auth-critical src="js/current-location-v96.js?v=1.0.0"></script>
 <script src="js/map-site-tools-v313.js?v=2"></script>
