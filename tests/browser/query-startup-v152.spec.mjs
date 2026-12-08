@@ -585,6 +585,32 @@ test('contact green stays consistent through summary/full rendering without extr
   await expect(page.locator('#list .item[data-property-id="FIXTURE-LEASE-1"] .item-contact-button-v654')).toHaveClass(/has-contacts/);
 });
 
+test('an empty verified contact result replaces a stale green summary without looking at other listings',async({page,context})=>{
+  await page.setViewportSize({width:900,height:600});
+  const state=await setup(page,context),item=state.masters[0];
+  item.source='공실박스';
+  item.displayValuePresence={contactsV224:true};
+  item.collectedContactsV227=[{role:'임대인',phone:'9'.repeat(46)}];
+  state.ads.get(item.propertyId)[0].source='공실박스';
+  state.ads.get(item.propertyId)[0].contactCount=4;
+  item.gongsilContactCountV8=4;
+  const release=state.holdPoints(()=>true),loading=state.load();
+  const button=page.locator('#list .item[data-property-id="FIXTURE-LEASE-1"] .item-contact-button-v654');
+  try{
+    await expect(button).toHaveClass(/has-contacts/);
+    expect(state.phoneReads).toEqual([]);
+    await button.click();
+    const popup=page.locator('#listContactModalV654');
+    await expect(popup.locator('.list-contact-empty-v654')).toBeVisible();
+    await expect(popup.locator('a[href^="tel:"]')).toHaveCount(0);
+    await popup.getByRole('button',{name:'닫기',exact:true}).click();
+    await expect(button).toHaveClass(/no-contacts/);
+    await page.evaluate(()=>showList(currentItems));
+    await expect(button).toHaveClass(/no-contacts/);
+    expect(state.phoneReads).toEqual(['FIXTURE-LEASE-1']);
+  }finally{release();await loading;}
+});
+
 test('contact presence follows a new exact-parent proof without waiting for phone or editable master reads',async({page,context})=>{
   await page.setViewportSize({width:900,height:600});
   const state=await setup(page,context),item=state.masters.find(i=>i.propertyId==='FIXTURE-LEASE-1');
@@ -907,8 +933,8 @@ test('hold saves only the selected master state, survives reload and can return 
     host.remove();return result;
   });
   expect(labels).toEqual([
-    {label:'주거',name:'주거용 보류',phone:false,digits:'1',separated:true,small:true},
-    {label:'주거',name:'주거용 보류',phone:true,digits:'2',separated:true,small:true},
+    {label:'주거용',name:'주거용 보류',phone:false,digits:'1',separated:true,small:true},
+    {label:'주거용',name:'주거용 보류',phone:true,digits:'2',separated:true,small:true},
     {label:'',name:'',phone:false,digits:'2',separated:true,small:true}
   ]);
   const mixed=await page.evaluate(()=>{
@@ -3249,7 +3275,7 @@ test('v283 per-card state popup saves only its master, preserves a different sel
    await popup.getByRole('button',{name:'주거용',exact:true}).click();
    await expect.poll(()=>state.masters[0].holdReason).toBe('residential');
    await expect(page.locator('#map .cluster-phone-check-v327')).toHaveCount(0);
-   await expect(page.locator('#map .cluster-residential-v330')).toHaveText('주거');
+   await expect(page.locator('#map .cluster-residential-v330')).toHaveText('주거용');
    await expect(card.locator('.lease-state-button-v283')).toHaveAttribute('aria-label',/주거용/);
    expect(state.mutations.at(-1)).toMatchObject({holdReason:'residential',expectedHoldReason:'phone'});
    await neighbor.locator('.action-select-check').setChecked(true);

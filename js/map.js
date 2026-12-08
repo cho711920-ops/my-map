@@ -3676,7 +3676,7 @@ function buildClusterOverlayContentV655(cluster, classNames) {
   }
   if (hasResidential) {
     classes += " has-cluster-residential-v330";
-    badges += '<span class="cluster-residential-v330" role="img" aria-label="주거용 보류" title="주거용 보류">주거</span>';
+    badges += '<span class="cluster-residential-v330" role="img" aria-label="주거용 보류" title="주거용 보류">주거용</span>';
   }
   return '<div class="' + classes + '"' + densityStyle + yieldAttributesV185 +
     ' onclick="openCluster(\'' + encodeURIComponent(cluster.key) + '\')">' + count + badges + '</div>';

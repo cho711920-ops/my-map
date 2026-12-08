@@ -5551,20 +5551,17 @@ function rememberListContactPresenceV224(item, present) {
   listContactPresenceV224.set(key, !!present);
 }
 function listContactAvailableV224(item) {
-  var contacts = extractListContactsV650(item,{withoutBuilding:true});
-  var hasContacts = contacts.length > 0 || Number(item && item.gongsilContactCountV8) > 0;
   var common = !!window.JSBuildingRegistryV164?.contactFor(item);
   var key = listContactPresenceKeyV224(item);
+  if (key && listContactPresenceV224.has(key)) return listContactPresenceV224.get(key) || common;
   if (item?.queryRowV152 && typeof item.displayValuePresence?.contactsV224 === 'boolean') {
-    rememberListContactPresenceV224(item,item.displayValuePresence.contactsV224);
     return item.displayValuePresence.contactsV224 || common;
   }
-  if (item && !item.queryRowV152 && Object.prototype.hasOwnProperty.call(item, 'memo')) rememberListContactPresenceV224(item, hasContacts);
-  if (key && listContactPresenceV224.has(key)) return listContactPresenceV224.get(key) || hasContacts || common;
-  return hasContacts || common;
+  return extractListContactsV650(item,{withoutBuilding:true}).length > 0 || Number(item && item.gongsilContactCountV8) > 0 || common;
 }
 function refreshListContactPresenceV224(item) {
-  var own = extractListContactsV650(item,{withoutBuilding:true}).length > 0 || Number(item.gongsilContactCountV8) > 0;
+  var own = extractListContactsV650(item,{withoutBuilding:true}).length > 0 ||
+    filterRemovedTenantContactsV255(item,normalizeLinkedGongsilContactsV8(item.gongsilContactsV8)).length > 0;
   rememberListContactPresenceV224(item, own);
   var present = own || !!window.JSBuildingRegistryV164?.contactFor(item);
   document.querySelectorAll('#list .item[data-property-id]').forEach(function(card) {
@@ -5593,6 +5590,7 @@ function applyLinkedContactResultV8(item, result) {
   item.gongsilContactsV8 = Array.isArray(result && result.contacts) ? result.contacts : [];
   item.gongsilContactsLoadedV8 = true;
   item.gongsilContactCountV8 = Number(result && result.contactCount) || item.gongsilContactsV8.length;
+  refreshListContactPresenceV224(item);
 }
 
 function prefetchListContactPopupV654(encodedTarget) {

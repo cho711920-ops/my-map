@@ -567,6 +567,12 @@ async function unifiedListings(env, listingIds = null, onReadPage = null, deferP
       ${originalAddressDisclosureSql()} AS address_disclosure,
       ${originalLandMetadataSql()} AS naver_land_metadata_json,
       CASE WHEN source='공실박스' THEN json_extract(raw_json, '$.list.Photos') END AS gongsil_photos_json,
+      CASE WHEN source='공실박스' THEN (SELECT COUNT(*) FROM listing_contacts c
+        WHERE c.source_id=listing_sources.id AND c.listing_id=listing_sources.listing_id AND c.status<>'deleted'
+          AND c.normalized_phone NOT GLOB '*[^0-9]*'
+          AND ((length(c.normalized_phone)=9 AND c.normalized_phone LIKE '02%')
+            OR (length(c.normalized_phone)=10 AND c.normalized_phone LIKE '0%')
+            OR (length(c.normalized_phone)=11 AND c.normalized_phone LIKE '010%'))) END AS valid_contact_count,
       CASE WHEN json_extract(list_snapshot_json, '$.tradeType')='sale' THEN
         COALESCE(json_extract(raw_json, '$.saleRaw.detailInfo.spaceInfo.floorInfo'), json_extract(raw_json, '$.saleRaw.spaceInfo.floorInfo')) END AS naver_floor_info_json,
       CASE WHEN json_extract(list_snapshot_json, '$.tradeType')='sale' THEN ${originalSaleMeasurementsSql()} END AS sale_measurements_json,
@@ -640,6 +646,7 @@ async function unifiedListings(env, listingIds = null, onReadPage = null, deferP
           });
           original.thumbnail = actualImages[0] || "";
           original.photoCount = actualImages.length;
+          original.contactCount = Number(row.valid_contact_count) || 0;
         }
         const propertyId = clean(row.listing_id || original.propertyId);
         if (!propertyId) continue;
@@ -904,23 +911,21 @@ async function listingContacts(env, propertyId) {
   const result = await env.DB.prepare(`SELECT c.id, c.role, c.name, c.phone, c.normalized_phone, c.status,
     c.first_seen_at, c.last_seen_at FROM listing_contacts c
     JOIN listing_sources s ON s.id = c.source_id
-    WHERE c.listing_id = ?1 AND c.status <> 'deleted' AND s.source = '공실박스'
+    WHERE c.listing_id = ?1 AND c.status <> 'deleted' AND s.source = '공실박스' AND s.listing_id=c.listing_id
       AND NOT EXISTS (
         SELECT 1 FROM listing_data_quality_holds quality_hold
         WHERE quality_hold.listing_id = c.listing_id
           AND quality_hold.state = 'open' AND quality_hold.blocks_publication = 1
       )
     ORDER BY c.rowid`).bind(propertyId).all();
-  const contacts = (result?.results || []).map((row) => ({
-    id: row.id,
-    role: row.role,
-    name: row.name,
-    phone: row.phone,
-    normalizedPhone: row.normalized_phone,
-    status: row.status,
-    firstSeen: row.first_seen_at,
-    lastSeen: row.last_seen_at
-  }));
+  const contacts = (result?.results || []).flatMap((row) => {
+    const phone = normalizeMemoContactPhone(row.normalized_phone) || normalizeMemoContactPhone(row.phone);
+    if (!phone) return [];
+    return [{
+      id: row.id, role: row.role, name: row.name, phone, normalizedPhone: phone.replace(/\D/g, ""),
+      status: row.status, firstSeen: row.first_seen_at, lastSeen: row.last_seen_at
+    }];
+  });
   return { ok: true, action: "unifiedListingContacts", propertyId, contactCount: contacts.length, contacts };
 }
 

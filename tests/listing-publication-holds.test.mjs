@@ -168,6 +168,28 @@ test("phone card is exact-ID, proof-checked, small, read-only and retains manual
   }finally{sqlite.close();}
 });
 
+test("linked contact counts and the popup reject stored tokens and another master's numbers", async () => {
+  const {sqlite,env}=database(),user={email:'reader@example.test',role:'member'};
+  try {
+    sqlite.exec(`UPDATE listing_sources SET active=1,missing_count=0,
+      list_snapshot_json=json_set(list_snapshot_json,'$.contactCount',4) WHERE id='G-P-visible';
+      INSERT INTO listing_contacts(id,listing_id,source_id,role,phone,normalized_phone,status)
+      VALUES ('bad','P-visible','G-P-visible','임','${'9'.repeat(46)}','${'9'.repeat(46)}','active'),
+        ('mismatch','P-visible','G-P-resolved','세','010-7777-4444','01077774444','active'),
+        ('removed','P-visible','G-P-visible','세','010-9999-5555','01099995555','deleted');`);
+    const linked=await handleD1GetAction(env,user,{action:'unifiedListingContacts',propertyId:'P-visible'});
+    const contactCount=async()=>{
+      const unified=await handleD1GetAction(env,user,{action:'unifiedListings'});
+      return unified.groups['P-visible'].find(row=>row[unified.fields.indexOf('source')]==='공실박스')[unified.fields.indexOf('contactCount')];
+    };
+    assert.deepEqual(linked.contacts.map(contact=>contact.id),['C-P-visible']);
+    assert.equal(await contactCount(),1);
+    sqlite.exec("UPDATE listing_contacts SET status='deleted' WHERE id='C-P-visible'");
+    assert.equal((await handleD1GetAction(env,user,{action:'unifiedListingContacts',propertyId:'P-visible'})).contactCount,0);
+    assert.equal(await contactCount(),0);
+  } finally {sqlite.close();}
+});
+
 test("open publication holds are absent from every public listing read path", async () => {
   const { sqlite, env } = database();
   const user = { email: "reader@example.test", role: "member" };
