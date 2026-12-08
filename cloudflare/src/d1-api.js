@@ -280,7 +280,7 @@ export async function buildD1SheetCsv(env, consumeChunk = null, leaseOnly = fals
     "연락처목록", "준공연도", "승강기", "사용승인일", "건축물확인일", "건축물상태", "등록시각",
     "최종수집시각", "위도", "경도"
   ];
-  header.push("엘리베이터최대정원", "거래유형", "매매구분", "매매가", "매매상세", "원본연결키", "원본공개상태");
+  header.push("엘리베이터최대정원", "거래유형", "매매구분", "매매가", "매매상세", "원본연결키", "원본공개상태", "보류사유");
   const chunks = [];
   const emit = async text => { if (consumeChunk) await consumeChunk(text + "\r\n"); else chunks.push(text); };
   await emit(header.map(csvCell).join(","));
@@ -290,7 +290,7 @@ export async function buildD1SheetCsv(env, consumeChunk = null, leaseOnly = fals
     property_id, source_url, contacts_json, building_year, building_elevators,
     building_approval_date, building_info_checked_at, building_info_status, registration_at,
     last_collected_at, latitude, longitude, building_elevator_capacity,
-    trade_type, sale_category, sale_price, sale_details_json,
+    trade_type, sale_category, sale_price, sale_details_json, hold_reason,
     ${sourceSnapshotProofSql()} AS source_snapshot_proof`, "listings", `status <> 'deleted'
       ${leaseOnly ? "AND COALESCE(trade_type,'lease')<>'sale'" : saleOnlyV152 ? "AND trade_type='sale'" : ""}
       AND ${publicMasterSourcesWhereSql("listings")}
@@ -313,7 +313,8 @@ function sheetCsvRow(row) {
     row.source_url, row.contacts_json, row.building_year, row.building_elevators,
     row.building_approval_date, row.building_info_checked_at, row.building_info_status,
     row.registration_at, row.last_collected_at, row.latitude, row.longitude, row.building_elevator_capacity,
-    row.trade_type, row.sale_category, row.sale_price, row.sale_details_json, row.source_snapshot_key, row.source_availability_v129
+    row.trade_type, row.sale_category, row.sale_price, row.sale_details_json, row.source_snapshot_key, row.source_availability_v129,
+    row.status === "보류" ? row.hold_reason : ""
   ].map(csvCell).join(",");
 }
 
@@ -330,7 +331,7 @@ async function listingChanges(env, query) {
       property_id, source_url, contacts_json, building_year, building_elevators,
       building_approval_date, building_info_checked_at, building_info_status, registration_at,
       last_collected_at, latitude, longitude, building_elevator_capacity,
-      trade_type, sale_category, sale_price, sale_details_json,
+      trade_type, sale_category, sale_price, sale_details_json, hold_reason,
       ${sourceSnapshotProofSql()} AS source_snapshot_proof
     FROM listings WHERE property_id IN (${placeholders}) AND status<>'deleted' AND property_id<>''
       AND ${publicMasterSourcesWhereSql("listings")}
@@ -1769,6 +1770,23 @@ async function updateProperty(env, user, body, completion = null) {
   const investmentProofV235=before.source_snapshot_proof;
   if(autoInvestmentV235)await hashSourceSnapshotRows([before]);
   const { value, changes } = propertyEditPatchV1(before, body);
+  const beforeHoldReason = before.status === "보류" ? clean(before.hold_reason) : "";
+  if (Object.hasOwn(body, "holdReason")) {
+    if (!["phone", "other"].includes(body.holdReason) || !["", "phone", "other"].includes(body.expectedHoldReason) ||
+        body.updated?.state !== "보류" ||
+        before.trade_type === "sale" || before.status === "계약완료") {
+      throw Object.assign(new Error("이 매물에 적용할 보류 사유를 확인해 주세요."), { statusCode: 400 });
+    }
+    const originalState = clean(body.originalValues[12]) || "active";
+    const currentState = clean(before.status) || "active";
+    if (currentState !== originalState || beforeHoldReason !== body.expectedHoldReason) throw propertyEditConflictV1();
+    value.holdReason = body.holdReason;
+  } else if (beforeHoldReason && changes.some(entry => entry.key === "state")) {
+    value.holdReason = "";
+  }
+  if (Object.hasOwn(value, "holdReason") && value.holdReason !== clean(before.hold_reason)) {
+    changes.push({ key: "holdReason", column: "hold_reason", value: value.holdReason });
+  }
   const saleEdit = body.saleEdit != null;
   if (before.trade_type === "sale" && changes.some(c => ["deposit","rent","fee","premium","area"].includes(c.key))) {
     throw Object.assign(new Error("매매 매물은 매매정보 수정창에서 금액·면적을 수정해 주세요."), { statusCode: 400 });
@@ -1794,7 +1812,8 @@ async function updateProperty(env, user, body, completion = null) {
     title: before.title, room: before.room, deposit: before.deposit, monthly_rent: before.monthly_rent,
     maintenance_fee: before.maintenance_fee, premium: before.premium, area_m2: before.area_m2,
     landlord_phone: before.landlord_phone, tenant_phone: before.tenant_phone,
-    operating_memo: before.operating_memo, contacts_json: before.contacts_json, status: before.status
+    operating_memo: before.operating_memo, contacts_json: before.contacts_json, status: before.status,
+    hold_reason: beforeHoldReason
   };
   if (saleEdit) Object.assign(beforeHistory, { sale_price: before.sale_price, sale_category: before.sale_category, sale_details_json: before.sale_details_json });
   const afterHistory = {
@@ -1839,7 +1858,7 @@ async function updateProperty(env, user, body, completion = null) {
   // Some collection paths intentionally don't increment version. Compare the
   // values used for this decision as well, inside the same atomic UPDATE.
   for (const column of [...new Set(propertyEditFieldsV1().map((entry) => entry[1])
-    .concat(["contacts_json", "main_source", "building_name", "trade_type"], saleEdit ? ["sale_price","sale_category","sale_details_json"] : []))]) {
+    .concat(["contacts_json", "main_source", "building_name", "trade_type", "hold_reason"], saleEdit ? ["sale_price","sale_category","sale_details_json"] : []))]) {
     checks.push(`${column} IS ${bind(before[column])}`);
   }
   if(autoInvestmentV235)checks.push(`${sourceSnapshotProofSql()} IS ${bind(investmentProofV235)}`);

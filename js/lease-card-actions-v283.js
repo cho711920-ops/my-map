@@ -25,13 +25,26 @@
     if(!id||!leaseMode()||global.isDone?.(item))return;
     var dialog=popup(card,anchor,'매물 상태 변경');
     var choices=document.createElement('div');choices.className='lease-state-choices-v283';
+    function saveState(state,holdReason){
+      if(!card.isConnected||card.inert||String(card.__listItemV132?.propertyId)!==id||account()!==who||!leaseMode()){dialog.close();return;}
+      choices.querySelectorAll('button').forEach(function(b){b.disabled=true;});dialog.close();
+      Promise.resolve(global.markSelectedVerificationV160(state,[id],holdReason)).catch(function(error){console.warn('매물 상태 변경 확인 필요',error.message);global.alert('상태 저장 결과를 확인해 주세요.');});
+    }
+    function showHoldReasons(){
+      dialog.setAttribute('aria-label','보류 사유 선택');
+      dialog.querySelector('h2').textContent='보류 사유 선택';
+      choices.replaceChildren();
+      [['phone','전화번호 확인필요'],['other','기타']].forEach(function(entry){
+        var button=document.createElement('button');button.type='button';button.textContent=entry[1];
+        button.dataset.holdReason=entry[0];
+        if(global.listingHoldReasonV327(item)===entry[0])button.setAttribute('aria-current','true');
+        button.addEventListener('click',function(){saveState('보류',entry[0]);});choices.append(button);
+      });
+      choices.firstElementChild.focus({preventScroll:true});
+    }
     [['확인','임장완료'],['보류','보류'],['미확인','미확인으로 변경']].forEach(function(entry){
       var button=document.createElement('button');button.type='button';button.textContent=entry[1];button.dataset.stateV283=entry[0];
-      button.addEventListener('click',function(){
-        if(!card.isConnected||card.inert||card.__listItemV132?.propertyId!==item.propertyId||account()!==who||!leaseMode()){dialog.close();return;}
-        choices.querySelectorAll('button').forEach(function(b){b.disabled=true;});dialog.close();
-        Promise.resolve(global.markSelectedVerificationV160(entry[0],[id])).catch(function(error){console.warn('매물 상태 변경 확인 필요',error.message);global.alert('상태 저장 결과를 확인해 주세요.');});
-      });choices.append(button);
+      button.addEventListener('click',entry[0]==='보류'?showHoldReasons:function(){saveState(entry[0]);});choices.append(button);
     });dialog.append(choices);dialog.showModal();
   }
   var addressClick=null,copyVersion=0,copyNoticeTimer=0;
@@ -152,7 +165,10 @@
     if(source&&edit&&source.nextElementSibling!==edit)left.insertBefore(source,edit);
     var done=!!global.isDone?.(item),held=!!global.isHeldListingV160?.(item),confirmed=!!global.isConfirmedVisitItem?.(item)||(!global.isFieldVisitItem?.(item)&&!!global.isGongsilBoxItem?.(item));
     state.textContent=done?'계약완료':held?'보류':confirmed?'확인':'미확인';state.dataset.stateV283=state.textContent;state.disabled=done;
-    state.setAttribute('aria-label',state.textContent+' · 매물 상태 변경');state.setAttribute('aria-haspopup','dialog');
+    var holdReason=held?global.listingHoldReasonV327(item):'';
+    var holdLabel=holdReason==='phone'?' · 전화번호 확인필요':holdReason==='other'?' · 기타':'';
+    state.title=holdReason?state.textContent+holdLabel:'';
+    state.setAttribute('aria-label',state.textContent+holdLabel+' · 매물 상태 변경');state.setAttribute('aria-haspopup','dialog');
   }
   global.addEventListener('js-listing-trade-mode-change',close);
   global.JSLeaseCardActionsV283={decorate:decorate,close:close};

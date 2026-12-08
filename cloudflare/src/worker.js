@@ -498,7 +498,8 @@ function verificationStateOnlyV210(body, result = {}) {
     !result.fullReload && !result.sourceLinksChanged && String(body?.key?.propertyId || "") === String(result.propertyId || "") &&
     Array.isArray(body.editedFields) && body.editedFields.length === 1 && body.editedFields[0] === "state" &&
     body.updated && Object.keys(body.updated).length === 1 && ["보류","확인","미확인"].includes(body.updated.state) &&
-    result.updated?.state === body.updated.state && Array.isArray(result.changedFields) && result.changedFields.every(field => field === "status");
+    result.updated?.state === body.updated.state && Array.isArray(result.changedFields) &&
+    result.changedFields.every(field => field === "status" || field === "hold_reason");
 }
 
 function mutationCacheKeys(body, result = {}) {

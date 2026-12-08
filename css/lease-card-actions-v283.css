@@ -156,6 +156,10 @@ html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v2
 .lease-popup-v283 .lease-popup-close-v283 { width:36px; height:36px; border:0; border-radius:6px; font-size:24px; background:#f2f5f8; cursor:pointer; }
 .lease-popup-v283 .lease-state-choices-v283 { display:grid; gap:8px; }
 .lease-popup-v283 .lease-state-choices-v283 > button { display:block!important; width:100%!important; min-height:42px!important; padding:8px 12px!important; border:1px solid #dce5ee!important; border-radius:6px!important; background:#f8fafc!important; color:#34526c!important; font-size:14px!important; text-align:left; cursor:pointer; }
+.lease-popup-v283 .lease-state-choices-v283 > button[aria-current="true"] {
+  border-color:#a6c7ee!important; background:#ecf5ff!important; color:#0756a6!important;
+}
+.lease-popup-v283 .lease-state-choices-v283 > button[data-hold-reason] { min-height:44px!important; }
 .lease-popup-v283 .item-action-icon-v662 { display:none; }
 .lease-popup-v283 [data-state-v283="확인"] { color:#187451!important; background:#e8f7ef!important; }
 .lease-popup-v283 [data-state-v283="보류"] { color:#965e13!important; background:#fff0db!important; }

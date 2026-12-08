@@ -315,6 +315,7 @@ function listingChangeRowToItemV683(row, index) {
     lastCollectedAt: clean(row.last_collected_at),
     sourceSnapshotKey: clean(row.source_snapshot_key),
     sourceAvailabilityV129: clean(row.source_availability_v129),
+    holdReason: clean(row.hold_reason),
     tradeType: clean(row.trade_type) || "lease",
     saleCategory: clean(row.sale_category),
     salePrice: row.sale_price === null || row.sale_price === "" ? null : Number(row.sale_price),
@@ -2799,6 +2800,7 @@ function loadSheet(isAuto, forceRefresh, originalsRecoveryAttempt, expectedRevis
           saleDetails: parseDirectSaleDetailsV1(c[31]),
           sourceSnapshotKey: clean(c[32]),
           sourceAvailabilityV129: clean(c[33]),
+          holdReason: clean(c[34]),
           sheetRow: i + 1,
           latlng: null
         };
@@ -3658,7 +3660,13 @@ function buildClusterOverlayContentV655(cluster, classNames) {
 
   if (cluster && cluster.worldGrid) classes += " world-grid-cluster-v690";
   var densityStyle = typeof window !== "undefined" && window.JSMapClusterVisualV1 ? window.JSMapClusterVisualV1.style(cluster) : "";
-  return '<div class="' + classes + '"' + densityStyle + yieldAttributesV185 + ' onclick="openCluster(\'' + encodeURIComponent(cluster.key) + '\')">' + count + '</div>';
+  var needsPhone = cluster.items.some(function(item) {
+    return item.state === "보류" && listingHoldReasonV327(item) === "phone";
+  });
+  var phoneBadge = needsPhone ? '<span class="cluster-phone-check-v327" role="img" aria-label="전화번호 확인필요" title="전화번호 확인필요">' +
+    buildCardActionIconV662("phone") + '</span>' : "";
+  return '<div class="' + classes + (needsPhone ? ' has-cluster-phone-check-v327' : '') + '"' + densityStyle + yieldAttributesV185 +
+    ' onclick="openCluster(\'' + encodeURIComponent(cluster.key) + '\')">' + count + phoneBadge + '</div>';
 }
 
 // Display-only, using the exact same advertised gross-rent calculation as cards.

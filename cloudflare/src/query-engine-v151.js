@@ -26,7 +26,10 @@ function summary(item,forFinalize=false,narrowSale=false) {
   }
   return result;
 }
-function contactHintV224(item,runtime){return {...item,displayValuePresence:{...item.displayValuePresence,contactsV224:runtime.contactsAvailableV224(item)}};}
+function contactHintV224(item,runtime){
+  return {...item,displayValuePresence:{...item.displayValuePresence,contactsV224:runtime.contactsAvailableV224(item),
+    ...(item.state==='보류'&&item.holdReason?{holdReason:item.holdReason}:{})}};
+}
 export function querySnapshotInventoryV151(items,metadata) {
   const byId=new Map(),internalToPublic=new Map(),byPublic=new Map();
   for(const item of items) {

@@ -167,12 +167,13 @@ test('v283 lease selection toolbar exposes print before pale-red merge while sal
 test('v283 legacy state popup does not borrow the checked neighbor as its write target',async({page,context,isMobile})=>{
  await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
  const writes=[];
- await page.route('**/api/data',async route=>{if(route.request().method()!=='POST')return route.fallback();const body=route.request().postDataJSON();if(body.action!=='updateProperty')return route.fallback();writes.push(body);return route.fulfill({json:{ok:true,persisted:true,queued:false,propertyId:body.key.propertyId,updated:body.updated}});});
+ await page.route('**/api/data',async route=>{if(route.request().method()!=='POST')return route.fallback();const body=route.request().postDataJSON();if(body.action!=='updateProperty')return route.fallback();writes.push(body);return route.fulfill({json:{ok:true,persisted:true,queued:false,propertyId:body.key.propertyId,updated:{...body.updated,holdReason:body.holdReason}}});});
  await page.goto('/');await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');if(isMobile)await page.locator('[data-mobile-view="list"]').click();
  const before=await page.evaluate(()=>JSON.stringify(allItems.find(i=>i.propertyId==='FIXTURE-LEASE-2')));
  const first=page.locator('#list .item[data-property-id="FIXTURE-LEASE-1"]'),second=page.locator('#list .item[data-property-id="FIXTURE-LEASE-2"]');
  await second.locator('.action-select-check').check();const selected=await page.evaluate(()=>selectedPrintKeys.slice());
  await first.locator('.lease-state-button-v283').click();await page.locator('.lease-popup-v283').getByRole('button',{name:'보류',exact:true}).click();
+ await page.locator('.lease-popup-v283').getByRole('button',{name:'기타',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>allItems.find(i=>i.propertyId==='FIXTURE-LEASE-1').state)).toBe('보류');
  await expect(first.locator('.lease-state-button-v283')).toHaveText('보류');
  await expect(first.locator('.lease-state-button-v283')).toHaveCSS('background-color','rgb(255, 219, 170)');

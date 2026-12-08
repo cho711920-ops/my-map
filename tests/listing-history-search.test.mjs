@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
-import { handleD1GetAction, handleD1PostAction } from "../cloudflare/src/d1-api.js";
+import { buildD1SheetCsv, handleD1GetAction, handleD1PostAction } from "../cloudflare/src/d1-api.js";
 
 const user = { email: "owner@example.invalid", role: "owner" };
 
@@ -41,7 +41,8 @@ function fixture(t) {
   insertListing.run("b","test-124","다른 상가","다른 건물","대전 서구 괴정동 35","1층","확인","다른 메모",90);
   const insertHistory = db.prepare("INSERT INTO listing_history(listing_id,action,before_json,after_json) VALUES (?,?,?,?)");
   const add = (id, action, before, after) => Number(insertHistory.run(id, action, JSON.stringify(before), JSON.stringify(after)).lastInsertRowid);
-  return { db, add, get: params => handleD1GetAction(env, user, params), post: (body, actor=user) => handleD1PostAction(env, actor, body) };
+  return { db, add, get: params => handleD1GetAction(env, user, params), post: (body, actor=user) => handleD1PostAction(env, actor, body),
+    sheet: () => buildD1SheetCsv(env) };
 }
 
 test("history search finds older literal matches before pagination and filters by transitions into completed", async t => {
@@ -63,6 +64,36 @@ test("history search finds older literal matches before pagination and filters b
     assert.equal((await f.get({ ...query, search })).items[0].propertyId,"test-123");
   }
   assert.equal((await f.get({ ...query, search:"%" })).items.length,0);
+});
+
+test("a hold reason persists for one exact listing and is cleared when the listing leaves hold", async t => {
+  const f = fixture(t);
+  const original = Array(13).fill(null);
+  original[12] = "확인";
+  const request = { action:"updateProperty", key:{propertyId:"test-124"}, originalValues:original,
+    editedFields:["state"], updated:{state:"보류"}, holdReason:"phone", expectedHoldReason:"" };
+  const saved = await f.post(request);
+  assert.equal(saved.updated.holdReason,"phone");
+  assert.deepEqual(saved.changedFields,["status","hold_reason"]);
+  await assert.rejects(f.post(request),/다른 작업에서/);
+  assert.deepEqual((await f.get({action:"listingChanges",ids:"test-124"})).items.map(row=>row.hold_reason),["phone"]);
+  const sheet = await f.sheet();
+  assert.match(sheet.split("\r\n")[0],/보류사유$/);
+  assert.ok(sheet.split("\r\n").some(row=>row.includes("test-124")&&row.endsWith(",phone")));
+  original[12] = "보류";
+  await assert.rejects(f.post({...request,holdReason:"other"}),/다른 작업에서/);
+  const changed = await f.post({...request,holdReason:"other",expectedHoldReason:"phone"});
+  assert.deepEqual(changed.changedFields,["hold_reason"]);
+  await assert.rejects(f.post({...request,updated:{state:"미확인"}}),/보류 사유/);
+  const cleared = await f.post({action:"updateProperty",key:request.key,originalValues:original,
+    editedFields:["state"],updated:{state:"미확인"}});
+  assert.equal(cleared.updated.holdReason,"");
+  await assert.rejects(f.post({...request,holdReason:"phone",expectedHoldReason:"other"}),/다른 작업에서/);
+  const otherListing = f.db.prepare("SELECT status,hold_reason,operating_memo FROM listings WHERE id='a'").get();
+  assert.deepEqual({...otherListing},{status:"계약완료",hold_reason:"",operating_memo:"최신 메모"});
+  f.db.exec("UPDATE listings SET status='보류',hold_reason='phone' WHERE id='b'");
+  f.db.exec("UPDATE listings SET status='계약완료' WHERE id='b'");
+  assert.equal(f.db.prepare("SELECT hold_reason FROM listings WHERE id='b'").get().hold_reason,"");
 });
 
 test("reopening the latest contract completion preserves prices and notes and reconnects only eligible original sources", async t => {

@@ -29,7 +29,7 @@
     "sourceLink", "contactListRaw", "buildingYear", "buildingElevators",
     "buildingElevatorCapacity", "buildingApprovalDate", "buildingInfoCheckedAt",
     "buildingInfoStatus", "registrationAt", "lastCollectedAt", "latitude", "longitude",
-    "sheetRow", "key", "tradeType", "saleCategory", "salePrice", "saleDetails", "sourceSnapshotKey", "manualFinancialFieldsV106", "sourceAvailabilityV129"
+    "sheetRow", "key", "tradeType", "saleCategory", "salePrice", "saleDetails", "sourceSnapshotKey", "manualFinancialFieldsV106", "sourceAvailabilityV129", "holdReason"
   ];
 
   var UNIFIED_SIGNATURE_FIELDS = [
@@ -299,6 +299,7 @@
     });
     if (typeof receipt.memo === "string") patch.memo = receipt.memo;
     if (typeof receipt.state === "string") patch.state = receipt.state;
+    if (typeof patch.state === "string" && patch.state !== "보류") patch.holdReason = "";
     var contacts = receipt.contacts || updated.contacts;
     if (Array.isArray(contacts)) patch.contactListRaw = JSON.stringify(contacts);
     if (receipt.updated) {

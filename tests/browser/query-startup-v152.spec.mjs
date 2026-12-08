@@ -354,7 +354,7 @@ async function setup(page,context,settings={}){
     sourceSnapshotPropertyIds:Object.fromEntries(ids.map(id=>[id,id]))};}
   function raw(item){return {id:'internal-'+item.propertyId,property_id:item.propertyId,title:item.name,address:item.address,room:item.room,
     listing_type:item.type,status:item.state,main_source:item.source,deposit:item.deposit,monthly_rent:item.rent,maintenance_fee:item.fee,
-    premium:item.premium,area_m2:item.area,operating_memo:item.memo,trade_type:item.tradeType,sale_category:item.saleCategory||'',
+    premium:item.premium,area_m2:item.area,operating_memo:item.memo,hold_reason:item.holdReason||'',trade_type:item.tradeType,sale_category:item.saleCategory||'',
     sale_price:item.salePrice??null,sale_details_json:JSON.stringify(item.saleDetails||null),latitude:item.latitude,longitude:item.longitude,
     landlord_phone:item.landlordPhone||'',tenant_phone:item.tenantPhone||'',
     contacts_json:JSON.stringify(item.contacts||[]),
@@ -376,11 +376,16 @@ async function setup(page,context,settings={}){
       mutations.push(structuredClone(body));
       if(body.action==='updateProperty'){
         const id=body.key.propertyId,item=masters.find(item=>item.propertyId===id);Object.assign(item,body.updated);
+        const updated={...body.updated};
+        if(body.holdReason||item.holdReason&&body.updated.state&&body.updated.state!=='보류'){
+          updated.holdReason=body.holdReason||'';item.holdReason=updated.holdReason;
+          item.displayValuePresence={...item.displayValuePresence,holdReason:updated.holdReason};
+        }
         item.sourceSnapshotKey=hash(2);revision='after-save';
         const fields={rent:'monthly_rent',room:'room',fee:'maintenance_fee',premium:'premium',area:'area_m2',deposit:'deposit',landlordPhone:'landlord_phone'};
         const manual=(body.editedFields||[]).map(field=>fields[field]).filter(Boolean);
         ads.get(id).forEach(original=>{original.manualDisplayFields=manual.join(',');if(manual.includes('room')){original.room=item.room;original.floor=/지하|^-/.test(item.room)?-1:parseInt(item.room)||null;original.hasManualRoomOverride=true;}});
-        return route.fulfill({json:{ok:true,persisted:true,queued:false,propertyId:id,updated:body.updated,changedFields:manual}});
+        return route.fulfill({json:{ok:true,persisted:true,queued:false,propertyId:id,updated,changedFields:manual}});
       }
       if(body.action==='updatePropertyMemo'){
         const id=body.key?.propertyId||body.propertyId,item=masters.find(item=>item.propertyId===id);item.memo=body.memo;item.contacts=body.contacts||[];
@@ -839,11 +844,14 @@ test('hold saves only the selected master state, survives reload and can return 
   expect(state.mutations.at(-1).updated).toEqual({state:'보류'});expect(state.masters[1]).toEqual(beforeOther);
   expect(await page.evaluate(()=>getFieldVisitClusterClassV684({items:[{state:'보류'}]},false))).toBe(' verification-held-v160');
   const orange=await page.evaluate(()=>{
-    const cluster={key:'held-color-check',items:[{state:'보류'}],worldGrid:true},host=document.createElement('div');
+    const cluster={key:'held-color-check',items:[{state:'보류',holdReason:'phone'}],worldGrid:true},host=document.createElement('div');
     host.innerHTML=buildClusterOverlayContentV655(cluster,getFieldVisitClusterClassV684(cluster,false));document.getElementById('map').append(host);
-    const marker=host.firstElementChild,result={color:getComputedStyle(marker).backgroundColor,count:marker.dataset.heldCountV160};host.remove();return result;
+    const marker=host.firstElementChild,phone=marker.querySelector('.cluster-phone-check-v327');
+    const result={color:getComputedStyle(marker).backgroundColor,count:marker.dataset.heldCountV160,
+      phoneColor:phone&&getComputedStyle(phone).color,phoneLabel:phone?.getAttribute('aria-label'),total:marker.textContent};host.remove();return result;
   });
   expect(orange.color).toContain('251, 146, 60');expect(orange.count).toBeUndefined();
+  expect(orange).toMatchObject({phoneColor:'rgb(180, 35, 45)',phoneLabel:'전화번호 확인필요',total:'1'});
   const mixed=await page.evaluate(()=>{
     const held={state:'보류',memo:'(임장가자)'},confirmed=()=>({state:'확인',memo:'(확인매물)'});
     return ['address','grid','region'].map(mode=>{
@@ -3133,7 +3141,20 @@ for(const [from,to] of [['building_sale','lease'],['lease','land_sale'],['land_s
 
 
 test('v283 per-card state popup saves only its master, preserves a different selection and survives reload',async({page,context,isMobile})=>{
- const state=await setup(page,context,{deltaQueries:true});await state.load();
+ const state=await setup(page,context,{deltaQueries:true});
+ async function enableMapMarkers(){
+  await page.evaluate(()=>{
+   map.getLevel=()=>2;
+   map.getProjection=()=>({containerPointFromCoords:()=>({x:140,y:140})});
+   kakao.maps.CustomOverlay=function(options){
+    this.setMap=value=>{if(value)document.getElementById('map').append(options.content);else options.content.remove();};
+    this.setPosition=()=>{};
+   };
+   const drawList=window.drawItems;
+   window.drawItems=items=>{drawList(items);drawMapClustersOnlyV639(items);};
+  });
+ }
+ await enableMapMarkers();await state.load();
  await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});
  if(isMobile)await page.locator('[data-mobile-view="list"]').click();
  const card=page.locator('#list .item[data-property-id="FIXTURE-LEASE-1"]'),neighbor=page.locator('#list .item[data-property-id="FIXTURE-LEASE-2"]');
@@ -3145,6 +3166,27 @@ test('v283 per-card state popup saves only its master, preserves a different sel
   const popup=page.locator('.lease-popup-v283');await expect(popup).toBeVisible();
   await expect(popup).toContainText('괴정동 1-1');
   await popup.getByRole('button',{name:label,exact:true}).click();
+  if(next==='보류'){
+   await expect(popup.locator('.lease-state-choices-v283 button')).toHaveText(['전화번호 확인필요','기타']);
+   expect(state.mutations).toHaveLength(0);
+   await popup.getByRole('button',{name:'전화번호 확인필요',exact:true}).click();
+   await expect.poll(()=>state.masters[0].holdReason).toBe('phone');
+   await expect(page.locator('#map .cluster-phone-check-v327')).toHaveCount(1);
+   await expect(card.locator('.lease-state-button-v283')).toHaveAttribute('aria-label',/전화번호 확인필요/);
+   expect(state.mutations.at(-1)).toMatchObject({holdReason:'phone',expectedHoldReason:''});
+   await state.reload();await enableMapMarkers();await state.load();if(isMobile)await page.locator('[data-mobile-view="list"]').click();
+   await expect(page.locator('#map .cluster-phone-check-v327')).toHaveCount(1);
+   await expect(card.locator('.lease-state-button-v283')).toHaveAttribute('aria-label',/전화번호 확인필요/);
+   await card.locator('.lease-state-button-v283').click();
+   await popup.getByRole('button',{name:'보류',exact:true}).click();
+   await expect(popup.getByRole('button',{name:'전화번호 확인필요'})).toHaveAttribute('aria-current','true');
+   await popup.getByRole('button',{name:'기타',exact:true}).click();
+   await expect.poll(()=>state.masters[0].holdReason).toBe('other');
+   await expect(page.locator('#map .cluster-phone-check-v327')).toHaveCount(0);
+   await expect(card.locator('.lease-state-button-v283')).toHaveAttribute('aria-label',/기타/);
+   expect(state.mutations.at(-1)).toMatchObject({holdReason:'other',expectedHoldReason:'phone'});
+   await neighbor.locator('.action-select-check').setChecked(true);
+  }
   await expect.poll(()=>state.masters[0].state).toBe(next);
   await expect(card.locator('.lease-state-button-v283')).toHaveText(next);
   expect(state.masters[0].memo).toBe(beforeMemo);expect(state.masters[1]).toEqual(beforeOther);
@@ -3154,18 +3196,20 @@ test('v283 per-card state popup saves only its master, preserves a different sel
   expect(await page.evaluate(()=>selectedPrintKeys)).toEqual(selected);
   await expect(neighbor.locator('.action-select-check')).toBeChecked();
  }
- expect(state.mutations.filter(m=>m.action==='updateProperty')).toHaveLength(3);
+ expect(state.mutations.filter(m=>m.action==='updateProperty')).toHaveLength(4);
  await state.reload();await state.load();if(isMobile)await page.locator('[data-mobile-view="list"]').click();
  await expect(card.locator('.lease-state-button-v283')).toHaveText('미확인');
  const writes=state.mutations.length;
  await card.locator('.lease-state-button-v283').click();
  await card.evaluate(element=>{element.inert=true;});
  await page.locator('.lease-popup-v283').getByRole('button',{name:'보류',exact:true}).click();
+ await page.locator('.lease-popup-v283').getByRole('button',{name:'기타',exact:true}).click();
  expect(state.mutations.length).toBe(writes);
  await card.evaluate(element=>{element.inert=false;});
  await card.locator('.lease-state-button-v283').click();
  await page.evaluate(()=>{JSAuthenticatedAccountEmail='changed-v283@example.invalid';});
  await page.locator('.lease-popup-v283').getByRole('button',{name:'보류',exact:true}).click();
+ await page.locator('.lease-popup-v283').getByRole('button',{name:'전화번호 확인필요',exact:true}).click();
  expect(state.mutations.length).toBe(writes);expect(state.masters[1]).toEqual(beforeOther);
 });
 import {openDetailedFilters} from './open-detailed-filters.mjs';
