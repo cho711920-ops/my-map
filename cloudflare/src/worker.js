@@ -499,7 +499,7 @@ function verificationStateOnlyV210(body, result = {}) {
     Array.isArray(body.editedFields) && body.editedFields.length === 1 && body.editedFields[0] === "state" &&
     body.updated && Object.keys(body.updated).length === 1 && ["보류","확인","미확인"].includes(body.updated.state) &&
     result.updated?.state === body.updated.state && Array.isArray(result.changedFields) &&
-    result.changedFields.every(field => field === "status" || field === "hold_reason");
+    result.changedFields.every(field => field === "status" || field === "hold_reason" || field === "hold_note");
 }
 
 function mutationCacheKeys(body, result = {}) {
@@ -816,9 +816,12 @@ async function handleDataApi(request, env, context) {
     const incoming = new URL(request.url);
     const query = Object.fromEntries(incoming.searchParams.entries());
     delete query._;
-    requireExpectedAccount(user, query.expectedAccountEmail, query.action === "loadCloudState");
+    requireExpectedAccount(user, query.expectedAccountEmail, query.action === "loadCloudState" || query.action === "listingHoldNotes");
     delete query.expectedAccountEmail;
     query.owner = user.email || "";
+    if (query.action === "listingHoldNotes") {
+      return json(await handleD1GetAction(env, user, query), 200, { "cache-control": "private, no-store" });
+    }
     if(query.action==="listingQuery"||query.action==="listingQueryMedia")return queryBridgeV152(env,query,()=>readDataRevision(env,"listings"),request);
     if (query.action === "dataRevision") {
       return jsonp(query.callback, await readDataRevision(env, query.scope, query.since, query.deltaVersion), {

@@ -98,7 +98,7 @@ test("CSV appends the key at index 32 and a verified empty manual parent has exp
   const f = fixture(t); f.master("manual"); f.master("linked"); f.source("123", "linked");
   f.master('ended'); f.source('closed','ended',{active:0,missing_count:1,kind:'census_missing'});
   const csv = (await buildD1SheetCsv(f.env)).trimEnd().split("\r\n").map(row => row.split(","));
-  assert.deepEqual(csv[0].slice(32), ["원본연결키", "원본공개상태", "보류사유"]);
+  assert.deepEqual(csv[0].slice(32), ["원본연결키", "원본공개상태", "보류사유", "보류메모유무"]);
   const unified = await f.list();
   for (const row of csv.slice(1)) {
     assert.match(row[32], /^sha256-v1:[a-f0-9]{64}$/);

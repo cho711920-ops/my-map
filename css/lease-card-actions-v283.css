@@ -174,3 +174,28 @@ html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v2
 .lease-popup-v283 [data-state-v283="보류"] { color:#965e13!important; background:#fff0db!important; }
 
 html[data-listing-trade-mode="lease"] #list .lease-actions-card-v283 .item-address-text { touch-action:manipulation; }
+
+.lease-popup-v283.hold-notes-popup-v333 { width:min(420px,calc(100vw - 32px)); }
+.hold-note-rows-v333 { display:grid; gap:8px; font-size:14px; }
+.hold-note-rows-v333 section {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px 12px;
+  padding:9px 12px; border:1px solid #e3d9f1; border-radius:8px; background:#fcfaff;
+}
+.hold-note-rows-v333 section p {
+  grid-column:1/-1; margin:0 0 3px; color:#293a4e; font-size:14px;
+  line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere;
+}
+.hold-note-editor-v333 label { display:grid; gap:6px; font-weight:650; font-size:14px; }
+.hold-note-editor-v333 textarea {
+  box-sizing:border-box; width:100%; min-height:82px; padding:8px 10px; border:1px solid #d2deeb;
+  border-radius:6px; color:#243b53; background:white; font:inherit; font-size:16px; resize:vertical;
+}
+.hold-note-editor-v333 .hold-note-message-v333 { margin:6px 0; }
+.hold-note-actions-v333 { display:flex; justify-content:flex-end; gap:6px; }
+.lease-popup-v283 :is(.hold-note-actions-v333,.hold-note-rows-v333) button {
+  min-width:45px; min-height:40px; padding:4px 10px; border:1px solid #d2deeb;
+  border-radius:6px; background:#f6f9fc; color:#243b53; font-size:14px; cursor:pointer;
+}
+.lease-popup-v283 .hold-note-actions-v333 button[type="submit"] { background:#0865d5; border-color:#0865d5; color:white; }
+.lease-popup-v283 :is(.hold-note-actions-v333,.hold-note-rows-v333) button:active:not(:disabled) { transform:translateY(1px); }
+.lease-popup-v283 .hold-note-actions-v333 button:disabled { cursor:default; opacity:.65; }

@@ -91,8 +91,9 @@
     if(!change||change.account!==owner())return row;
     var canonical=controller?.snapshot()?.byId.get(String(row.propertyId));
     if(change.saved&&canonical&&(canonical.sourceSnapshotKey!==change.proof||
-      canonical.state===change.state&&global.listingHoldReasonV327(canonical)===change.holdReason)){stateChangesV225.delete(String(row.propertyId));return row;}
-    return Object.assign({},row,{state:change.state,holdReason:change.holdReason});
+      canonical.state===change.state&&global.listingHoldReasonV327(canonical)===change.holdReason&&
+      global.listingHoldNotePresentV333(canonical)===change.holdNotePresent)){stateChangesV225.delete(String(row.propertyId));return row;}
+    return Object.assign({},row,{state:change.state,holdReason:change.holdReason,holdNotePresent:change.holdNotePresent});
   }
   function paintStatePendingV225(){
     document.querySelectorAll('#list .item[data-property-id]').forEach(function(card){
@@ -106,7 +107,7 @@
       label.textContent=change.state+(source?.saved?' 중':' 저장 중');
     });
   }
-  async function setSelectedStateV225(next,onlyIds,holdReason){
+  async function setSelectedStateV225(next,onlyIds,holdReason,noteEdit){
     if(!active()||!['보류','확인','미확인','계약완료'].includes(next))return false;
     var account=owner(),rows=onlyIds?onlyIds.map(function(id){return controller.snapshot().byId.get(String(id));}).filter(Boolean):selectedRows();
     rows=rows.map(function(row){return overlayStateV225(controller.snapshot().byId.get(String(row.propertyId))||row);});
@@ -123,6 +124,7 @@
       var id=String(row.propertyId),beforeHoldReason=global.listingHoldReasonV327(row);
       var entry={id:id,account:account,proof:row.sourceSnapshotKey,before:row.state||'',state:next,pending:true,saved:false,
         beforeHoldReason:beforeHoldReason,holdReason:next==='보류'?(holdReason??beforeHoldReason):'',previous:stateChangesV225.get(id)};
+      entry.holdNotePresent=entry.holdReason==='other'&&(!!noteEdit||global.listingHoldNotePresentV333(row));
       stateChangesV225.set(entry.id,entry);return entry;
     });
     paintMutationV225();
@@ -133,13 +135,15 @@
         if(owner()!==account)throw new Error('저장 계정이 변경되었습니다.');
         var receipt;
         try{receipt=await global.postSafeMutationV654('updateProperty',{requestId:requestId,expectedAccountEmail:account,key:{propertyId:entry.id},originalValues:original,editedFields:['state'],updated:{state:next},
-          ...(holdReason?{holdReason:holdReason,expectedHoldReason:entry.beforeHoldReason}:{})});}
+          ...(holdReason?{holdReason:holdReason,expectedHoldReason:entry.beforeHoldReason}:{}),
+          ...(noteEdit?{holdNote:noteEdit.text,expectedHoldNote:noteEdit.originals.get(entry.id)??''}:{})});}
         catch(error){var check=await global.JSDataAccessV6.read('mutationStatus',{requestId:requestId},{cache:'no-store'}).catch(function(){return null;});receipt=check?.ready?(check.result?.result||check.result):null;if(!receipt)throw error;}
         if(receipt?.persisted!==true||receipt.queued||String(receipt.propertyId)!==entry.id||receipt.updated?.state!==next||
-            (holdReason&&receipt.updated.holdReason!==holdReason))throw new Error('저장 확인 실패');
+            (holdReason&&receipt.updated.holdReason!==holdReason)||
+            (noteEdit&&receipt.updated.holdNote!==noteEdit.text))throw new Error('저장 확인 실패');
         saved.push(entry.id);entry.saved=true;entry.pending=false;entry.previous=null;
         if(owner()!==account)continue;
-        var item=master(entry.id);if(item){item.state=next;item.holdReason=entry.holdReason;}
+        var item=master(entry.id);if(item){item.state=next;item.holdReason=entry.holdReason;item.holdNotePresent=entry.holdNotePresent;}
         try{Promise.resolve(global.JSInitialListingsCacheV1?.commitItem(item||{propertyId:entry.id},receipt)).catch(function(error){console.warn('상태 저장 후 기기 캐시 갱신 지연',error.message);});}
         catch(error){console.warn('상태 저장 후 기기 캐시 갱신 지연',error.message);}
         paintStatePendingV225();

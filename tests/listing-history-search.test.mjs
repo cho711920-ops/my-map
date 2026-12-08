@@ -66,6 +66,35 @@ test("history search finds older literal matches before pagination and filters b
   assert.equal((await f.get({ ...query, search:"%" })).items.length,0);
 });
 
+test("a hold note is private to exact point reads, rejects stale edits and clears with hold", async t => {
+  const f=fixture(t),original=Array(13).fill(null);
+  original[12]="확인";
+  const request={action:"updateProperty",key:{propertyId:"test-124"},originalValues:original,
+    editedFields:["state"],updated:{state:"보류"},holdReason:"other",expectedHoldReason:""};
+  await assert.rejects(f.post({...request,holdNote:"  ",expectedHoldNote:""}),/1~160/);
+  const note='현장 재확인, "수요일"\n<p>출입문</p>';
+  const saved=await f.post({...request,holdNote:note,expectedHoldNote:""});
+  assert.equal(saved.updated.holdNote,note);
+  assert.equal(saved.updated.holdNotePresent,true);
+  const point={action:"listingHoldNotes",ids:"test-123,test-124"};
+  assert.deepEqual((await f.get(point)).items.map(row=>({...row})),[{propertyId:"test-124",holdNote:note}]);
+  const changes=await f.get({action:"listingChanges",ids:"test-124"});
+  assert.equal(changes.items[0].hold_note_present,1);
+  assert.equal(changes.items[0].hold_note,undefined);
+  const sheet=await f.sheet();
+  assert.ok(!sheet.includes("출입문"));
+  assert.ok(sheet.split("\r\n").some(row=>row.includes("test-124")&&row.endsWith(",other,1")));
+  original[12]="보류";
+  const edit={...request,expectedHoldReason:"other",holdNote:"다음 주 확인"};
+  await assert.rejects(f.post({...edit,expectedHoldNote:""}),/다른 작업에서/);
+  assert.equal((await f.post({...edit,expectedHoldNote:note})).updated.holdNote,"다음 주 확인");
+  assert.equal(f.db.prepare("SELECT operating_memo FROM listings WHERE id='b'").get().operating_memo,"다른 메모");
+  const switched=await f.post({...request,holdReason:"residential",expectedHoldReason:"other"});
+  assert.deepEqual(switched.changedFields,["hold_reason","hold_note"]);
+  assert.deepEqual((await f.get(point)).items,[]);
+  assert.equal(f.db.prepare("SELECT hold_note FROM listings WHERE id='b'").get().hold_note,"");
+});
+
 test("a hold reason persists for one exact listing and is cleared when the listing leaves hold", async t => {
   const f = fixture(t);
   const original = Array(13).fill(null);
@@ -78,8 +107,8 @@ test("a hold reason persists for one exact listing and is cleared when the listi
   await assert.rejects(f.post(request),/다른 작업에서/);
   assert.deepEqual((await f.get({action:"listingChanges",ids:"test-124"})).items.map(row=>row.hold_reason),["phone"]);
   const sheet = await f.sheet();
-  assert.match(sheet.split("\r\n")[0],/보류사유$/);
-  assert.ok(sheet.split("\r\n").some(row=>row.includes("test-124")&&row.endsWith(",phone")));
+  assert.match(sheet.split("\r\n")[0],/보류사유,보류메모유무$/);
+  assert.ok(sheet.split("\r\n").some(row=>row.includes("test-124")&&row.endsWith(",phone,")));
   original[12] = "보류";
   await assert.rejects(f.post({...request,holdReason:"other"}),/다른 작업에서/);
   const changed = await f.post({...request,holdReason:"other",expectedHoldReason:"phone"});
@@ -87,7 +116,7 @@ test("a hold reason persists for one exact listing and is cleared when the listi
   const residential = await f.post({...request,holdReason:"residential",expectedHoldReason:"other"});
   assert.equal(residential.updated.holdReason,"residential");
   assert.deepEqual((await f.get({action:"listingChanges",ids:"test-124"})).items.map(row=>row.hold_reason),["residential"]);
-  assert.ok((await f.sheet()).split("\r\n").some(row=>row.includes("test-124")&&row.endsWith(",residential")));
+  assert.ok((await f.sheet()).split("\r\n").some(row=>row.includes("test-124")&&row.endsWith(",residential,")));
   await assert.rejects(f.post({...request,holdReason:"phone",expectedHoldReason:"other"}),/다른 작업에서/);
   await assert.rejects(f.post({...request,holdReason:"unsupported",expectedHoldReason:"residential"}),/보류 사유/);
   assert.equal((await f.post({...request,holdReason:"residential",expectedHoldReason:"residential"})).updated.holdReason,"residential");

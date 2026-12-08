@@ -1982,14 +1982,19 @@ function queueVerificationSaveV210(account, payload) {
   return task;
 }
 
-async function markSelectedVerificationV160(state, onlyIds, holdReason) {
+function listingHoldNotePresentV333(item) {
+  return listingHoldReasonV327(item) === 'other' &&
+    Boolean(item.holdNotePresent ?? item.displayValuePresence?.holdNotePresent);
+}
+
+async function markSelectedVerificationV160(state, onlyIds, holdReason, noteEdit) {
   if (!['보류','확인','미확인'].includes(state)) return false;
   if (onlyIds) {
     if (!Array.isArray(onlyIds) || !onlyIds.length || onlyIds.some(function(id){return !String(id||'').trim();})) return false;
     onlyIds=Array.from(new Set(onlyIds.map(function(id){return String(id).trim();})));
   }
-  if (window.JSQueryListingsV152?.active?.()) return window.JSQueryListingsV152.setSelectedStateV225(state,onlyIds,holdReason);
-  if (window.JSQueryListingsV152?.guardSelected?.(function(){markSelectedVerificationV160(state,onlyIds,holdReason);})) return false;
+  if (window.JSQueryListingsV152?.active?.()) return window.JSQueryListingsV152.setSelectedStateV225(state,onlyIds,holdReason,noteEdit);
+  if (window.JSQueryListingsV152?.guardSelected?.(function(){markSelectedVerificationV160(state,onlyIds,holdReason,noteEdit);})) return false;
   var wanted=onlyIds?new Set(onlyIds):null;
   var targets=(wanted ? allItems.filter(function(item){return wanted.has(String(item.propertyId).trim());}) : getSelectedPrintItems()).filter(function(item){return !isDone(item);});
   if (!targets.length) {alert('처리할 매물을 선택해 주세요.');return false;}
@@ -2002,18 +2007,21 @@ async function markSelectedVerificationV160(state, onlyIds, holdReason) {
   var endBatchV210=window.JSQueryListingsV152?.beginVerificationBatchV210?.();
   var work=targets.map(async function(item){
     var key=actionSelectionKeyV660(item),before=item.state||'',original=Array(13).fill(null);original[12]=before;
-    var beforeHoldReason=listingHoldReasonV327(item);
+    var beforeHoldReason=listingHoldReasonV327(item),beforeNotePresent=listingHoldNotePresentV333(item);
     doneTogglePendingKeys[key]=true;item.state=state;
     item.holdReason=state==='보류'?(holdReason??beforeHoldReason):'';
+    item.holdNotePresent=item.holdReason==='other'&&(!!noteEdit||beforeNotePresent);
     try {
       var receipt=await queueVerificationSaveV210(accountV160,{key:{propertyId:item.propertyId},originalValues:original,editedFields:['state'],updated:{state:state},
-        ...(holdReason?{holdReason:holdReason,expectedHoldReason:beforeHoldReason}:{})});
+        ...(holdReason?{holdReason:holdReason,expectedHoldReason:beforeHoldReason}:{}),
+        ...(noteEdit?{holdNote:noteEdit.text,expectedHoldNote:noteEdit.originals.get(String(item.propertyId))??''}:{})});
       if(receipt?.persisted!==true||receipt.queued||String(receipt.propertyId)!==String(item.propertyId)||receipt.updated?.state!==state||
-          (holdReason&&receipt.updated.holdReason!==holdReason))throw new Error('저장 확인 실패');
+          (holdReason&&receipt.updated.holdReason!==holdReason)||
+          (noteEdit&&receipt.updated.holdNote!==noteEdit.text))throw new Error('저장 확인 실패');
       saved.push(item.propertyId);
       if(String(window.JSAuthenticatedAccountEmail||'').trim().toLowerCase()!==accountV160)return;
       try {await window.JSInitialListingsCacheV1?.commitItem(item,receipt);}catch(error){console.warn('상태 저장 후 기기 캐시 갱신 지연',error.message);}
-    }catch(error){if(item.state===state){item.state=before;item.holdReason=beforeHoldReason;}failed.push(item.propertyId);console.warn('선택 매물 상태 저장 실패',error.message);}
+    }catch(error){if(item.state===state){item.state=before;item.holdReason=beforeHoldReason;item.holdNotePresent=beforeNotePresent;}failed.push(item.propertyId);console.warn('선택 매물 상태 저장 실패',error.message);}
     finally{delete doneTogglePendingKeys[key];}
   });
   refreshDoneStatusUI(true);

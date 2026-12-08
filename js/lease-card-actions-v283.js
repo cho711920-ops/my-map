@@ -6,7 +6,7 @@
   function account(){return String(global.JSAuthenticatedAccountEmail||'').trim().toLowerCase();}
   function leaseMode(){return document.documentElement.getAttribute('data-listing-trade-mode')==='lease';}
   function close(){if(currentDialog?.open)currentDialog.close();}
-  function popup(anchor,title,subtitle){
+  function popup(anchor,title,subtitle,keepOpen){
     close();
     var dialog=document.createElement('dialog');dialog.className='lease-popup-v283';
     var heading=document.createElement('h2');heading.textContent=title;
@@ -16,12 +16,66 @@
     dialog.setAttribute('aria-label',title);document.body.append(dialog);
     dismiss.addEventListener('click',function(){dialog.close();});
     dialog.addEventListener('click',function(event){if(event.target===dialog){var r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}});
-    var observer=new MutationObserver(function(){if(!anchor.isConnected||!leaseMode())dialog.close();});
+    var observer=new MutationObserver(function(){if(!leaseMode()||(!keepOpen&&!dialog.hasAttribute('aria-busy')&&!anchor.isConnected))dialog.close();});
     observer.observe(document.getElementById('list'),{childList:true,subtree:true});
     dialog.addEventListener('close',function(){observer.disconnect();if(currentDialog===dialog)currentDialog=null;dialog.remove();if(anchor.isConnected)anchor.focus({preventScroll:true});},{once:true});
     currentDialog=dialog;return dialog;
   }
-  function chooseState(anchor,title,subtitle,options,saveState,currentReason){
+  async function readHoldNotes(ids,who){
+    var notes=new Map();
+    for(var offset=0;offset<ids.length;offset+=50){
+      var batch=ids.slice(offset,offset+50);
+      var result=await global.JSDataAccessV6.read('listingHoldNotes',
+        {ids:batch.join(','),expectedAccountEmail:who},{cache:'no-store'});
+      if(!result?.ok||!Array.isArray(result.items)||account()!==who||!leaseMode()){
+        throw new Error('사유를 불러올 수 없습니다.');
+      }
+      result.items.forEach(function(row){
+        if(batch.includes(row.propertyId)&&typeof row.holdNote==='string')notes.set(row.propertyId,row.holdNote);
+      });
+    }
+    return notes;
+  }
+  function noteEditor(dialog,container,initialText,saveNote,onCancel,onSaved){
+    var form=document.createElement('form');
+    form.className='hold-note-editor-v333';
+    var label=document.createElement('label');label.textContent='기타 사유';
+    var input=document.createElement('textarea');input.rows=3;input.maxLength=160;input.required=true;
+    input.placeholder='보류 사유를 입력해 주세요';input.value=initialText;label.append(input);
+    var notice=document.createElement('p');notice.className='hold-note-message-v333';notice.setAttribute('role','status');
+    var actions=document.createElement('div');actions.className='hold-note-actions-v333';
+    var cancel=document.createElement('button');cancel.type='button';cancel.textContent='취소';
+    var submit=document.createElement('button');submit.type='submit';submit.textContent='저장';
+    actions.append(cancel,submit);form.append(label,notice,actions);container.replaceChildren(form);
+    input.addEventListener('input',function(){input.setCustomValidity('');notice.textContent='';});
+    cancel.addEventListener('click',onCancel);
+    form.addEventListener('submit',async function(event){
+      event.preventDefault();
+      var note=input.value.trim();
+      if(!note){input.setCustomValidity('보류 사유를 입력해 주세요.');input.reportValidity();return;}
+      input.readOnly=true;submit.disabled=cancel.disabled=true;
+      dialog.setAttribute('aria-busy','true');notice.textContent='저장 중';
+      try{
+        if(await saveNote(note)!==true)throw new Error('저장 결과를 확인하지 못했습니다.');
+        if(dialog.open)onSaved(note);
+      }catch(error){
+        if(dialog.open)notice.textContent='저장을 확인하지 못했습니다. 입력한 사유를 복사해 두거나 다시 시도해 주세요.';
+      }finally{
+        dialog.removeAttribute('aria-busy');input.readOnly=false;submit.disabled=cancel.disabled=false;
+      }
+    });
+    input.focus({preventScroll:true});
+  }
+  function showHoldNotesLoading(container,load){
+    container.textContent='보류 사유를 불러오는 중입니다.';
+    Promise.resolve().then(load).catch(function(){
+      if(!container.isConnected)return;
+      container.textContent='보류 사유를 불러오지 못했습니다. ';
+      var retry=document.createElement('button');retry.type='button';retry.textContent='다시 불러오기';
+      retry.addEventListener('click',function(){showHoldNotesLoading(container,load);});container.append(retry);
+    });
+  }
+  function chooseState(anchor,title,subtitle,options,saveState,subjects,currentReason){
     var dialog=popup(anchor,title,subtitle);
     var choices=document.createElement('div');choices.className='lease-state-choices-v283';
     function save(state,holdReason){
@@ -39,7 +93,22 @@
         var button=document.createElement('button');button.type='button';button.textContent=label;
         button.dataset.holdReason=reason;
         if(currentReason===reason)button.setAttribute('aria-current','true');
-        button.addEventListener('click',function(){save('보류',reason);});choices.append(button);
+        button.addEventListener('click',function(){
+          if(reason!=='other'){save('보류',reason);return;}
+          var who=account();
+          function openEditor(originals){
+            if(!dialog.open||!choices.isConnected||account()!==who)return;
+            var initial=subjects.length===1?originals.get(String(subjects[0].propertyId))||'':'';
+            noteEditor(dialog,choices,initial,function(note){
+              if(account()!==who||!leaseMode())return false;
+              return saveState('보류','other',{text:note,originals:originals});
+            },showHoldReasons,function(){dialog.close();});
+          }
+          var prior=subjects.filter(function(item){return global.listingHoldReasonV327(item)==='other';})
+            .map(function(item){return String(item.propertyId);});
+          if(prior.length)showHoldNotesLoading(choices,async function(){openEditor(await readHoldNotes(prior,who));});
+          else openEditor(new Map());
+        });choices.append(button);
       });
       choices.firstElementChild.focus({preventScroll:true});
     }
@@ -53,27 +122,71 @@
     var item=card.__listItemV132,id=String(item?.propertyId||''),who=account();
     if(!id||!leaseMode()||global.isDone?.(item))return;
     var subtitle=card.querySelector('.item-address-text')?.textContent||'선택 매물';
-    chooseState(anchor,'매물 상태 변경',subtitle,[['확인','임장완료'],['보류','보류'],['미확인','미확인으로 변경']],function(state,holdReason){
+    chooseState(anchor,'매물 상태 변경',subtitle,[['확인','임장완료'],['보류','보류'],['미확인','미확인으로 변경']],function(state,holdReason,noteEdit){
       if(!card.isConnected||card.inert||String(card.__listItemV132?.propertyId)!==id||account()!==who||!leaseMode())return;
-      return global.markSelectedVerificationV160(state,[id],holdReason);
-    },global.listingHoldReasonV327(item));
+      return global.markSelectedVerificationV160(state,[id],holdReason,noteEdit);
+    },[item],global.listingHoldReasonV327(item));
   }
-  function bulkIds(){
+  function bulkRows(){
     var query=global.JSQueryListingsV152;
     var rows=query?.active()?query.selectedRows():global.getSelectedPrintItems();
-    return Array.from(new Set(rows.filter(function(row){return !global.isDone(row);})
+    return rows.filter(function(row){return !global.isDone(row);});
+  }
+  function bulkIds(rows){
+    return Array.from(new Set((rows||bulkRows())
       .map(function(row){return String(row.propertyId||'').trim();}).filter(Boolean))).sort();
   }
   function openBulk(anchor){
     if(!leaseMode()||anchor.closest('[hidden]'))return;
-    var ids=bulkIds(),who=account(),generation=global.jsActionSelectionGenerationV162;
+    var rows=bulkRows(),ids=bulkIds(rows),who=account(),generation=global.jsActionSelectionGenerationV162;
     if(!ids.length){global.alert('처리할 매물을 선택해 주세요.');return;}
-    chooseState(anchor,'선택 매물 일괄 처리','처리 대상 '+ids.length+'개 매물',[['보류','보류'],['확인','임장완료']],function(state,holdReason){
+    chooseState(anchor,'선택 매물 일괄 처리','처리 대상 '+ids.length+'개 매물',[['보류','보류'],['확인','임장완료']],function(state,holdReason,noteEdit){
       if(!leaseMode()||account()!==who||!anchor.isConnected||anchor.closest('[hidden]')||
         global.jsActionSelectionGenerationV162!==generation||JSON.stringify(bulkIds())!==JSON.stringify(ids)){
         global.alert('매물 선택이 바뀌었습니다. 다시 선택해 주세요.');return;
       }
-      return global.markSelectedVerificationV160(state,ids,holdReason);
+      return global.markSelectedVerificationV160(state,ids,holdReason,noteEdit);
+    },rows);
+  }
+  function openHoldNotes(anchor,items){
+    if(!leaseMode()||!account())return;
+    var who=account(),rows=new Map();
+    items.forEach(function(item){
+      if(global.listingHoldNotePresentV333(item)&&item.propertyId)rows.set(String(item.propertyId),item);
+    });
+    if(!rows.size)return;
+    var dialog=popup(anchor,'보류 사유 메모','',true);
+    dialog.classList.add('hold-notes-popup-v333');
+    var subtitle=dialog.querySelector('p');
+    var content=document.createElement('div');content.className='hold-note-rows-v333';dialog.append(content);
+    function render(notes){
+      content.replaceChildren();
+      subtitle.textContent='사유가 있는 매물 '+notes.size+'개';
+      if(!notes.size){content.textContent='이 클러스터에 표시할 보류 사유가 없습니다.';return;}
+      notes.forEach(function(note,id){
+        var item=rows.get(id),row=document.createElement('section'),label=document.createElement('strong');
+        label.textContent=[item.address,item.room].filter(Boolean).join(' · ')||id;
+        var text=document.createElement('p');text.textContent=note;
+        var edit=document.createElement('button');edit.type='button';edit.textContent='수정';
+        edit.setAttribute('aria-label',label.textContent+' 사유 수정');
+        row.append(label,edit,text);content.append(row);
+        edit.addEventListener('click',function(){
+          content.replaceChildren(label);
+          var editor=document.createElement('div');content.append(editor);
+          noteEditor(dialog,editor,note,function(next){
+            if(account()!==who||!leaseMode()||!dialog.open)return false;
+            return global.markSelectedVerificationV160('보류',[id],'other',{text:next,originals:new Map([[id,note]])});
+          },function(){render(notes);},function(next){notes.set(id,next);render(notes);});
+        });
+      });
+    }
+    dialog.showModal();
+    showHoldNotesLoading(content,async function(){
+      var notes=await readHoldNotes(Array.from(rows.keys()),who);
+      if(!dialog.open)return;
+      var visible=new Map();
+      rows.forEach(function(item,id){if(notes.get(id))visible.set(id,notes.get(id));});
+      render(visible);
     });
   }
   var addressClick=null,copyVersion=0,copyNoticeTimer=0;
@@ -200,5 +313,5 @@
     state.setAttribute('aria-label',state.textContent+holdLabel+' · 매물 상태 변경');state.setAttribute('aria-haspopup','dialog');
   }
   global.addEventListener('js-listing-trade-mode-change',close);
-  global.JSLeaseCardActionsV283={decorate:decorate,close:close,openBulk:openBulk};
+  global.JSLeaseCardActionsV283={decorate:decorate,close:close,openBulk:openBulk,openHoldNotes:openHoldNotes};
 })(window);

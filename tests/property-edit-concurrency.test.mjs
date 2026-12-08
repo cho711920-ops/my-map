@@ -38,6 +38,7 @@ function fixture() {
     INSERT INTO listing_contacts VALUES('TEL','S1','P1','old');
     INSERT INTO listing_data_quality_holds VALUES('H1');`);
   db.exec(readFileSync(new URL("../cloudflare/migrations/0032_listing_hold_reason.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../cloudflare/migrations/0034_listing_hold_note.sql", import.meta.url), "utf8"));
   let race;
   const env = { DB: {
     prepare(sql) {

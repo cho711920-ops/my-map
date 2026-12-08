@@ -9,7 +9,7 @@ function fixture(settings={}){
     getSelectedPrintItems:()=>items,isDone:item=>item.state==='계약완료',actionSelectionKeyV660:item=>item.propertyId,refreshDoneStatusUI(){},console:{warn(){}},alert:message=>alerts.push(message),
     postSafeMutationV654:async(action,payload)=>{sent.push({action,payload});if(payload.key.propertyId===settings.fail)throw Error('Conflict');return {persisted:true,queued:false,propertyId:payload.key.propertyId,updated:{state:payload.updated.state}};}};
   context.verificationSaveQueueV210=Promise.resolve();vm.createContext(context);
-  for(const name of ['isFieldVisitItem','isConfirmedVisitItem','isHeldListingV160','queueVerificationSaveV210','markSelectedVerificationV160']){
+  for(const name of ['isFieldVisitItem','isConfirmedVisitItem','isHeldListingV160','listingHoldReasonV327','listingHoldNotePresentV333','queueVerificationSaveV210','markSelectedVerificationV160']){
     const fn=source.match(new RegExp('(?:async )?function '+name+'\\([^]*?\\n\\}'))?.[0];assert.ok(fn,name);vm.runInContext(fn,context);
   }
   return {context,items,sent,alerts};

@@ -354,7 +354,7 @@ async function setup(page,context,settings={}){
     sourceSnapshotPropertyIds:Object.fromEntries(ids.map(id=>[id,id]))};}
   function raw(item){return {id:'internal-'+item.propertyId,property_id:item.propertyId,title:item.name,address:item.address,room:item.room,
     listing_type:item.type,status:item.state,main_source:item.source,deposit:item.deposit,monthly_rent:item.rent,maintenance_fee:item.fee,
-    premium:item.premium,area_m2:item.area,operating_memo:item.memo,hold_reason:item.holdReason||'',trade_type:item.tradeType,sale_category:item.saleCategory||'',
+    premium:item.premium,area_m2:item.area,operating_memo:item.memo,hold_reason:item.holdReason||'',hold_note_present:item.holdNotePresent?1:0,trade_type:item.tradeType,sale_category:item.saleCategory||'',
     sale_price:item.salePrice??null,sale_details_json:JSON.stringify(item.saleDetails||null),latitude:item.latitude,longitude:item.longitude,
     landlord_phone:item.landlordPhone||'',tenant_phone:item.tenantPhone||'',
     contacts_json:JSON.stringify(item.contacts||[]),
@@ -381,6 +381,11 @@ async function setup(page,context,settings={}){
           updated.holdReason=body.holdReason||'';item.holdReason=updated.holdReason;
           item.displayValuePresence={...item.displayValuePresence,holdReason:updated.holdReason};
         }
+        if(body.holdNote!==undefined||item.holdNote&&item.holdReason!=='other'){
+          updated.holdNote=item.holdNote=body.holdNote||'';
+          updated.holdNotePresent=item.holdNotePresent=Boolean(item.holdNote);
+          item.displayValuePresence={...item.displayValuePresence,holdNotePresent:item.holdNotePresent};
+        }
         item.sourceSnapshotKey=hash(2);revision='after-save';
         const fields={rent:'monthly_rent',room:'room',fee:'maintenance_fee',premium:'premium',area:'area_m2',deposit:'deposit',landlordPhone:'landlord_phone'};
         const manual=(body.editedFields||[]).map(field=>fields[field]).filter(Boolean);
@@ -395,6 +400,11 @@ async function setup(page,context,settings={}){
       return route.fallback();
     }
     if(action==='unifiedListings'){full.push('originals');return route.fulfill({status:500,json:{ok:false}});}
+    if(action==='listingHoldNotes'){
+      const ids=url.searchParams.get('ids').split(',');
+      return route.fulfill({json:{ok:true,items:masters.filter(item=>ids.includes(item.propertyId)&&item.state==='보류'&&item.holdReason==='other')
+        .map(item=>({propertyId:item.propertyId,holdNote:item.holdNote||''}))}});
+    }
     if(action==='dataRevision'){if(revisionGate)await revisionGate;return route.fulfill({json:{ok:true,revision}});}
     if(action==='listingChanges'){
       const ids=url.searchParams.get('ids').split(',');return route.fulfill({json:{ok:true,items:masters.filter(item=>ids.includes(item.propertyId)).map(raw)}});
@@ -947,29 +957,33 @@ test('hold saves only the selected master state, survives reload and can return 
   const orange=await page.evaluate(()=>{
     const cluster={key:'held-color-check',items:[{state:'보류',holdReason:'phone'}],worldGrid:true},host=document.createElement('div');
     host.innerHTML=buildClusterOverlayContentV655(cluster,getFieldVisitClusterClassV684(cluster,false));document.getElementById('map').append(host);
-    const marker=host.firstElementChild,phone=marker.querySelector('.cluster-phone-check-v327');
+    const marker=host.firstElementChild,phone=marker.querySelector('svg');
     const result={color:getComputedStyle(marker).backgroundColor,count:marker.dataset.heldCountV160,
-      phoneColor:phone&&getComputedStyle(phone).color,phoneLabel:phone?.getAttribute('aria-label'),total:marker.textContent};host.remove();return result;
+      phoneColor:phone&&getComputedStyle(phone).color,phoneLabel:marker.getAttribute('aria-label'),total:marker.textContent};host.remove();return result;
   });
   expect(orange.color).toContain('251, 146, 60');expect(orange.count).toBeUndefined();
-  expect(orange).toMatchObject({phoneColor:'rgb(180, 35, 45)',phoneLabel:'전화번호 확인필요',total:'1'});
+  expect(orange).toMatchObject({phoneColor:'rgb(166, 23, 49)',phoneLabel:'전화번호 확인필요 · 매물 1개',total:''});
   const labels=await page.evaluate(()=>{
     const host=document.createElement('div');document.getElementById('map').append(host);
     const residential={state:'보류',holdReason:'residential'},phone={state:'보류',holdReason:'phone'};
-    const result=[[residential],[phone,residential],[{state:'확인',holdReason:'residential'},{state:'보류',holdReason:'other'}]].map(items=>{
-      const cluster={key:'residential-label-check',items,worldGrid:true};
+    const other={state:'보류',holdReason:'other',holdNotePresent:true},legacy={state:'보류',holdReason:'other'};
+    const result=[[residential],[phone,phone],[phone,residential],[other,other],[other,legacy],[legacy]].map(items=>{
+      const cluster={key:'hold-icon-check',items,worldGrid:true};
       host.innerHTML=buildClusterOverlayContentV655(cluster,getFieldVisitClusterClassV684(cluster,false));
-      const marker=host.firstElementChild,badge=marker.querySelector('.cluster-residential-v330'),phoneBadge=marker.querySelector('.cluster-phone-check-v327');
-      return {label:badge?.textContent||'',name:badge?.getAttribute('aria-label')||'',phone:!!phoneBadge,digits:marker.firstChild.textContent,
-        separated:!phoneBadge||!badge||phoneBadge.getBoundingClientRect().bottom<badge.getBoundingClientRect().top,
-        small:!badge||Number.parseFloat(getComputedStyle(badge).fontSize)===10};
+      const marker=host.firstElementChild,badge=marker.querySelector('.cluster-hold-count-v333');
+      return {icon:marker.dataset.holdIcon||'',total:marker.textContent,badge:badge?.textContent||'',
+        small:!badge||parseFloat(getComputedStyle(badge).fontSize)<12,
+        mixedNote:!!marker.querySelector('.cluster-hold-mixed-note-v333')};
     });
     host.remove();return result;
   });
   expect(labels).toEqual([
-    {label:'주거용',name:'주거용 보류',phone:false,digits:'1',separated:true,small:true},
-    {label:'주거용',name:'주거용 보류',phone:true,digits:'2',separated:true,small:true},
-    {label:'',name:'',phone:false,digits:'2',separated:true,small:true}
+    {icon:'residential',total:'',badge:'',small:true,mixedNote:false},
+    {icon:'phone',total:'2',badge:'2',small:true,mixedNote:false},
+    {icon:'',total:'2',badge:'',small:true,mixedNote:false},
+    {icon:'other',total:'2',badge:'2',small:true,mixedNote:false},
+    {icon:'',total:'2',badge:'',small:true,mixedNote:true},
+    {icon:'',total:'1',badge:'',small:true,mixedNote:false}
   ]);
   const mixed=await page.evaluate(()=>{
     const held={state:'보류',memo:'(임장가자)'},confirmed=()=>({state:'확인',memo:'(확인매물)'});
@@ -3268,6 +3282,9 @@ for(const [from,to] of [['building_sale','lease'],['lease','land_sale'],['land_s
 
 test('v283 per-card state popup saves only its master, preserves a different selection and survives reload',async({page,context,isMobile})=>{
  const state=await setup(page,context,{deltaQueries:true});
+ // The default lease fixtures share coordinates. Keep the neighboring listing
+ // selectable while putting it in its own cluster for these marker checks.
+ state.masters[1].longitude+=0.004;
  async function enableMapMarkers(){
   await page.evaluate(()=>{
    map.getLevel=()=>2;
@@ -3297,26 +3314,26 @@ test('v283 per-card state popup saves only its master, preserves a different sel
    expect(state.mutations).toHaveLength(0);
    await popup.getByRole('button',{name:'전화번호 확인필요',exact:true}).click();
    await expect.poll(()=>state.masters[0].holdReason).toBe('phone');
-   await expect(page.locator('#map .cluster-phone-check-v327')).toHaveCount(1);
+   await expect(page.locator('#map [data-hold-icon="phone"]')).toHaveCount(1);
    await expect(card.locator('.lease-state-button-v283')).toHaveAttribute('aria-label',/전화번호 확인필요/);
    expect(state.mutations.at(-1)).toMatchObject({holdReason:'phone',expectedHoldReason:''});
    await state.reload();await enableMapMarkers();await state.load();if(isMobile)await page.locator('[data-mobile-view="list"]').click();
-   await expect(page.locator('#map .cluster-phone-check-v327')).toHaveCount(1);
+   await expect(page.locator('#map [data-hold-icon="phone"]')).toHaveCount(1);
    await expect(card.locator('.lease-state-button-v283')).toHaveAttribute('aria-label',/전화번호 확인필요/);
    await card.locator('.lease-state-button-v283').click();
    await popup.getByRole('button',{name:'보류',exact:true}).click();
    await expect(popup.getByRole('button',{name:'전화번호 확인필요'})).toHaveAttribute('aria-current','true');
    await popup.getByRole('button',{name:'주거용',exact:true}).click();
    await expect.poll(()=>state.masters[0].holdReason).toBe('residential');
-   await expect(page.locator('#map .cluster-phone-check-v327')).toHaveCount(0);
-   await expect(page.locator('#map .cluster-residential-v330')).toHaveText('주거용');
+   await expect(page.locator('#map [data-hold-icon="phone"]')).toHaveCount(0);
+   await expect(page.locator('#map [data-hold-icon="residential"]')).toHaveAttribute('aria-label',/주거용 보류/);
    await expect(card.locator('.lease-state-button-v283')).toHaveAttribute('aria-label',/주거용/);
    expect(state.mutations.at(-1)).toMatchObject({holdReason:'residential',expectedHoldReason:'phone'});
    await neighbor.locator('.action-select-check').setChecked(true);
   }
   await expect.poll(()=>state.masters[0].state).toBe(next);
   await expect(card.locator('.lease-state-button-v283')).toHaveText(next);
-  await expect(page.locator('#map .cluster-residential-v330')).toHaveCount(next==='보류'?1:0);
+  await expect(page.locator('#map [data-hold-icon="residential"]')).toHaveCount(next==='보류'?1:0);
   expect(state.masters[0].memo).toBe(beforeMemo);expect(state.masters[1]).toEqual(beforeOther);
   expect(state.mutations.at(-1).key).toEqual({propertyId:'FIXTURE-LEASE-1'});
   expect(state.mutations.at(-1).editedFields).toEqual(['state']);
@@ -3332,6 +3349,10 @@ test('v283 per-card state popup saves only its master, preserves a different sel
  await card.evaluate(element=>{element.inert=true;});
  await page.locator('.lease-popup-v283').getByRole('button',{name:'보류',exact:true}).click();
  await page.locator('.lease-popup-v283').getByRole('button',{name:'기타',exact:true}).click();
+ await page.locator('.lease-popup-v283').getByRole('textbox',{name:'기타 사유'}).fill('다른 매물에 저장되면 안 됨');
+ await page.locator('.lease-popup-v283').getByRole('button',{name:'저장',exact:true}).click();
+ await expect(page.locator('.hold-note-message-v333')).toContainText('저장을 확인하지 못했습니다');
+ await page.locator('.lease-popup-v283').getByRole('button',{name:'닫기'}).click();
  expect(state.mutations.length).toBe(writes);
  await card.evaluate(element=>{element.inert=false;});
  await card.locator('.lease-state-button-v283').click();
@@ -3339,5 +3360,54 @@ test('v283 per-card state popup saves only its master, preserves a different sel
  await page.locator('.lease-popup-v283').getByRole('button',{name:'보류',exact:true}).click();
  await page.locator('.lease-popup-v283').getByRole('button',{name:'전화번호 확인필요',exact:true}).click();
  expect(state.mutations.length).toBe(writes);expect(state.masters[1]).toEqual(beforeOther);
+});
+test('v333 hold note saves to the exact master and can be reopened and edited from a marker',async({page,context,isMobile})=>{
+ const state=await setup(page,context,{deltaQueries:true});
+ // The default lease fixtures share coordinates. Keep the neighboring listing
+ // selectable while putting it in its own cluster for these marker checks.
+ state.masters[1].longitude+=0.004;
+ async function enableMapMarkers(){
+  await page.evaluate(()=>{
+   map.getLevel=()=>2;
+   map.getProjection=()=>({containerPointFromCoords:point=>({x:140+(point.getLng()-127.38)*12000,y:210})});
+   kakao.maps.CustomOverlay=function(options){
+    options.content.style.left='140px';
+    options.content.style.top='210px';
+    this.setMap=value=>{if(value)document.getElementById('map').append(options.content);else options.content.remove();};
+    this.setPosition=()=>{};
+   };
+   const drawList=window.drawItems;
+   window.drawItems=items=>{drawList(items);drawMapClustersOnlyV639(items);};
+  });
+  await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});
+ }
+ const id='FIXTURE-LEASE-1',beforeOther=structuredClone(state.masters[1]),beforeMemo=state.masters[0].memo;
+ const card=page.locator('#list [data-property-id="'+id+'"]'),dialog=page.locator('.lease-popup-v283');
+ const original='건물주 확인 후 재방문, "월요일"\n<현장 메모>';
+ await enableMapMarkers();await state.load();
+ if(isMobile)await page.locator('[data-mobile-view="list"]').click();
+ await card.locator('.lease-state-button-v283').click();
+ await dialog.getByRole('button',{name:'보류',exact:true}).click();
+ await dialog.getByRole('button',{name:'기타',exact:true}).click();
+ const editor=dialog.getByRole('textbox',{name:'기타 사유'});
+ expect(state.mutations).toHaveLength(0);
+ await editor.fill(original);
+ await dialog.getByRole('button',{name:'저장',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+ expect(state.mutations.at(-1)).toMatchObject({key:{propertyId:id},holdReason:'other',holdNote:original,expectedHoldNote:''});
+ await state.reload();await enableMapMarkers();await state.load();
+ if(isMobile)await page.locator('[data-mobile-view="map"]').click();
+ const marker=page.locator('#map [data-hold-icon="other"]');
+ await expect(marker).toHaveCount(1);
+ if(isMobile)await marker.tap();else await marker.click();
+ await expect(dialog.getByText(original,{exact:false})).toBeVisible();
+ await dialog.getByRole('button',{name:/사유 수정/}).click();
+ await expect(editor).toHaveValue(original);
+ await editor.fill('사유 수정 완료');
+ await dialog.getByRole('button',{name:'저장',exact:true}).click();
+ await expect(dialog.getByText('사유 수정 완료',{exact:true})).toBeVisible();
+ expect(state.mutations.at(-1)).toMatchObject({key:{propertyId:id},holdReason:'other',holdNote:'사유 수정 완료',expectedHoldNote:original});
+ expect(state.masters[0].memo).toBe(beforeMemo);
+ expect(state.masters[1]).toEqual(beforeOther);
 });
 import {openDetailedFilters} from './open-detailed-filters.mjs';
