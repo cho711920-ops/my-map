@@ -12,6 +12,7 @@ function fixture(t) {
   for (const file of fs.readdirSync('cloudflare/migrations').filter(file => file.endsWith('.sql') && file < '0027').sort()) {
     db.exec(fs.readFileSync('cloudflare/migrations/' + file,'utf8'));
   }
+  db.exec(fs.readFileSync('cloudflare/migrations/0032_listing_hold_reason.sql','utf8'));
   t.after(() => db.close());
   const sqls = [];
   const env = { DB: { prepare(sql) { let values = []; sqls.push(sql); return {
