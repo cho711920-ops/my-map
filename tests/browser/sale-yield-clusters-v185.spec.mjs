@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 const ast=ts.createSourceFile('map.js',await readFile('js/map.js','utf8'),ts.ScriptTarget.Latest,true);
-const names=new Set(['getPremiumClusterSizeClassV635','buildClusterOverlayContentV655','getSaleYieldClusterAppearanceV185','ensureSaleYieldLegendV185']);
+const names=new Set(['getPremiumClusterSizeClassV635','clusterHoldPresentationV333','buildClusterOverlayContentV655','getSaleYieldClusterAppearanceV185','ensureSaleYieldLegendV185']);
 const runtime=ast.statements.filter(n=>ts.isFunctionDeclaration(n)&&names.has(n.name?.text)).map(n=>n.getText(ast)).join('\n');
 test.beforeEach(async({page,context,isMobile})=>{
  await context.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
