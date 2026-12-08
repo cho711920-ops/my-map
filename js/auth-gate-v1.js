@@ -540,6 +540,7 @@ async function sessionRequest(payload) {
 }
 
 async function finishLogin(session) {
+  authFailureGenerationV149 += 1;
   // Reauthentication into the same account keeps the current list and drafts.
   // A different identity must boot its own account-scoped application.
   if (window.JSAuthenticatedAccountEmail && window.JSAuthenticatedAccountEmail === session.email) {
@@ -656,6 +657,7 @@ async function logout(trigger) {
     if (!response.ok || result.ok === false) {
       throw new Error(result.message || "로그아웃 요청을 완료하지 못했습니다.");
     }
+    authFailureGenerationV149 += 1;
     if (window.google && window.google.accounts) window.google.accounts.id.disableAutoSelect();
     location.reload();
   } catch (error) {
@@ -706,7 +708,7 @@ async function checkSession(options) {
       await unlock(result.email);
       return;
     }
-    if (response.status !== 401 && response.status !== 403) {
+    if (!deniedSessionV332(response, await response.json().catch(() => null))) {
       throw new Error("인터넷 연결을 기다리는 중입니다.");
     }
     authGate();
@@ -730,6 +732,45 @@ function start(options = {}) {
   sessionCheckPending = checkSession(options).finally(() => { sessionCheckPending = null; });
   return sessionCheckPending;
 }
+
+function deniedSessionV332(response, result) {
+  return (response.status === 401 || response.status === 403) && result?.ok === false;
+}
+
+let readSessionCheckV332 = null;
+function recheckReadSessionV332(account, generation) {
+  const current = () => account === window.JSAuthenticatedAccountEmail && generation === authFailureGenerationV149;
+  if (!current()) return Promise.resolve("obsolete");
+  if (readSessionCheckV332?.account === account && readSessionCheckV332.generation === generation) return readSessionCheckV332.promise;
+  const check = { account, generation };
+  check.promise = (async () => {
+    const response = await fetch("/api/session", {
+      credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(4000)
+    });
+    const result = await response.json();
+    if (!current()) return "obsolete";
+    if (deniedSessionV332(response, result)) {
+      window.dispatchEvent(new Event("js-auth-required"));
+      return "denied";
+    }
+    const email = String(result?.email || "").trim().toLowerCase();
+    if (!response.ok || result?.ok !== true || !email) return "unavailable";
+    if (email !== account) {
+      authFailureGenerationV149 += 1;
+      authGate("checking");
+      location.reload();
+      return "obsolete";
+    }
+    lastSessionCheckAt = Date.now();
+    return "valid";
+  })().catch(() => "unavailable").finally(() => {
+    if (readSessionCheckV332 === check) readSessionCheckV332 = null;
+  });
+  readSessionCheckV332 = check;
+  return check.promise;
+}
+recheckReadSessionV332.generation = () => authFailureGenerationV149;
+window.JSRecheckReadSessionV332 = recheckReadSessionV332;
 
 window.addEventListener("js-auth-required", () => {
   authFailureGenerationV149 += 1;

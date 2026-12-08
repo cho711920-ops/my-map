@@ -123,15 +123,40 @@
     return error;
   }
 
-  function request(url, options) {
+  async function request(url, options) {
     var init = Object.assign({ credentials: "same-origin" }, options || {});
-    return global.fetch(url, init).then(function(response) {
-      if (response.status === 401 && typeof global.dispatchEvent === "function" && typeof global.Event === "function") {
-        global.dispatchEvent(new global.Event("js-auth-required"));
+    var account = global.JSAuthenticatedAccountEmail;
+    var recheck = global.JSRecheckReadSessionV332;
+    var generation = recheck?.generation();
+    var response = await global.fetch(url, init);
+    if (response.status !== 401 && response.status !== 403) return response;
+    if (account && (!init.method || init.method === "GET") && recheck) {
+      function requireCurrentRead() {
+        if (!init.signal?.aborted && account === global.JSAuthenticatedAccountEmail && generation === recheck.generation()) return;
+        response.body?.cancel().catch(function() {});
+        throw new DOMException("다른 조회로 전환되었습니다.", "AbortError");
       }
-      // Keep the original failure; never replay a write after logging in.
-      return response;
-    });
+      requireCurrentRead();
+      var session = await recheck(account, generation);
+      if (session === "denied") return response;
+      requireCurrentRead();
+      if (session === "valid") {
+        response.body?.cancel().catch(function() {});
+        response = await global.fetch(url, init);
+        requireCurrentRead();
+        if (response.status !== 401 && response.status !== 403) return response;
+      }
+      response.body?.cancel().catch(function() {});
+      // Match the existing transient-read retry path without certifying stale data.
+      throw Object.assign(new Error("매물 서버 연결을 다시 확인하고 있습니다."), {
+        name: "DataResponseError", responseStatus: response.status, retryable: true
+      });
+    }
+    if (response.status === 401 && typeof global.dispatchEvent === "function" && typeof global.Event === "function") {
+      global.dispatchEvent(new global.Event("js-auth-required"));
+    }
+    // Writes keep their original result and are never replayed here.
+    return response;
   }
 
   // Keep large snapshot downloads off one long, fragile HTTP response. The

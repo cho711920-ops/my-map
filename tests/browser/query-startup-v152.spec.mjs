@@ -544,6 +544,40 @@ async function setup(page,context,settings={}){
     async reload(){armed=false;await page.reload();await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');await install();}};
 }
 
+for(const status of [401,403])test('a listing read denial recovers the live session without showing login '+status,async({page,context})=>{
+  const state=await setup(page,context,{navigationFirst:true,numericCatalog:true});
+  let checks=0,denials=0,loginNotices=0;
+  await page.route('**/api/session',route=>{
+    checks++;
+    return route.fulfill({json:{ok:true,email:'browser-fixture@example.invalid',queryListingsV152:true}});
+  });
+  await page.addScriptTag({url:'/js/auth-gate-v1.js',type:'module'});
+  await expect.poll(()=>checks).toBe(1);
+  await expect(page.locator('#jsAuthGate')).toHaveCount(0);
+  await state.load();
+  await expect(page.locator('#list .item')).toHaveCount(2);
+  await page.exposeFunction('recordReadLoginNotice',()=>{loginNotices++;});
+  await page.evaluate(()=>new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(node=>{
+    if(node.nodeType===1&&node.matches('#jsAuthGate,#jsListingsLoadStatusV65[data-phase="auth"]'))window.recordReadLoginNotice();
+  }))).observe(document.body,{subtree:true,childList:true}));
+  await page.route('**/api/data**',route=>{
+    const url=new URL(route.request().url());
+    if(url.searchParams.get('action')==='listingQuery'&&denials===0){denials++;return route.fulfill({status,json:{ok:false}});}
+    return route.fallback();
+  });
+  state.setRevision('read-after-session-confirmed');
+  await page.evaluate(()=>{
+    window.drawMapClustersOnlyV639=items=>{window.__authReadClusterIds=items.map(item=>item.propertyId);};
+    map.getCenter=()=>new kakao.maps.LatLng(36.3505,127.3846);
+    scheduleMapIdleRefreshV638();
+    return JSQueryListingsV152.load(true,true);
+  });
+  await expect(page.locator('html')).toHaveAttribute('data-query-revision-v152','read-after-session-confirmed',{timeout:2200});
+  await expect.poll(()=>page.locator('#list .item img').evaluateAll(images=>images.some(img=>img.complete&&img.naturalWidth>0))).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>window.__authReadClusterIds?.slice().sort())).toEqual(['FIXTURE-LEASE-1','FIXTURE-LEASE-2']);
+  expect(checks).toBe(2);expect(denials).toBe(1);expect(loginNotices).toBe(0);expect(state.mutations).toEqual([]);
+});
+
 test('phone numbers display without waiting for writable masters or source photos',async({page,context})=>{
   if(test.info().project.name==='mobile')await page.setViewportSize({width:900,height:600});
   const state=await setup(page,context);state.masters[0].landlordPhone='010-1234-5678';

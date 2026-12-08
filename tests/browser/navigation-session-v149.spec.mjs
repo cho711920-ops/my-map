@@ -107,6 +107,39 @@ test('v226 public fingerprinted downloads overlap session verification without e
  }finally{state.releaseSession();}
 });
 
+test('a verified expired session after a list request still locks the map without replaying a read',async({page,context})=>{
+  const state=await setup(page,context,null);
+  await expect(page.locator('html')).not.toHaveClass(/auth-pending/);
+  await page.addScriptTag({url:'/js/data-access-v6.js'});
+  state.setStatus(401);
+  let requests=0;
+  await page.route('**/api/data**',route=>{requests++;return route.fulfill({status:401,json:{ok:false}});});
+  const error=await page.evaluate(()=>JSDataAccessV6.read('dataRevision',{scope:'listings'}).catch(error=>error.status));
+  expect(error).toBe(401);expect(requests).toBe(1);
+  await expect(page.locator('#jsLocalLoginForm')).toBeVisible();
+  await expect(page.locator('#wrap')).toHaveAttribute('inert');
+});
+
+test('a stale read denial cannot interrupt a newer session for the same account',async({page,context})=>{
+  const state=await setup(page,context,null);
+  await expect(page.locator('html')).not.toHaveClass(/auth-pending/);
+  await page.addScriptTag({url:'/js/data-access-v6.js'});
+  let release,requests=0;
+  const held=new Promise(resolve=>{release=resolve;});
+  await page.route('**/api/data**',async route=>{requests++;await held;return route.fulfill({status:401,json:{ok:false}});});
+  try{
+    await page.evaluate(()=>{window.oldMapRead=JSDataAccessV6.read('dataRevision',{scope:'listings'}).catch(error=>error.name);});
+    await expect.poll(()=>requests).toBe(1);
+    await page.evaluate(()=>window.dispatchEvent(new Event('js-auth-required')));
+    await expect.poll(state.checks).toBe(2);
+    await expect(page.locator('#jsAuthGate')).toHaveCount(0);
+    release();
+    expect(await page.evaluate(()=>window.oldMapRead)).toBe('AbortError');
+    expect(state.checks()).toBe(2);expect(requests).toBe(1);
+    await expect(page.locator('#wrap')).not.toHaveAttribute('inert');
+  }finally{release();}
+});
+
 test('a temporary startup failure keeps a retryable checking status without presenting login',async({page,context})=>{
   const state=await setup(page,context,null,{sessionStatus:503});
   await expect(page.locator('#jsAuthStatus')).toContainText('인터넷 연결');
