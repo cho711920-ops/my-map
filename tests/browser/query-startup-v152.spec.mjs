@@ -849,15 +849,15 @@ test('lease bulk hold and visit update exactly the checked listings and keep the
   const declined=page.waitForEvent('dialog').then(async dialog=>{expect(dialog.message()).toContain('매물 선택이 바뀌었습니다');await dialog.dismiss();});
   await Promise.all([choose('전화번호 확인필요').click(),declined]);
   expect(state.mutations).toEqual([]);
-  await selectAll();await open();await choose('보류').click();await choose('전화번호 확인필요').click();
+  await selectAll();await open();await choose('보류').click();await choose('주거용').click();
   for(const id of ids)await expect(status(id)).toHaveText('보류');
   await expect.poll(()=>state.mutations.map(mutation=>mutation.key.propertyId).sort()).toEqual(ids);
-  expect(state.mutations.every(mutation=>mutation.holdReason==='phone')).toBe(true);
+  expect(state.mutations.every(mutation=>mutation.holdReason==='residential')).toBe(true);
   await expect(page.locator('#selectionActionBar')).toBeHidden();
   await state.reload();await state.load();
   await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});
   if(await page.evaluate(()=>isPhoneListingV2()))await page.getByRole('button',{name:/현재 범위 매물.*보기/}).click();
-  for(const id of ids)await expect(status(id)).toHaveAttribute('title','보류 · 전화번호 확인필요');
+  for(const id of ids)await expect(status(id)).toHaveAttribute('title','보류 · 주거용');
   await selectAll();await open();await choose('임장완료').click();
   for(const id of ids)await expect(status(id)).toHaveText('확인');
   await expect.poll(()=>state.mutations.slice(2).map(mutation=>mutation.key.propertyId).sort()).toEqual(ids);
@@ -3215,7 +3215,7 @@ test('v283 per-card state popup saves only its master, preserves a different sel
   await expect(popup).toContainText('괴정동 1-1');
   await popup.getByRole('button',{name:label,exact:true}).click();
   if(next==='보류'){
-   await expect(popup.locator('.lease-state-choices-v283 button')).toHaveText(['전화번호 확인필요','기타']);
+   await expect(popup.locator('.lease-state-choices-v283 button')).toHaveText(['전화번호 확인필요','주거용','기타']);
    expect(state.mutations).toHaveLength(0);
    await popup.getByRole('button',{name:'전화번호 확인필요',exact:true}).click();
    await expect.poll(()=>state.masters[0].holdReason).toBe('phone');
@@ -3228,11 +3228,11 @@ test('v283 per-card state popup saves only its master, preserves a different sel
    await card.locator('.lease-state-button-v283').click();
    await popup.getByRole('button',{name:'보류',exact:true}).click();
    await expect(popup.getByRole('button',{name:'전화번호 확인필요'})).toHaveAttribute('aria-current','true');
-   await popup.getByRole('button',{name:'기타',exact:true}).click();
-   await expect.poll(()=>state.masters[0].holdReason).toBe('other');
+   await popup.getByRole('button',{name:'주거용',exact:true}).click();
+   await expect.poll(()=>state.masters[0].holdReason).toBe('residential');
    await expect(page.locator('#map .cluster-phone-check-v327')).toHaveCount(0);
-   await expect(card.locator('.lease-state-button-v283')).toHaveAttribute('aria-label',/기타/);
-   expect(state.mutations.at(-1)).toMatchObject({holdReason:'other',expectedHoldReason:'phone'});
+   await expect(card.locator('.lease-state-button-v283')).toHaveAttribute('aria-label',/주거용/);
+   expect(state.mutations.at(-1)).toMatchObject({holdReason:'residential',expectedHoldReason:'phone'});
    await neighbor.locator('.action-select-check').setChecked(true);
   }
   await expect.poll(()=>state.masters[0].state).toBe(next);

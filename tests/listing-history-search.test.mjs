@@ -84,6 +84,13 @@ test("a hold reason persists for one exact listing and is cleared when the listi
   await assert.rejects(f.post({...request,holdReason:"other"}),/다른 작업에서/);
   const changed = await f.post({...request,holdReason:"other",expectedHoldReason:"phone"});
   assert.deepEqual(changed.changedFields,["hold_reason"]);
+  const residential = await f.post({...request,holdReason:"residential",expectedHoldReason:"other"});
+  assert.equal(residential.updated.holdReason,"residential");
+  assert.deepEqual((await f.get({action:"listingChanges",ids:"test-124"})).items.map(row=>row.hold_reason),["residential"]);
+  assert.ok((await f.sheet()).split("\r\n").some(row=>row.includes("test-124")&&row.endsWith(",residential")));
+  await assert.rejects(f.post({...request,holdReason:"phone",expectedHoldReason:"other"}),/다른 작업에서/);
+  await assert.rejects(f.post({...request,holdReason:"unsupported",expectedHoldReason:"residential"}),/보류 사유/);
+  assert.equal((await f.post({...request,holdReason:"residential",expectedHoldReason:"residential"})).updated.holdReason,"residential");
   await assert.rejects(f.post({...request,updated:{state:"미확인"}}),/보류 사유/);
   const cleared = await f.post({action:"updateProperty",key:request.key,originalValues:original,
     editedFields:["state"],updated:{state:"미확인"}});
@@ -94,6 +101,23 @@ test("a hold reason persists for one exact listing and is cleared when the listi
   f.db.exec("UPDATE listings SET status='보류',hold_reason='phone' WHERE id='b'");
   f.db.exec("UPDATE listings SET status='계약완료' WHERE id='b'");
   assert.equal(f.db.prepare("SELECT hold_reason FROM listings WHERE id='b'").get().hold_reason,"");
+});
+
+test("residential hold migration preserves previous reasons and status clearing", t => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec("CREATE TABLE listings (id TEXT PRIMARY KEY, status TEXT, updated_at TEXT DEFAULT 'unchanged')");
+  const migrations = new URL("../cloudflare/migrations/", import.meta.url);
+  db.exec(readFileSync(new URL("0032_listing_hold_reason.sql",migrations),"utf8"));
+  db.exec("INSERT INTO listings (id,status,hold_reason) VALUES ('a','보류','phone'),('b','보류','other'),('c','확인','')");
+  const rows = () => db.prepare("SELECT * FROM listings ORDER BY id").all();
+  const before = rows();
+  db.exec(readFileSync(new URL("0033_listing_hold_reason_residential.sql",migrations),"utf8"));
+  assert.deepEqual(rows(),before);
+  db.exec("UPDATE listings SET hold_reason='residential' WHERE id='a'");
+  assert.throws(() => db.exec("UPDATE listings SET hold_reason='invalid' WHERE id='a'"),/CHECK constraint/);
+  db.exec("UPDATE listings SET status='확인' WHERE id='a'");
+  assert.deepEqual(rows().map(row=>row.hold_reason),["","other",""]);
 });
 
 test("reopening the latest contract completion preserves prices and notes and reconnects only eligible original sources", async t => {

@@ -2,6 +2,7 @@
 (function(global){
   'use strict';
   var currentDialog=null;
+  var holdReasons=new Map([['phone','전화번호 확인필요'],['residential','주거용'],['other','기타']]);
   function account(){return String(global.JSAuthenticatedAccountEmail||'').trim().toLowerCase();}
   function leaseMode(){return document.documentElement.getAttribute('data-listing-trade-mode')==='lease';}
   function close(){if(currentDialog?.open)currentDialog.close();}
@@ -34,11 +35,11 @@
       dialog.setAttribute('aria-label','보류 사유 선택');
       dialog.querySelector('h2').textContent='보류 사유 선택';
       choices.replaceChildren();
-      [['phone','전화번호 확인필요'],['other','기타']].forEach(function(entry){
-        var button=document.createElement('button');button.type='button';button.textContent=entry[1];
-        button.dataset.holdReason=entry[0];
-        if(currentReason===entry[0])button.setAttribute('aria-current','true');
-        button.addEventListener('click',function(){save('보류',entry[0]);});choices.append(button);
+      holdReasons.forEach(function(label,reason){
+        var button=document.createElement('button');button.type='button';button.textContent=label;
+        button.dataset.holdReason=reason;
+        if(currentReason===reason)button.setAttribute('aria-current','true');
+        button.addEventListener('click',function(){save('보류',reason);});choices.append(button);
       });
       choices.firstElementChild.focus({preventScroll:true});
     }
@@ -193,8 +194,8 @@
     if(source&&edit&&source.nextElementSibling!==edit)left.insertBefore(source,edit);
     var done=!!global.isDone?.(item),held=!!global.isHeldListingV160?.(item),confirmed=!!global.isConfirmedVisitItem?.(item)||(!global.isFieldVisitItem?.(item)&&!!global.isGongsilBoxItem?.(item));
     state.textContent=done?'계약완료':held?'보류':confirmed?'확인':'미확인';state.dataset.stateV283=state.textContent;state.disabled=done;
-    var holdReason=held?global.listingHoldReasonV327(item):'';
-    var holdLabel=holdReason==='phone'?' · 전화번호 확인필요':holdReason==='other'?' · 기타':'';
+    var holdReason=held?holdReasons.get(global.listingHoldReasonV327(item)):'';
+    var holdLabel=holdReason?' · '+holdReason:'';
     state.title=holdReason?state.textContent+holdLabel:'';
     state.setAttribute('aria-label',state.textContent+holdLabel+' · 매물 상태 변경');state.setAttribute('aria-haspopup','dialog');
   }

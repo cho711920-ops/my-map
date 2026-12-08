@@ -1772,7 +1772,8 @@ async function updateProperty(env, user, body, completion = null) {
   const { value, changes } = propertyEditPatchV1(before, body);
   const beforeHoldReason = before.status === "보류" ? clean(before.hold_reason) : "";
   if (Object.hasOwn(body, "holdReason")) {
-    if (!["phone", "other"].includes(body.holdReason) || !["", "phone", "other"].includes(body.expectedHoldReason) ||
+    const holdReasons = ["phone", "residential", "other"];
+    if (!holdReasons.includes(body.holdReason) || (body.expectedHoldReason !== "" && !holdReasons.includes(body.expectedHoldReason)) ||
         body.updated?.state !== "보류" ||
         before.trade_type === "sale" || before.status === "계약완료") {
       throw Object.assign(new Error("이 매물에 적용할 보류 사유를 확인해 주세요."), { statusCode: 400 });
