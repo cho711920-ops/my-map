@@ -638,12 +638,14 @@ test('an empty verified contact result replaces a stale green summary without lo
   state.ads.get(item.propertyId)[0].source='공실박스';
   state.ads.get(item.propertyId)[0].contactCount=4;
   item.gongsilContactCountV8=4;
-  const release=state.holdPoints(()=>true),loading=state.load();
+  const release=state.holdPoints(()=>true),releasePhones=state.holdPhones(()=>true),loading=state.load();
   const button=page.locator('#list .item[data-property-id="FIXTURE-LEASE-1"] .item-contact-button-v654');
   try{
     await expect(button).toHaveClass(/has-contacts/);
-    expect(state.phoneReads).toEqual([]);
+    // The visible card can start its own verification before the click.
+    expect(state.phoneReads.every(id=>id===item.propertyId)).toBe(true);
     await button.click();
+    releasePhones();
     const popup=page.locator('#listContactModalV654');
     await expect(popup.locator('.list-contact-empty-v654')).toBeVisible();
     await expect(popup.locator('a[href^="tel:"]')).toHaveCount(0);
@@ -652,7 +654,7 @@ test('an empty verified contact result replaces a stale green summary without lo
     await page.evaluate(()=>showList(currentItems));
     await expect(button).toHaveClass(/no-contacts/);
     expect(state.phoneReads).toEqual(['FIXTURE-LEASE-1']);
-  }finally{release();await loading;}
+  }finally{releasePhones();release();await loading;}
 });
 
 test('contact presence follows a new exact-parent proof without waiting for phone or editable master reads',async({page,context})=>{
@@ -1499,16 +1501,34 @@ test('v228 leaving an unfinished foreground navigation aborts its body instead o
 test('v220 cards and filters keep prepared originals read-only until an exact-master editor opens',async({page,context,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:930,height:530});
   const state=await setup(page,context,{navigationFirst:true,numericCatalog:true});
-  state.afterNextQuery(()=>{const item=state.masters[0];item.rent=80;item.sourceSnapshotKey=hash(3);state.ads.get(item.propertyId).forEach(ad=>{ad.manualDisplayFields='monthly_rent';});});
+  const item=state.masters[0];
   await state.load();await expect(page.locator('html')).toHaveAttribute('data-query-numeric-state-v177','ready');
   if(isMobile)await page.evaluate(()=>JSMapListPanelV1.open());
+  await expect.poll(()=>page.evaluate(async id=>{
+    const open=indexedDB.open('js-query-scopes-v152',1);
+    const database=await new Promise((resolve,reject)=>{open.onsuccess=()=>resolve(open.result);open.onerror=reject;});
+    const read=database.transaction('views').objectStore('views').get(JSAuthenticatedAccountEmail+'|detail-v232|'+id);
+    return new Promise((resolve,reject)=>{
+      read.onsuccess=()=>{resolve(read.result?.result.items[0]?.monthly_rent);database.close();};
+      read.onerror=reject;
+    });
+  },item.propertyId)).toBe(90);
   expect(state.points.flat().every(id=>['FIXTURE-LEASE-1','FIXTURE-LEASE-2'].includes(id))).toBe(true);expect(await page.evaluate(()=>allItems.length)).toBe(0);
   const release=state.hold();
   try{
     await page.evaluate(()=>{document.getElementById('minRent').value='140';applyFilter();});
     await expect(page.locator('#list .item')).toHaveCount(1);
+    item.rent=80;item.sourceSnapshotKey=hash(3);
+    state.ads.get(item.propertyId).forEach(ad=>{ad.manualDisplayFields='monthly_rent';});
+    const updatedPoint=page.waitForResponse(async response=>{
+      const params=new URL(response.url()).searchParams;
+      return params.get('action')==='listingOriginals'&&params.get('ids')?.split(',').includes(item.propertyId)&&
+        (await response.json()).items.some(row=>row.property_id===item.propertyId&&row.monthly_rent===80);
+    });
     await page.evaluate(()=>{document.getElementById('minRent').value='';applyFilter();});
     const card=page.locator('#list .item[data-property-id="FIXTURE-LEASE-1"]');await expect(card).toBeVisible();
+    await updatedPoint;
+    await page.evaluate(()=>new Promise(requestAnimationFrame));
     await expect.poll(()=>card.locator('img').first().evaluate(i=>i.complete&&i.naturalWidth>0),{timeout:500}).toBe(true);
     expect(state.points.flat().every(id=>['FIXTURE-LEASE-1','FIXTURE-LEASE-2'].includes(id))).toBe(true);
     await clickEditorV283(page,card);

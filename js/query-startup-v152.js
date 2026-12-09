@@ -212,7 +212,8 @@
       if(entries.every(function(entry,i){return entry&&detailCurrentV232(entry,String(ids[i]));}))try{
         var parts=await Promise.all(entries.map(function(entry){return entry.promise;}));
         if(entries.every(function(entry,i){return detailCurrentV232(entry,String(ids[i]));}))return Object.assign(
-          global.JSQueryCollectionV152.combine(parts,new Map(ids.map(function(id){return[String(id),null];}))),{requestedIds:ids.slice()});
+          global.JSQueryCollectionV152.combine(parts.map(function(part,i){return entries[i].liveResult||part;}),
+            new Map(ids.map(function(id){return[String(id),null];}))),{requestedIds:ids.slice()});
       }catch{}
     }
     var prepared=!settings?.fresh&&ids.length===1&&detailPreparedV230.get(String(ids[0]));
@@ -220,11 +221,14 @@
     if(!settings?.fresh&&!prepared&&ids.length===1&&current?.byId.has(String(ids[0]))){
       var id=String(ids[0]),entry={view:current,account:owner(),fence:storageEpoch(),proof:current.byId.get(id).sourceSnapshotKey,promise:null};
       var live=global.JSDataAccessV6.read('listingOriginals',{ids:id},{cache:'no-store'}).then(function(result){
-        global.JSQueryCollectionV152.combine([result],new Map([[id,null]]));if(!detailCurrentV232(entry,id))throw Error('상세 원장 기준 변경');storeDetailV232(entry,id,result);return result;
+        return recordLiveDetailV341(entry,id,result);
       });
       entry.promise=Promise.any([live,savedDetailV232(entry,id)]);entry.promise.catch(function(){});detailPreparedV230.set(id,entry);prepared=entry;
     }
-    if(prepared&&detailCurrentV232(prepared,String(ids[0]))){try{return await prepared.promise;}catch{}}
+    if(prepared&&detailCurrentV232(prepared,String(ids[0])))try{
+      var prior=await prepared.promise;
+      if(detailCurrentV232(prepared,String(ids[0])))return prepared.liveResult||prior;
+    }catch{}
     var readSettings={cache:'no-store'};
     // An explicit signal gives this post-conflict read its own transport; the
     // shared broker must not lend it an older in-flight response for these IDs.
@@ -1040,6 +1044,15 @@
       var keys=store.getAllKeys();keys.onsuccess=function(){var own=keys.result.filter(function(value){return String(value).startsWith(entry.account+'|detail-v232|');});own.filter(function(value){return value!==key;}).slice(0,Math.max(0,own.length-24)).forEach(function(value){store.delete(value);});};
     }).catch(function(){});
   }
+  function recordLiveDetailV341(entry,id,result){
+    global.JSQueryCollectionV152.combine([result],new Map([[id,null]]));
+    if(!detailCurrentV232(entry,id)||detailPreparedV230.get(id)!==entry)throw Error('상세 원장 기준 변경');
+    // A verified disk read can finish first. Retain the completed live result
+    // for subsequent editor operations so it cannot be shadowed by that race.
+    entry.liveResult=result;
+    storeDetailV232(entry,id,result);
+    return result;
+  }
   function drainDetailsV230(){
     if(detailBusyV230||sourceGesturePendingV230())return;
     var work=[];
@@ -1062,10 +1075,7 @@
       var live=batch.then(function(result){
         var single=Object.assign({},result,{requestedIds:[id],missingIds:(result.missingIds||[]).filter(function(value){return value===id;}),items:(result.items||[]).filter(function(row){return String(row.property_id||row.id)===id;}),unified:Object.assign({},result.unified)});
         ['groups','sourceSearchIds','sourceSnapshotKeys','sourceSnapshotPropertyIds'].forEach(function(name){single.unified[name]={[id]:result.unified?.[name]?.[id]};});
-        global.JSQueryCollectionV152.combine([single],new Map([[id,null]]));
-        if(!detailCurrentV232(entry,id))throw Error('상세 준비의 원장 연결이 바뀌었습니다.');
-        storeDetailV232(entry,id,single);
-        return single;
+        return recordLiveDetailV341(entry,id,single);
       });
       entry.promise=Promise.any([live,savedDetailV232(entry,id)]).then(function(single){
         if(!detailCurrentV232(entry,id))throw Error('상세 준비의 원장 연결이 바뀌었습니다.');
@@ -1122,11 +1132,9 @@
     },40);
   },{passive:true,capture:true});
   function warmEditorV227(item){
-    if(!hasCurrentData()||controller.ready(String(item.propertyId)))return;
-    var core=controller,view=core.snapshot(),account=owner(),fence=storageEpoch();
-    core.hydrate([String(item.propertyId)],{snapshot:view}).then(function(){
-      if(core===controller&&view===core.snapshot()&&account===owner()&&fence===storageEpoch())return core.persistPrepared();
-    }).catch(function(){});
+    var id=String(item.propertyId);
+    if(!memoCurrentV227(item,owner(),storageEpoch())||controller.ready(id))return;
+    pointRead([id]).catch(function(){});
   }
   function memoKeyV227(item){return owner()+'|memo-v227|'+String(item.propertyId)+'|'+String(item.sourceSnapshotKey);}
   function memoCurrentV227(item,account,fence){var row=controller?.snapshot()?.byId.get(String(item.propertyId));return hasCurrentData()&&account===owner()&&fence===storageEpoch()&&row?.sourceSnapshotKey===item.sourceSnapshotKey;}
@@ -1261,6 +1269,12 @@
         var current=controller?.snapshot();
         if(intent!==global.jsQueryListIntentV152||!hasCurrentData()||gestureOwnerV230!==owner()||gestureFenceV230!==storageEpoch()||
           current!==view&&(current?.signature!==view.signature||current?.byId.get(String(item.propertyId))?.sourceSnapshotKey!==item.sourceSnapshotKey))return;
+        if(selectedClass==='item-edit-btn-v630'&&card.isConnected&&master(String(item.propertyId))){
+          // The current exact master is ready. Opening its editor does not
+          // require rebuilding the list card and replaying the DOM click.
+          global.openPropertyEditModalV630(encodeURIComponent('id:'+item.propertyId));
+          return;
+        }
         global.upgradeQueryCardsV157?.(idsFor([item]));
         var next=Array.from(document.querySelectorAll('#list .item[data-property-id]')).find(function(node){return node.dataset.propertyId===String(item.propertyId)&&!node.hasAttribute('data-query-summary-v157');});
         if(!next)return;
