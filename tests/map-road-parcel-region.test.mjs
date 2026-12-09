@@ -57,6 +57,36 @@ test('cache quota failure does not prevent classification; other-city inputs nev
   const h=harness(null,true);h.api.request([{address:'부산 동구 중앙대로 10'},{address:road}],h.geocoder,h.notify);
   assert.equal(h.reads.length,1);h.reads[0].done([row()],'OK');h.tick(600);assert.equal(h.api.read(road),parcel);assert.equal(h.notifications(),1);
 });
+test('administrative zoom omits held ads from the marker, road-only fallback and selected list',()=>{
+  const h=harness();vm.runInContext(mapRuntime,h.ctx);
+  class LatLng{constructor(lat,lng){this.lat=lat;this.lng=lng;}getLat(){return this.lat;}getLng(){return this.lng;}}
+  let level=7;
+  Object.assign(h.ctx,{geocoder:h.geocoder,map:{getLevel:()=>level},isRendering:false,jsAdministrativeListSelectionV6570:null,
+    shouldUseWorldGridClustersV690:()=>true,filterClustersToMapViewportV690:items=>items,
+    resolveAdministrativeClusterPositionsV656:items=>items,
+    createWorldGridClustersV690:groups=>groups.map(g=>({worldGrid:true,items:g.items})),
+    drawMapClustersOnlyV639(){},jsLastRenderedItemsV639:[]});
+  h.ctx.kakao.maps.LatLng=LatLng;
+  const available={propertyId:'available',address:parcel,state:'확인'};
+  const held={propertyId:'held',address:parcel,state:'보류'};
+  const legacyHold={propertyId:'held-road',address:road,state:'보류'};
+  const groups=[{address:parcel,latlng:new LatLng(36.41,127.41),items:[held,available]},
+    {address:road,latlng:new LatLng(36.40,127.40),items:[legacyHold]}];
+  for(const [zoom,mode,label] of [[7,'neighborhood','목상동'],[8,'district','대덕구']]){
+    level=zoom;
+    const [marker,...rest]=h.ctx.createClustersForCurrentZoomV655(groups);
+    assert.equal(rest.length,0);
+    assert.equal(marker.regionLabel,label);
+    assert.deepEqual(Array.from(marker.items,item=>item.propertyId),['available']);
+    h.ctx.jsAdministrativeListSelectionV6570={mode,regionLabel:label,districtLabel:'대덕구'};
+    assert.deepEqual(Array.from(h.ctx.getAdministrativeListItemsV6570([held,available,legacyHold]),item=>item.propertyId),['available']);
+  }
+  assert.equal(h.reads.length,0,'No geocoding request for a held-only road group');
+  level=6;
+  const detail=h.ctx.createClustersForCurrentZoomV655(groups);
+  assert.deepEqual(detail.flatMap(marker=>marker.items.map(item=>item.propertyId)),['held','available','held-road']);
+});
+
 test('road-only ads stay as spatial clusters, then join the legal dong and its selected list without changing addresses or keys',()=>{
   const h=harness();vm.runInContext(mapRuntime,h.ctx);
   class LatLng{constructor(lat,lng){this.lat=lat;this.lng=lng;}getLat(){return this.lat;}getLng(){return this.lng;}}

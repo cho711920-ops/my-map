@@ -1313,6 +1313,7 @@ function getAdministrativeListItemsV6570(items) {
   }
 
   return sourceItems.filter(function(item) {
+    if (item?.state === "보류") return false;
     var region = getAddressAdminRegionV655(item && (item.address || item.rawAddress || ""));
     if (selection.mode === "district") {
       return region.district === selection.regionLabel;
@@ -1511,7 +1512,20 @@ function createClustersForCurrentZoomV655(addressGroups) {
   var useWorldGrid = shouldUseWorldGridClustersV690();
 
   if (mode) {
-    var unresolved = mode === "neighborhood" ? addressGroups.filter(function(group) {
+    // Administrative markers and road-only fallbacks share the same zoom scope.
+    var administrativeGroups = [];
+    for (var group of addressGroups) {
+      var items = group.items || [];
+      if (!items.some(function(item) { return item.state === "보류"; })) {
+        administrativeGroups.push(group);
+        continue;
+      }
+      var included = items.filter(function(item) { return item.state !== "보류"; });
+      if (included.length) {
+        administrativeGroups.push(Object.assign({}, group, {items: included, latlng: included[0].latlng || group.latlng}));
+      }
+    }
+    var unresolved = mode === "neighborhood" ? administrativeGroups.filter(function(group) {
       return !getAddressAdminRegionV655(group.address || group.key).neighborhood;
     }) : [];
     if (unresolved.length && window.JSMapAddressRegionV1 && typeof geocoder !== "undefined") {
@@ -1524,7 +1538,7 @@ function createClustersForCurrentZoomV655(addressGroups) {
         }
       });
     }
-    var administrativeClusters = createAdministrativeClustersV655(addressGroups, mode);
+    var administrativeClusters = createAdministrativeClustersV655(administrativeGroups, mode);
     if (useWorldGrid) {
       administrativeClusters = filterClustersToMapViewportV690(administrativeClusters, 80);
     }
@@ -3692,11 +3706,13 @@ function buildClusterOverlayContentV655(cluster, classNames) {
   var key = encodeURIComponent(cluster.key).replace(/'/g, "%27");
   if (holdReason) {
     var label = {phone:"전화번호 확인필요",residential:"주거용 보류",other:"보류 사유 메모"}[holdReason];
-    var handler = holdReason === "other" ? "openClusterHoldNotesV333(event," : "openCluster(";
+    var isMemo = holdReason === "other";
+    var handler = isMemo ? "openClusterHoldNotesV333(event," : "openCluster(";
+    var ariaLabel = isMemo ? label : label + ' · 매물 ' + count + '개';
     return '<button type="button" class="' + classes + ' cluster-hold-v333" data-hold-icon="' + holdReason + '"' +
-      densityStyle + ' aria-label="' + label + ' · 매물 ' + count + '개" title="' + label + '"' +
+      densityStyle + ' aria-label="' + ariaLabel + '" title="' + label + '"' +
       ' onclick="' + handler + '\'' + key + '\')">' + holdClusterIconV333(holdReason) +
-      (count > 1 ? '<span class="cluster-hold-count-v333" aria-hidden="true">' + count + '</span>' : '') + '</button>';
+      (!isMemo && count > 1 ? '<span class="cluster-hold-count-v333" aria-hidden="true">' + count + '</span>' : '') + '</button>';
   }
   return '<div class="' + classes + '"' + densityStyle + yieldAttributesV185 +
     ' onclick="openCluster(\'' + key + '\')">' + count + '</div>';
@@ -3864,7 +3880,7 @@ function drawMapClustersOnlyV639(items) {
   var clusterLayer = prepareClusterOverlayLayerV322(clusters.length > 0);
 
   // Reserve matching keys first, then let new clusters use spare DOM markers
-  // from the same map. Only the two shared planes use native SDK overlays.
+  // from the same map. Native SDK overlays are shared by each marker layer.
   var previousOverlays = overlays;
   var hadSelectedMarkerV308 = previousOverlays.some(function(overlay) { return overlay.__clusterSelectedV308; });
   var nextKeys = new Set(clusters.map(function(cluster) { return cluster.key; }));

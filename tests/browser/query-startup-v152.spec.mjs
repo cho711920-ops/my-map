@@ -981,9 +981,9 @@ test('hold saves only the selected master state, survives reload and can return 
     {icon:'residential',total:'',badge:'',small:true,innerIcon:true,nestedButtons:0},
     {icon:'phone',total:'2',badge:'2',small:true,innerIcon:true,nestedButtons:0},
     {icon:'',total:'2',badge:'',small:true,innerIcon:false,nestedButtons:0},
-    {icon:'other',total:'2',badge:'2',small:true,innerIcon:true,nestedButtons:0},
-    {icon:'other',total:'2',badge:'2',small:true,innerIcon:true,nestedButtons:0},
-    {icon:'other',total:'2',badge:'2',small:true,innerIcon:true,nestedButtons:0},
+    {icon:'other',total:'',badge:'',small:true,innerIcon:true,nestedButtons:0},
+    {icon:'other',total:'',badge:'',small:true,innerIcon:true,nestedButtons:0},
+    {icon:'other',total:'',badge:'',small:true,innerIcon:true,nestedButtons:0},
     {icon:'',total:'1',badge:'',small:true,innerIcon:false,nestedButtons:0}
   ]);
   const mixed=await page.evaluate(()=>{
@@ -3362,7 +3362,7 @@ test('v283 per-card state popup saves only its master, preserves a different sel
  await page.locator('.lease-popup-v283').getByRole('button',{name:'전화번호 확인필요',exact:true}).click();
  expect(state.mutations.length).toBe(writes);expect(state.masters[1]).toEqual(beforeOther);
 });
-test('v334 a two-listing cluster opens its one saved hold note from the entire marker',async({page,context,isMobile})=>{
+test('v336 memo-only cluster opens saved note and returns after leaving administrative zoom',async({page,context,isMobile})=>{
  const state=await setup(page,context,{deltaQueries:true});
  state.masters[1].address=state.masters[0].address;
  state.masters[1].state='보류';
@@ -3398,10 +3398,11 @@ test('v334 a two-listing cluster opens its one saved hold note from the entire m
  expect(state.mutations.at(-1)).toMatchObject({key:{propertyId:id},holdReason:'other',holdNote:original,expectedHoldNote:''});
  await state.reload();await enableMapMarkers();await state.load();
  if(isMobile)await page.locator('[data-mobile-view="map"]').click();
- const marker=page.getByRole('button',{name:'보류 사유 메모 · 매물 2개',exact:true});
+ const marker=page.getByRole('button',{name:'보류 사유 메모',exact:true});
  await expect(marker).toHaveCount(1);
  await expect(marker.locator(':scope > svg')).toBeVisible();
- await expect(marker.locator('.cluster-hold-count-v333')).toHaveText('2');
+ await expect(marker.locator('.cluster-hold-count-v333')).toHaveCount(0);
+ await expect(marker).toHaveText('');
  await expect(page.locator('#map .circle-marker')).toHaveCount(1);
  expect(await marker.evaluate(element=>{
   const map=document.getElementById('map'),pin=document.createElement('button');
@@ -3425,5 +3426,15 @@ test('v334 a two-listing cluster opens its one saved hold note from the entire m
  expect(state.mutations.at(-1)).toMatchObject({key:{propertyId:id},holdReason:'other',holdNote:'사유 수정 완료',expectedHoldNote:original});
  expect(state.masters[0].memo).toBe(beforeMemo);
  expect(state.masters[1]).toEqual(beforeOther);
+ await dialog.getByRole('button',{name:'닫기',exact:true}).click();
+ for(const level of [7,8]){
+  await page.evaluate(zoom=>{map.getLevel=()=>zoom;drawMapClustersOnlyV639(visibleListItems);},level);
+  await expect(page.locator('#map .circle-marker')).toHaveCount(0);
+  await expect(card).toHaveCount(1);
+ }
+ await page.evaluate(()=>{map.getLevel=()=>2;drawMapClustersOnlyV639(visibleListItems);});
+ await expect(marker).toBeVisible();
+ if(isMobile)await marker.tap();else await marker.click();
+ await expect(dialog.getByText('사유 수정 완료',{exact:true})).toBeVisible();
 });
 import {openDetailedFilters} from './open-detailed-filters.mjs';
