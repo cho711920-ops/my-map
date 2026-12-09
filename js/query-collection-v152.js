@@ -97,9 +97,9 @@
         expected.set(property,settings.unscoped?null:view.byId.get(property).sourceSnapshotKey);
       });
       if(!expected.size)return true;
-      var signature=owner+'|'+token+'|'+view.revision+'|'+JSON.stringify(Array.from(expected))+(settings.fresh?'|fresh':'')+(settings.requirePresent?'|present':'');
+      var signature=owner+'|'+token+'|'+view.revision+'|'+JSON.stringify(Array.from(expected))+(settings.fresh?'|fresh':'')+(settings.requirePresent?'|present':'')+(settings.editorV345?'|editor':'');
       if(pointPending.has(signature))return pointPending.get(signature).promise;
-      if(!settings.force&&!settings.unscoped){
+      if(!settings.force&&!settings.unscoped&&!settings.editorV345){
         var overlapping=Array.from(pointPending.values()).filter(function(work){return work.view===view&&work.token===token&&work.owner===owner&&
           Array.from(expected).some(function(entry){return work.expected.get(entry[0])===entry[1];});});
         if(overlapping.length){
@@ -115,7 +115,7 @@
         var context=options.capture(),parts=[],ids=Array.from(expected.keys());
         if(settings.pointResultV211)parts.push(settings.pointResultV211);
         else for(var start=0;start<ids.length;start+=50){
-          var response=await options.readPoints(ids.slice(start,start+50),settings.fresh?{fresh:true}:undefined);
+          var response=await options.readPoints(ids.slice(start,start+50),settings.fresh?{fresh:true}:settings.editorV345?{editorV345:true}:undefined);
           if(!current(token,owner))throw fail('이전 상세 조회가 취소되었습니다.','QUERY_SUPERSEDED');parts.push(response);
         }
         var combined,changed=settings.reconcile===true;

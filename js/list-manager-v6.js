@@ -724,7 +724,12 @@
       cloudSyncReady = true;
       if (found[0].needsPush || pendingCloudSave.favorite || isCloudDirty("favorite")) scheduleCloudSave("favorite", loadLists("favorite"));
       if (found[1].needsPush || pendingCloudSave.visit || isCloudDirty("visit")) scheduleCloudSave("visit", loadLists("visit"));
-      if (typeof window.applyFilter === "function") window.applyFilter();
+      var repaint = window.applyPassiveListingFilterV345;
+      if (repaint) {
+        var query = window.JSQueryListingsV152;
+        if (query?.active()) query.afterEditorPaintV345(repaint);
+        else repaint();
+      }
     } catch (error) {
       if (stopCloudSyncForAccountChange(error)) return;
       cloudSyncReady = true;

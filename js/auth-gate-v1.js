@@ -367,6 +367,8 @@ function startDeferredAuthenticatedAssets(preloadLinks = []) {
     const failures = [];
     try {
       for (const script of deferredAuthenticatedScripts) {
+        const editorPaint = window.JSQueryListingsV152?.pendingEditorPaintV345?.();
+        if (editorPaint) await editorPaint;
         try {
           await loadScriptInOrder(script);
           warmInitialDataAfterScript(script);

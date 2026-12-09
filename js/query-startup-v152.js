@@ -27,7 +27,7 @@
   var previewIdsV225=new Set();
   var stateWritesV225=0,stateWaitersV225=[];
   function stateSlotV225(){return new Promise(function(resolve){function start(){stateWritesV225++;var released=false;resolve(function(){if(released)return;released=true;stateWritesV225--;stateWaitersV225.shift()?.();});}if(stateWritesV225<3)start();else stateWaitersV225.push(start);});}
-  function paintMutationV225(){var before=global.preserveActionSelectionDuringRender;global.preserveActionSelectionDuringRender=true;try{global.applyFilter();}finally{global.preserveActionSelectionDuringRender=before;}paintStatePendingV225();}
+  function paintMutationV225(){global.applyPassiveListingFilterV345();paintStatePendingV225();}
   function sourceWritePendingV323(id){
     if(!id||!sourceChangesV225.size)return null;
     var account=owner(),key=String(id);
@@ -218,12 +218,16 @@
     }
     var prepared=!settings?.fresh&&ids.length===1&&detailPreparedV230.get(String(ids[0]));
     var current=controller?.snapshot();
-    if(!settings?.fresh&&!prepared&&ids.length===1&&current?.byId.has(String(ids[0]))){
-      var id=String(ids[0]),entry={view:current,account:owner(),fence:storageEpoch(),proof:current.byId.get(id).sourceSnapshotKey,promise:null};
+    if(!settings?.fresh&&ids.length===1&&current?.byId.has(String(ids[0]))&&
+      (!prepared||!detailCurrentV232(prepared,String(ids[0]))||
+        settings?.editorV345&&!prepared.foregroundV345&&!prepared.liveResult&&!prepared.result)){
+      var id=String(ids[0]),entry={view:current,account:owner(),fence:storageEpoch(),proof:current.byId.get(id).sourceSnapshotKey,promise:null,foregroundV345:true};
       var live=global.JSDataAccessV6.read('listingOriginals',{ids:id},{cache:'no-store',priority:'high'}).then(function(result){
         return recordLiveDetailV341(entry,id,result);
       });
-      entry.promise=Promise.any([live,savedDetailV232(entry,id)]);entry.promise.catch(function(){});detailPreparedV230.set(id,entry);prepared=entry;
+      entry.promise=Promise.any([live,savedDetailV232(entry,id)]).then(function(result){entry.result=result;return result;});
+      entry.promise.catch(function(){if(detailPreparedV230.get(id)===entry)detailPreparedV230.delete(id);});
+      detailPreparedV230.set(id,entry);prepared=entry;
     }
     if(prepared&&detailCurrentV232(prepared,String(ids[0])))try{
       var prior=await prepared.promise;
@@ -892,11 +896,14 @@
         (global.allItems||[]).forEach(function(item){var nav=view.byId.get(String(item.propertyId));
           if(nav&&nav.sourceSnapshotKey===item.sourceSnapshotKey)item.sheetRow=nav.sheetRow;});
         global.remapPassiveListActionSelectionsV48?.(before,global.allItems||[]);
-        var previousPreserve=global.preserveActionSelectionDuringRender;
-        global.preserveActionSelectionDuringRender=previousPreserve||publishedSignature===view.signature;
+        var passivePaint=publishedSignature===view.signature;
         publishedSignature=view.signature;
-        try{global.applyFilter();}finally{global.preserveActionSelectionDuringRender=previousPreserve;}
-        measureFilterPaintV220(view);
+        function paintPublishedView(){
+          if(controller?.snapshot()!==view||!hasCurrentData())return;
+          if(passivePaint)global.applyPassiveListingFilterV345();else global.applyFilter();
+          measureFilterPaintV220(view);
+        }
+        if(passivePaint)afterEditorPaintV345(paintPublishedView);else paintPublishedView();
         if(!flags.cached&&view.fresh&&availabilityBaseSpecV259(view.spec))setTimeout(function(){if(controller?.snapshot()===view)prepareAvailabilityV259();},1000);
         global.JSLocalMetricsV1?.markFirstData();signalFavorites();
       },error:function(error,hasData){global.isLoadingSheet=false;global.jsInitialFullListingsLoadingV1=false;
@@ -1079,6 +1086,7 @@
       });
       entry.promise=Promise.any([live,savedDetailV232(entry,id)]).then(function(single){
         if(!detailCurrentV232(entry,id))throw Error('상세 준비의 원장 연결이 바뀌었습니다.');
+        entry.result=single;
         var raw=single.items[0];
         if(raw&&raw.source_snapshot_key===entry.proof&&Object.hasOwn(raw,'operating_memo')&&(raw.operating_memo==null||typeof raw.operating_memo==='string')){
           var memo=memoEntryV227(job.item);memo.value={account:entry.account,fence:entry.fence,id:id,proof:entry.proof,memo:raw.operating_memo||'',source:String(raw.main_source||'')};storeMemoV230(job.item,memo);
@@ -1157,7 +1165,7 @@
   function warmEditorV227(item,checkpoint){
     var id=String(item.propertyId),account=owner(),fence=storageEpoch();
     if(!memoCurrentV227(item,account,fence)||controller.ready(id))return;
-    if(!checkpoint){pointRead([id]).catch(function(){});return;}
+    if(!checkpoint){pointRead([id],{editorV345:true}).catch(function(){});return;}
     var core=controller,view=core.snapshot();
     core.hydrate([id],{snapshot:view}).then(function(){
       if(core===controller&&view===core.snapshot()&&account===owner()&&fence===storageEpoch())return core.persistPrepared();
@@ -1205,11 +1213,30 @@
   function contactEpochV171(){return owner()+'|'+storageEpoch();}
   function freshPhoneV232(entry,item){var view=controller?.snapshot();return!!entry?.value&&view?.fresh&&!view.overridden&&view.byId.get(String(item.propertyId))?.sourceSnapshotKey===item.sourceSnapshotKey;}
   function peekPhoneV230(item){var key=contactEpochV171()+'|'+String(item.propertyId||'')+'|'+item.sourceSnapshotKey,entry=phoneCardsV171.get(key);return entry&&(freshPhoneV232(entry,item)||Date.now()-entry.at<30000)?entry:null;}
-  var interactionV230=0,interactionTargetV230='';
+  var interactionV230=0,interactionTargetV230='',editorPaintV345=null;
+  function afterEditorPaintV345(run) {
+    var account=owner();
+    if(editorPaintV345)return editorPaintV345.promise.then(function(){if(account===owner())return run();});
+    return run();
+  }
+  function beginEditorPaintV345() {
+    if(editorPaintV345)return;
+    var finish;
+    var paint=editorPaintV345={promise:new Promise(function(resolve){finish=resolve;})};
+    var timeout=setTimeout(release,450);
+    function release(){
+      if(editorPaintV345!==paint)return;
+      clearTimeout(timeout);
+      editorPaintV345=null;
+      finish();
+    }
+    paint.painted=function(){setTimeout(release,0);};
+  }
   document.addEventListener('click',function(event){
     var target=event.target.closest?.('#list .item button,#list .item .unified-thumb-v8');if(!target)return;
     var card=target.closest('.item[data-property-id]'),kind=target.matches('.item-memo-toggle')?'memo':target.matches('.item-contact-button-v654')?'contacts':target.matches('.item-edit-btn-v630')?'editor':target.matches('.unified-thumb-v8')?'detail':'';
     if(!card||!kind||kind==='memo'&&card.querySelector('.item-memo-panel'))return;
+    if(kind==='editor'&&!target.disabled&&!card.closest('[inert]'))beginEditorPaintV345();
     var id=card.dataset.propertyId,root=document.documentElement;
     // Replaying the same guarded click is part of the original gesture. Its
     // time must include the exact-master wait, not restart after hydration.
@@ -1224,7 +1251,7 @@
       var shown=!!box&&box.getBoundingClientRect().width>0;
       if(shown&&kind==='contacts')shown=!!box.querySelector('a[href^="tel:"]')||!box.querySelector('.list-contact-loading-v8')&&box.textContent.includes('없');
       if(shown&&kind==='detail'){var image=Array.from(box.querySelectorAll('img')).find(function(img){return img.getBoundingClientRect().width>0;});shown=image?image.complete&&image.naturalWidth>0:box.textContent.includes('등록된 사진 없음');}
-      if(shown){root.dataset.interactionMsV230=String(Math.round(performance.now()-start));root.dataset.interactionStateV230='content';return;}
+      if(shown){if(kind==='editor')editorPaintV345?.painted();root.dataset.interactionMsV230=String(Math.round(performance.now()-start));root.dataset.interactionStateV230='content';return;}
       if(performance.now()-start<10000)requestAnimationFrame(frame);else root.dataset.interactionStateV230='timeout';
     }
     requestAnimationFrame(frame);
@@ -1315,18 +1342,19 @@
         if(targets.length===1&&!targets[0].disabled&&(wanted===null||targets[0].checked!==wanted))targets[0].click();
       }
       var ids=selectedClass==='item-edit-btn-v630'?[String(item.propertyId)]:idsFor([item]);
-      if(!guardIds(ids,run))run();
+      if(!guardIds(ids,run,selectedClass==='item-edit-btn-v630'))run();
     },true);
     card.addEventListener('keydown',function(event){if(event.target===card&&(event.key==='Enter'||event.key===' ')){event.preventDefault();event.stopImmediatePropagation();card.click();}},true);
   }
   function prepare(items,done,settings){
     items=items.filter(function(item){return !sourcePreviewV225(item);});
     if(!active()||Number(global.newListingDays||0)===1||items.every(ready))return false;
-    var view=controller.snapshot(),ids=idsFor(items),key=view.revision+'|'+ids.join(',');
+    var view=controller.snapshot(),ids=idsFor(items),editor=!!settings?.editorV345;
+    var key=view.revision+'|'+ids.join(',')+(editor?'|editor':'');
     var account=owner(),fence=storageEpoch(),listIntent=global.jsQueryListIntentV152,proofs=ids.map(function(id){return view.byId.get(id)?.sourceSnapshotKey;});
     function sameGesture(){var current=controller?.snapshot();return settings?.action===true&&hasCurrentData()&&account===owner()&&fence===storageEpoch()&&listIntent===global.jsQueryListIntentV152&&current?.signature===view.signature&&ids.every(function(id,i){return current.byId.get(id)?.sourceSnapshotKey===proofs[i];});}
     if(!preparing.has(key)){
-      var task=controller.hydrate(ids).then(function(){return true;}).catch(function(error){
+      var task=controller.hydrate(ids,{editorV345:editor}).then(function(){return true;}).catch(function(error){
         if(controller?.snapshot()===view&&ids.every(function(id){return controller.ready(id);}))return true;
         if(error.code==='QUERY_CHANGED')load(true,true);else if(error.code!=='QUERY_SUPERSEDED')console.warn('표시할 매물 준비 실패',error.message);
         return false;
@@ -1336,11 +1364,16 @@
       // A same-query verification can replace its snapshot while an exact
       // click is waiting. Retry that intent once against the new snapshot;
       // a changed account, save fence, visible selection or proof cancels it.
-      if(!ok&&sameGesture())try{await controller.hydrate(ids);ok=true;}catch{}
+      if(!ok&&sameGesture())try{await controller.hydrate(ids,{editorV345:editor});ok=true;}catch{}
       if(ok&&(controller?.snapshot()===view||sameGesture())){
       // Replay an explicit exact-ID gesture before the reconciliation repaint
       // advances the list intent. Passive paints still use only updated rows.
-      if(view.overridden){if(settings?.action===true)done();global.applyFilter();}else done();
+      if(view.overridden){
+        if(settings?.action===true)done();
+        afterEditorPaintV345(function(){
+          if(controller?.snapshot()===view&&hasCurrentData())global.applyPassiveListingFilterV345();
+        });
+      }else done();
     }});
     return true;
   }
@@ -1397,7 +1430,7 @@
     if(item)return guardIds([String(item.propertyId)],run);
     return false;
   }
-  function guardIds(ids,run){
+  function guardIds(ids,run,editorV345){
     if(!active())return false;
     if(ids.some(function(id){return previewIdsV225.has(id)||!!previewByIdV225(id)||!!sourceWritePendingV323(id);}))return true;
     var intent=++actionIntent;
@@ -1411,7 +1444,7 @@
     }).catch(function(){});return true;}
     if(ids.every(function(id){return !view.byId.has(String(id))||confirmed.has(String(id))||controller.ready(String(id));}))return false;
     var rows=ids.map(function(id){return history.get(String(id))||master(String(id));}).filter(Boolean);
-    return prepare(rows,function(){if(intent===actionIntent)run();},{action:true});
+    return prepare(rows,function(){if(intent===actionIntent)run();},{action:true,editorV345:editorV345});
   }
   function selectedRows(){
     var keys=global.selectedPrintKeys||[];if(!keys.length)return[];
@@ -1593,7 +1626,8 @@
       sourceSnapshotKeys:keys,sourceSnapshotPropertyIds:ids,sourceSearchIds:search});
   }
   global.JSQueryListingsV152={enabled:enabled,active:active,needsQuery:needsQuery,hasCurrentData:hasCurrentData,load:load,filtered:filtered,materialize:materialize,prepareAvailabilityV259:prepareAvailabilityV259,
-    canApplyLeaseRangesV308:canApplyLeaseRangesV308,
+    canApplyLeaseRangesV308:canApplyLeaseRangesV308,afterEditorPaintV345:afterEditorPaintV345,
+    pendingEditorPaintV345:function(){return editorPaintV345?.promise;},
     listingMemoScopeV315:listingMemoScopeV315,searchListingMemosV315:searchListingMemosV315,
     dataEpochV299:function(){return owner()+'|'+storageEpoch()+'|'+String(controller?.snapshot()?.revision||indexView?.revision||'');},
     paintCachedPreview:function(current){var warm=previewWarm||initialCacheWarm;previewWarm=null;if(!enabled()||!warm)return Promise.resolve(false);

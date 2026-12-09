@@ -2456,15 +2456,15 @@ function requestVisibleOriginalMetadataV1() {
 
 function refreshOriginalMetadataPresentationV1() {
   if (!(allItems || []).length) return;
-  var view = captureAutoUpdateViewState();
-  view.preserveVisibleListV1 = false;
-  preserveActionSelectionDuringRender = true;
-  try {
-    applyFilter();
+  function paintMetadata() {
+    var view = captureAutoUpdateViewState();
+    view.preserveVisibleListV1 = false;
+    applyPassiveListingFilterV345();
     restoreAutoUpdateViewState(view);
-  } finally {
-    preserveActionSelectionDuringRender = false;
   }
+  var query = window.JSQueryListingsV152;
+  if (query?.active()) query.afterEditorPaintV345(paintMetadata);
+  else paintMetadata();
 }
 
 function recoverOriginalMetadataV1(generation, force) {

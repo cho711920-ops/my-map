@@ -1862,6 +1862,17 @@ function createQueryFilterPredicateV215(spec) {
   return getFilteredItems({queryLegacyV152:true,queryProjectionPredicateV215:true,queryKeywordV289:spec?.filters?.keyword,ignoreMapBounds:true,includeUnlocated:true,ignoreFavoriteV152:true,ignoreDone:true});
 }
 
+function applyPassiveListingFilterV345() {
+  var previous = preserveActionSelectionDuringRender;
+  preserveActionSelectionDuringRender = true;
+  try {
+    return applyFilter();
+  } finally {
+    preserveActionSelectionDuringRender = previous;
+  }
+}
+
+
 function applyFilter() {
   var appliedKeywordV1 = String((document.getElementById("keyword") || {}).value || "").trim();
   if (window.jsLastAppliedKeywordV1 !== undefined && window.jsLastAppliedKeywordV1 !== appliedKeywordV1) {
@@ -2730,7 +2741,7 @@ function syncListingMemoSearchV315(items, submitted) {
     }).finally(function() {
       if (listMemoSearchV315 !== search) return;
       search.controller = null;
-      showList(listSearchBaseItemsV313);
+      showList(listSearchBaseItemsV313, {preserveReadingPosition:true});
     });
   }
   if (submitted) loadMemos();
@@ -2781,6 +2792,9 @@ function showList(items, queryListSettingsV156) {
     window.jsClusterThumbTimingV159={startedAt:queryListSettingsV156.startedAt,intent:queryListSettingsV156.paintIntentV158,ids:window.jsClusterListTimingV156.ids};
     document.documentElement.dataset.clusterPhotosPendingV159='true';document.documentElement.dataset.clusterPhotosReadyMsV159='';
   }
+  if (preserveActionSelectionDuringRender && !queryListSettingsV156.startAtTop) {
+    queryListSettingsV156.preserveReadingPosition = true;
+  }
   if (typeof window !== "undefined" && window.JSQueryListingsV152 && window.JSQueryListingsV152.active()) {
     var queryListSignatureV157 = JSON.stringify((items || []).map(function(item) { return [String(item.propertyId), item.wholeBuildingMembersV55 || []]; }));
     if (window.jsQueryListSignatureV157 !== queryListSignatureV157) {
@@ -2815,7 +2829,7 @@ function showList(items, queryListSettingsV156) {
   var sameMembers = (visibleListItems || []).length === items.length && (visibleListItems || []).every(function(item, index) {
     return actionSelectionKeyV660(item) === actionSelectionKeyV660(items[index]);
   });
-  var keepReadingPosition = (!queryListSettingsV156.startAtTop && (keepReviewPosition || sameMembers || preserveActionSelectionDuringRender ||
+  var keepReadingPosition = (!queryListSettingsV156.startAtTop && (keepReviewPosition || sameMembers || queryListSettingsV156.preserveReadingPosition ||
     !!window.jsReuseListCardsOnNextRenderV6521)) || !!typingMemoV132;
   var reviewAnchor = keepReadingPosition ? captureListReadingAnchorV29(items) : null;
   var reviewStart = 0;

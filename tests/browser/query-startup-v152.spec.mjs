@@ -3513,3 +3513,93 @@ test('v337 held clusters stay off every wider zoom and restore their memo at exa
  await expect(dialog.getByText('사유 수정 완료',{exact:true})).toBeVisible();
 });
 import {openDetailedFilters} from './open-detailed-filters.mjs';
+
+test('a passive list refresh after edit preserves a scrolled filtered list when its members change', async ({page,context}) => {
+  await page.setViewportSize({width:930,height:700});
+  const state=await setup(page,context,{numericCatalog:true,navigationFirst:true});
+  const base=state.masters[0];
+  for(let number=0;number<38;number++){
+    const id='EDIT-SCROLL-'+number;
+    const item={...base,propertyId:id,address:'대전광역시 서구 괴정동 '+(500+number),name:'배송상가 '+number,
+      room:'1층',latitude:36.3504,longitude:127.3845,sheetRow:100+number,rent:80};
+    state.masters.push(item);
+    state.ads.set(id,[{...state.ads.get(base.propertyId)[0],...item,originalId:id+'-original',providerSourceId:id}]);
+  }
+  await state.load();
+  await page.evaluate(async () => {
+    document.getElementById('maxRent').value='100';
+    await JSQueryListingsV152.load(false,false);
+    const search=document.getElementById('listSearchV313');
+    if(search)search.value='배송상가';
+    setListingSearchV315('배송상가',true);
+  });
+  await expect.poll(()=>page.evaluate(()=>visibleListItems.length)).toBe(38);
+  const anchor=await page.evaluate(() => {
+    const sidebar=getListingScrollContainerV2();
+    renderNextListChunk(28);
+    sidebar.scrollTop=820;
+    return {anchor:captureListReadingAnchorV29(),top:sidebar.scrollTop};
+  });
+  expect(anchor.anchor?.propertyId).toMatch(/^EDIT-SCROLL-/);
+  expect(anchor.top).toBeGreaterThan(600);
+  const id=await page.evaluate(()=>{
+    const anchor=captureListReadingAnchorV29();
+    return document.querySelector('#list [data-property-id="'+anchor.propertyId+'"]').nextElementSibling.dataset.propertyId;
+  });
+  const card=page.locator('#list [data-property-id="'+id+'"]');
+  await clickEditorV283(page,card);
+  await expect(page.locator('#peAddressV630')).toHaveValue(state.masters.find(item=>item.propertyId===id).address);
+  const before=await page.evaluate(()=>captureListReadingAnchorV29());
+  expect(before.propertyId).not.toBe(id);
+  let releaseAck;
+  const ack=new Promise(resolve=>{releaseAck=resolve;});
+  await page.route('**/api/data',async route=>{
+    const payload=route.request().method()==='POST'&&route.request().postDataJSON();
+    if(payload?.action==='updateProperty'&&payload.key.propertyId===id)await ack;
+    return route.fallback();
+  });
+  try {
+    await page.locator('#peRentV630').fill('120');
+    await page.locator('#propertyEditSaveBtnV630').click();
+    await expect(page.locator('#propertyEditModalV630.open')).toHaveCount(0);
+    await expect(card).toHaveCount(0);
+    await expect.poll(()=>page.evaluate(()=>captureListReadingAnchorV29()?.propertyId)).toBe(before.propertyId);
+    const latest=await page.evaluate(()=>{
+      const sidebar=getListingScrollContainerV2();
+      sidebar.scrollTop+=340;
+      return captureListReadingAnchorV29();
+    });
+    expect(latest.propertyId).not.toBe(before.propertyId);
+    releaseAck();
+    await expect.poll(()=>state.mutations.some(mutation=>mutation.key?.propertyId===id)).toBe(true);
+    await expect.poll(()=>page.evaluate(()=>captureListReadingAnchorV29()?.propertyId)).toBe(latest.propertyId);
+    // Passive results such as extra memo search hits can change membership.
+    const after=await page.evaluate(() => {
+      showList(visibleListItems.slice(1),{preserveReadingPosition:true});
+      return captureListReadingAnchorV29();
+    });
+    expect(after?.propertyId).toBe(latest.propertyId);
+    expect(Math.abs(after.offset-latest.offset)).toBeLessThanOrEqual(2);
+  } finally {
+    releaseAck();
+  }
+});
+
+test('clicking edit starts its exact read while the background inventory batch is blocked', async ({page,context}) => {
+  await page.setViewportSize({width:930,height:700});
+  const state=await setup(page,context,{numericCatalog:true,navigationFirst:true});
+  const id='FIXTURE-LEASE-1';
+  const blocked=state.holdPoints(batch=>batch.length>1&&batch.includes(id));
+  try {
+    await state.load();
+    await expect.poll(()=>state.points.some(batch=>batch.length>1&&batch.includes(id))).toBe(true);
+    expect(await page.evaluate(id=>allItems.some(row=>row.propertyId===id),id)).toBe(false);
+    await page.locator('#list [data-property-id="'+id+'"] .item-edit-btn-v630').evaluate(button=>button.click());
+    await expect(page.locator('#peAddressV630')).toHaveValue(state.masters[0].address);
+    expect(await page.evaluate(()=>propertyEditTargetV630.propertyId)).toBe(id);
+    expect(state.points.some(batch=>batch.length===1&&batch[0]===id)).toBe(true);
+    expect(state.mutations).toEqual([]);
+  } finally {
+    blocked();
+  }
+});

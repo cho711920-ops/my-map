@@ -622,7 +622,7 @@ function mergeEditAliasesV634(oldKey, newKey, item) {
 
 
 function restoreEditedViewNowV634(viewState, aliases, newKey) {
-  applyFilter();
+  applyPassiveListingFilterV345();
 
   var restoredState = remapEditViewStateV634(
     viewState,
