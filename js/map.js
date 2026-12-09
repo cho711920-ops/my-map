@@ -3678,12 +3678,13 @@ function holdClusterIconV333(reason) {
 }
 
 function openClusterHoldNotesV333(event, encodedKey) {
-  var anchor = event.currentTarget;
   if (multiClusterMode) return openCluster(encodedKey);
   event.stopPropagation();
-  var key = decodeURIComponent(encodedKey);
-  var cluster = overlays.find(function(overlay) { return overlay.__cluster?.key === key; })?.__cluster;
-  if (cluster) window.JSLeaseCardActionsV283?.openHoldNotes(anchor, cluster.items);
+  var overlay = openCluster(encodedKey);
+  if (!overlay) return;
+  // Selection redraws the marker button. Return focus to its updated element.
+  var anchor = overlay.__clusterMarkerV321?.firstElementChild || event.currentTarget;
+  window.JSLeaseCardActionsV283?.openHoldNotes(anchor, overlay.__cluster.items);
 }
 
 function buildClusterOverlayContentV655(cluster, classNames) {
@@ -4079,6 +4080,7 @@ function openCluster(encodedKey) {
   redrawSelectedMarkers();
   if (window.JSMapListPanelV1) window.JSMapListPanelV1.open(overlay.__cluster);
   window.JSBuildingRegistryV164?.syncMapControls();
+  return overlay;
 }
 
 

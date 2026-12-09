@@ -193,7 +193,7 @@ html.js-map-design-v1 #map .circle-marker.verification-held-v160.selected:not(.d
 #map .cluster-hold-v333 > svg { width:19px; height:19px; pointer-events:none; }
 #map .cluster-hold-v333[data-hold-icon="phone"] > svg { color:#a61731; }
 #map .cluster-hold-v333[data-hold-icon="residential"] > svg { color:#245a46; }
-#map .cluster-hold-v333[data-hold-icon="other"] > svg { color:#54347f; }
+#map .cluster-hold-v333[data-hold-icon="other"] > svg { width:28px; height:28px; color:#54347f; }
 #map .cluster-hold-count-v333 {
   position:absolute; top:-3px; right:-5px; z-index:1;
   min-width:14px; padding:1px 3px; border:1px solid #e9c2a8; border-radius:50px;

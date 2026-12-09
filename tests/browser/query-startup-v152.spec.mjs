@@ -3400,7 +3400,10 @@ test('v337 held clusters stay off every wider zoom and restore their memo at exa
  if(isMobile)await page.locator('[data-mobile-view="map"]').click();
  const marker=page.getByRole('button',{name:'보류 사유 메모',exact:true});
  await expect(marker).toHaveCount(1);
- await expect(marker.locator(':scope > svg')).toBeVisible();
+ const memoIcon=marker.locator(':scope > svg');
+ await expect(memoIcon).toBeVisible();
+ await expect(memoIcon).toHaveCSS('width','28px');
+ await expect(memoIcon).toHaveCSS('height','28px');
  await expect(marker.locator('.cluster-hold-count-v333')).toHaveCount(0);
  await expect(marker).toHaveText('');
  await expect(page.locator('#map .circle-marker')).toHaveCount(1);
@@ -3415,7 +3418,13 @@ test('v337 held clusters stay off every wider zoom and restore their memo at exa
   map.append(pin);
   return element.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
  })).toBe(true);
+ await page.evaluate(()=>{showList(visibleListItems.filter(item=>item.propertyId==='FIXTURE-LEASE-2'));});
+ await expect(card).toHaveCount(0);
  if(isMobile)await marker.tap();else await marker.click();
+ await expect(card).toBeVisible();
+ await expect(page.locator('#list .item[data-property-id]')).toHaveCount(2);
+ await expect(page.locator('#status')).toHaveText('선택 매물 2개');
+ if(isMobile)await expect(page.locator('html')).toHaveAttribute('data-jsm-mobile-view','list');
  await expect(dialog.getByText(original,{exact:false})).toBeVisible();
  await expect(dialog.locator('.hold-note-rows-v333 section')).toHaveCount(1);
  await dialog.getByRole('button',{name:/사유 수정/}).click();
@@ -3427,6 +3436,9 @@ test('v337 held clusters stay off every wider zoom and restore their memo at exa
  expect(state.masters[0].memo).toBe(beforeMemo);
  expect(state.masters[1]).toEqual(beforeOther);
  await dialog.getByRole('button',{name:'닫기',exact:true}).click();
+ await expect(card).toBeVisible();
+ if(isMobile)await page.locator('[data-mobile-view="map"]').click();
+ else await expect(marker).toBeFocused();
  for(const level of [2,3,4,5,6,7,8]){
   await page.evaluate(zoom=>{map.getLevel=()=>zoom;drawMapClustersOnlyV639(visibleListItems);},level);
   await expect(page.locator('#map .circle-marker')).toHaveCount(0);
