@@ -8,6 +8,7 @@ test.beforeEach(async ({page, context}) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-fixture-ready', 'true');
   await page.addScriptTag({url: '/js/lease-map-filters-v308.js'});
+  await page.addStyleTag({content:'#fixtureControls { display: none !important; }'});
   await expect(page.locator(toolbar)).toBeVisible();
 });
 
@@ -35,13 +36,16 @@ test('the four ranges share the existing lease results and leave the sale tabs a
   expect(count.y).toBeGreaterThan(page.viewportSize().height * 0.65);
   await open('all').click();
   await expect(filter.locator('input[type="range"]')).toHaveCount(8);
-  await expect(filter.locator('[data-preset]')).toHaveCount(0);
+  await expect(filter.locator('[data-preset]')).toHaveCount(27);
   await expect(filter.locator('[data-lease-field="Floor"] [data-side="min"]')).toHaveAttribute('step', '1');
   const boxes = await filter.locator('[data-lease-field]').evaluateAll(nodes => nodes.map(node => {
-    const {x, y} = node.getBoundingClientRect();
-    return {x, y};
+    const {x, y, width} = node.getBoundingClientRect();
+    return {x, y, width};
   }));
-  expect(boxes[1].y === boxes[0].y).toBe(!isMobile);
+  expect(boxes.every((box, i) => box.x === boxes[0].x && box.width === boxes[0].width && (!i || box.y > boxes[i - 1].y))).toBe(true);
+  const completion = await filter.getByRole('button', {name: '완료'}).boundingBox();
+  const dialog = await filter.boundingBox();
+  expect(completion.y + completion.height).toBeLessThanOrEqual(dialog.y + dialog.height);
   await page.screenshot({path: info.outputPath('map-all-filters.png')});
   if (!isMobile) {
     const originalViewport = page.viewportSize();
@@ -88,6 +92,70 @@ test('the four ranges share the existing lease results and leave the sale tabs a
   await modes.selectOption('lease');
   await expect(page.locator(toolbar)).toBeVisible();
   await expect(results).toHaveCount(2);
+});
+
+test('the full filter applies exact bounds, shortcuts and keyboard moves to the same listings', async ({page}) => {
+  await page.locator(`${toolbar} [data-lease-open="all"]`).click();
+  const filter = page.locator(panel);
+  const field = name => filter.locator(`[data-lease-field="${name}"]`);
+  const results = page.locator('#list .item');
+  const rent = field('Rent');
+  const rentMaximum = rent.locator('[data-edit-side="max"]');
+  const edit = rent.locator('[data-inline-side="max"]');
+  await rent.getByRole('button', {name: '150만', exact: true}).click();
+  await expect(page.locator('#maxRent')).toHaveValue('150');
+  await expect(results).toHaveCount(2);
+  await rentMaximum.click();
+  await edit.fill('73');
+  await edit.press('Enter');
+  await expect(rentMaximum).toBeFocused();
+  await expect(rentMaximum).toHaveText('73만원');
+  await expect(page.locator('#maxRent')).toHaveValue('73');
+  await expect(results).toHaveCount(0);
+  await rentMaximum.click();
+  await edit.fill('93');
+  await edit.press('Tab');
+  await expect(page.locator('#maxRent')).toHaveValue('93');
+  await expect(results).toHaveCount(1);
+  await expect(results.first()).toContainText('괴정동');
+  await rentMaximum.click();
+  await edit.fill('-50');
+  await edit.press('Enter');
+  await expect(edit).toHaveAttribute('aria-invalid', 'true');
+  await edit.press('Escape');
+  await expect(filter).toBeVisible();
+  await expect(rentMaximum).toHaveText('93만원');
+
+  const deposit = field('Deposit');
+  await deposit.getByRole('button', {name: '5,000만', exact: true}).click();
+  await expect(page.locator('#maxDeposit')).toHaveValue('5000');
+  const depositThumb = deposit.locator('[data-side="max"]');
+  await depositThumb.press('ArrowRight');
+  await expect(page.locator('#maxDeposit')).toHaveValue('7500');
+  await depositThumb.press('ArrowLeft');
+  await expect(page.locator('#maxDeposit')).toHaveValue('5000');
+
+  const area = field('Area');
+  await area.getByRole('button', {name: '40평', exact: true}).click();
+  await expect(page.locator('#minArea')).toHaveValue('40');
+  await expect(page.locator('#maxArea')).toHaveValue('');
+  const floor = field('Floor');
+  await floor.getByRole('button', {name: '지하만'}).click();
+  await expect(page.locator('#maxFloor')).toHaveValue('-0.5');
+  await floor.getByRole('button', {name: '1층만'}).click();
+  await expect(page.locator('#minFloor')).toHaveValue('1');
+  await expect(page.locator('#maxFloor')).toHaveValue('1');
+  await floor.getByRole('button', {name: '1층 이상'}).click();
+  await expect(page.locator('#minFloor')).toHaveValue('1');
+  await expect(page.locator('#maxFloor')).toHaveValue('');
+  await filter.getByRole('button', {name: '전체 초기화'}).click();
+  await expect(results).toHaveCount(2);
+  await rentMaximum.click();
+  await edit.fill('93');
+  await filter.getByRole('button', {name: '완료'}).click();
+  await expect(filter).toBeHidden();
+  await expect(page.locator('#maxRent')).toHaveValue('93');
+  await expect(results).toHaveCount(1);
 });
 
 test('the toolbar resets all four ranges in one application and retains the current search', async ({page}) => {
