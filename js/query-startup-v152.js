@@ -220,7 +220,7 @@
     var current=controller?.snapshot();
     if(!settings?.fresh&&!prepared&&ids.length===1&&current?.byId.has(String(ids[0]))){
       var id=String(ids[0]),entry={view:current,account:owner(),fence:storageEpoch(),proof:current.byId.get(id).sourceSnapshotKey,promise:null};
-      var live=global.JSDataAccessV6.read('listingOriginals',{ids:id},{cache:'no-store'}).then(function(result){
+      var live=global.JSDataAccessV6.read('listingOriginals',{ids:id},{cache:'no-store',priority:'high'}).then(function(result){
         return recordLiveDetailV341(entry,id,result);
       });
       entry.promise=Promise.any([live,savedDetailV232(entry,id)]);entry.promise.catch(function(){});detailPreparedV230.set(id,entry);prepared=entry;
@@ -1069,7 +1069,7 @@
     // One bounded inventory read replaces the serial per-card queue. The
     // result stays read-only; foreground hydrate performs the normal complete
     // inventory validation before any row becomes an editable master.
-    var batch=global.JSDataAccessV6.read('listingOriginals',{ids:ids.join(',')},{cache:'no-store'});
+    var batch=global.JSDataAccessV6.read('listingOriginals',{ids:ids.join(',')},{cache:'no-store',priority:'low'});
     work.forEach(function(job){
       var id=String(job.item.propertyId),entry={view:job.view,account:job.account,fence:job.fence,proof:job.item.sourceSnapshotKey,promise:null};
       var live=batch.then(function(result){
@@ -1107,30 +1107,53 @@
   function drainInteractiveV230(){
     interactiveTimerV230=0;
     if(sourceGesturePendingV230()){interactiveQueueV230.clear();detailQueueV230.length=0;return;}
+    var view=controller?.snapshot(),planDetails=readOnlyCardViewV220(view);
+    var listBox=document.getElementById('list')?.getBoundingClientRect();
+    var cards=new Map(Array.from(document.querySelectorAll('#list .item[data-property-id]')).map(function(node){return [node.dataset.propertyId,node];}));
+    function visible(job){
+      if(!listBox||job.view!==view||job.account!==owner()||job.fence!==storageEpoch()||!hasCurrentData()||sourcePreviewV225(job.item))return false;
+      var box=cards.get(String(job.item.propertyId))?.getBoundingClientRect();
+      return !!box?.width&&box.bottom>Math.max(0,listBox.top)&&box.top<Math.min(listBox.bottom,innerHeight);
+    }
+    function queueDetail(job){
+      var id=String(job.item.propertyId),prior=detailPreparedV230.get(id);
+      if(!planDetails||controller.ready(id)||prior&&detailCurrentV232(prior,id)||
+        detailQueueV230.some(function(entry){return entry.view===view&&String(entry.item.propertyId)===id;}))return;
+      detailQueueV230.push(job);
+      while(detailQueueV230.length>12)detailQueueV230.shift();
+      if(!detailBusyV230)setTimeout(drainDetailsV230,0);
+    }
+    // A phone can reveal its existing list without rendering the cards again.
+    // Prepare only the first visible rows, independently of pending contacts.
+    if(document.documentElement.dataset.jsmMobileView==='list'){
+      Array.from(interactiveQueueV230.values()).filter(visible).slice(0,4).forEach(queueDetail);
+    }
     while(interactiveBusyV230<2&&interactiveQueueV230.size){
       var key=interactiveQueueV230.keys().next().value,job=interactiveQueueV230.get(key);interactiveQueueV230.delete(key);
-      var card=Array.from(document.querySelectorAll('#list .item[data-property-id]')).find(function(node){return node.dataset.propertyId===String(job.item.propertyId);});
-      var box=card?.getBoundingClientRect(),listBox=document.getElementById('list')?.getBoundingClientRect();
-      if(!box||!listBox||sourcePreviewV225(job.item)||box.bottom<listBox.top||box.top>Math.min(listBox.bottom,innerHeight)||
-        job.view!==controller?.snapshot()||job.account!==owner()||job.fence!==storageEpoch()||!hasCurrentData())continue;
+      if(!visible(job))continue;
       interactiveBusyV230++;
       (function(work){
-        var core=controller,hasContacts=work.item.displayValuePresence?.contactsV224||Number(work.item.gongsilContactCountV8)>0||/(공실박스|gongsil)/i.test(String(work.item.source||''));
+        var hasContacts=work.item.displayValuePresence?.contactsV224||Number(work.item.gongsilContactCountV8)>0||/(공실박스|gongsil)/i.test(String(work.item.source||''));
         var read=hasContacts?phoneCardV171(work.item).promise:readMemoV227(work.item);
-        if(readOnlyCardViewV220(work.view)&&!core.ready(String(work.item.propertyId))&&!detailQueueV230.some(function(job){return job.view===work.view&&job.item.propertyId===work.item.propertyId;})){detailQueueV230.push(work);while(detailQueueV230.length>12)detailQueueV230.shift();setTimeout(drainDetailsV230,0);}
+        queueDetail(work);
         read.catch(function(){}).finally(function(){interactiveBusyV230--;if(interactiveQueueV230.size&&!interactiveTimerV230)interactiveTimerV230=setTimeout(drainInteractiveV230,0);});
       })(job);
     }
   }
   var visiblePrepTimerV232=0;
-  document.addEventListener('scroll',function(event){
-    if(!event.target?.closest?.('#mapListPanelV1,#list')&&!event.target?.querySelector?.('#list'))return;
+  function prepareVisibleCardsV232(){
     clearTimeout(visiblePrepTimerV232);visiblePrepTimerV232=setTimeout(function(){
       var view=controller?.snapshot();if(!view||!hasCurrentData())return;
       var rows=Array.from(document.querySelectorAll('#list .item[data-property-id]')).map(function(card){return view.byId.get(card.dataset.propertyId);}).filter(Boolean);
       queueInteractiveV230(rows);
     },40);
+  }
+  document.addEventListener('scroll',function(event){
+    if(event.target?.closest?.('#mapListPanelV1,#list')||event.target?.querySelector?.('#list'))prepareVisibleCardsV232();
   },{passive:true,capture:true});
+  new MutationObserver(function(){
+    if(document.documentElement.dataset.jsmMobileView==='list')prepareVisibleCardsV232();
+  }).observe(document.documentElement,{attributes:true,attributeFilter:['data-jsm-mobile-view']});
   function warmEditorV227(item,checkpoint){
     var id=String(item.propertyId),account=owner(),fence=storageEpoch();
     if(!memoCurrentV227(item,account,fence)||controller.ready(id))return;
@@ -1232,6 +1255,9 @@
     // Markup is assigned after this binding, so delegate hover/focus intent.
     card.addEventListener('pointerover',function(event){if(event.target.closest?.('.item-memo-toggle'))warmMemoV227();else if(event.target.closest?.('.item-edit-btn-v630'))warmEditorV227(item);});
     card.addEventListener('focusin',function(event){if(event.target.closest?.('.item-memo-toggle'))warmMemoV227();else if(event.target.closest?.('.item-edit-btn-v630'))warmEditorV227(item);});
+    card.addEventListener('pointerdown',function(event){
+      if(event.pointerType==='touch'&&event.target.closest?.('.item-edit-btn-v630'))warmEditorV227(item);
+    },{passive:true});
     var phone=card.querySelector('.item-contact-button-v654');
     function warmPhone(){if(hasCurrentData())phoneCardV171(item).promise.catch(function(){});}
     phone?.addEventListener('pointerenter',warmPhone);phone?.addEventListener('focus',warmPhone);phone?.addEventListener('pointerdown',warmPhone);
@@ -1273,7 +1299,7 @@
         var current=controller?.snapshot();
         if(intent!==global.jsQueryListIntentV152||!hasCurrentData()||gestureOwnerV230!==owner()||gestureFenceV230!==storageEpoch()||
           current!==view&&(current?.signature!==view.signature||current?.byId.get(String(item.propertyId))?.sourceSnapshotKey!==item.sourceSnapshotKey))return;
-        if(selectedClass==='item-edit-btn-v630'&&card.isConnected&&master(String(item.propertyId))){
+        if(selectedClass==='item-edit-btn-v630'&&master(String(item.propertyId))){
           // The current exact master is ready. Opening its editor does not
           // require rebuilding the list card and replaying the DOM click.
           global.openPropertyEditModalV630(encodeURIComponent('id:'+item.propertyId));
@@ -1288,7 +1314,8 @@
         });
         if(targets.length===1&&!targets[0].disabled&&(wanted===null||targets[0].checked!==wanted))targets[0].click();
       }
-      if(!guardIds(idsFor([item]),run))run();
+      var ids=selectedClass==='item-edit-btn-v630'?[String(item.propertyId)]:idsFor([item]);
+      if(!guardIds(ids,run))run();
     },true);
     card.addEventListener('keydown',function(event){if(event.target===card&&(event.key==='Enter'||event.key===' ')){event.preventDefault();event.stopImmediatePropagation();card.click();}},true);
   }

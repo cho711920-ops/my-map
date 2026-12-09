@@ -1,14 +1,15 @@
 .lease-map-filters-v308 {
   --lease-filter-blue: #096be0;
   --lease-filter-line: #d5e2f0;
-  --lease-map-width: calc(100% - var(--lease-filter-sidebar, 0px));
+  --lease-map-width: calc(100vw - var(--lease-filter-sidebar, 0px));
   --lease-filter-width: min(506px, calc(var(--lease-map-width) - var(--lease-filter-rail, 0px) - 24px));
+  --lease-filter-left: min(calc((var(--lease-map-width) - var(--lease-filter-width)) / 2),
+    calc(var(--lease-map-width) - var(--lease-filter-rail, 0px) - 12px - var(--lease-filter-width)));
   position: absolute;
   z-index: 9060;
   top: 12px;
   width: var(--lease-filter-width);
-  left: min(calc((var(--lease-map-width) - var(--lease-filter-width)) / 2),
-    calc(var(--lease-map-width) - var(--lease-filter-rail, 0px) - 12px - var(--lease-filter-width)));
+  left: var(--lease-filter-left);
   container-type: inline-size;
   color: #172c47;
   font-family: var(--js-app-font, Pretendard, sans-serif);
@@ -126,8 +127,11 @@
 }
 
 .lease-filter-panel-v308[data-view="all"] {
-  width: min(584px, max(100%, calc(100vw - var(--lease-filter-sidebar, 0px)
-    - 2 * var(--lease-filter-rail, 0px) - 24px)));
+  --lease-all-right: calc(var(--lease-map-width) - var(--lease-filter-rail, 0px) - 8px);
+  --lease-all-width: min(640px, calc(var(--lease-all-right) - 8px));
+  width: var(--lease-all-width);
+  left: clamp(calc(8px - var(--lease-filter-left) + var(--lease-all-width) / 2), 50%,
+    calc(var(--lease-all-right) - var(--lease-filter-left) - var(--lease-all-width) / 2));
   container-type: inline-size;
   scroll-padding-block-end: 72px;
 }

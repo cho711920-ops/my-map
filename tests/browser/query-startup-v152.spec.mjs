@@ -2666,6 +2666,45 @@ for(const changed of [false,true])test('v230 first editor click survives only an
  expect(state.mutations).toEqual([]);
 });
 
+test('revealing the mobile list prepares its exact editor inventory without another render', async ({page,context}) => {
+  await page.setViewportSize({width:930,height:700});
+  const state=await setup(page,context,{numericCatalog:true,navigationFirst:true});
+  const id='FIXTURE-LEASE-1',card=page.locator('#list [data-property-id="'+id+'"]');
+  await page.evaluate(()=>{
+    document.documentElement.dataset.jsmMobileView='map';
+    document.getElementById('sidebar').style.display='none';
+  });
+  await state.load();
+  await expect(card).toBeAttached();
+  await expect(card).toBeHidden();
+  const proof=page.waitForResponse(response=>{
+    const url=new URL(response.url());
+    return url.searchParams.get('action')==='listingOriginals'&&url.searchParams.get('ids')?.split(',').includes(id);
+  });
+  await page.evaluate(()=>{
+    document.getElementById('sidebar').style.removeProperty('display');
+    document.documentElement.dataset.jsmMobileView='list';
+  });
+  await (await proof).finished();
+  await expect.poll(()=>page.evaluate(async id=>{
+    const request=indexedDB.open('js-query-scopes-v152',1);
+    const db=await new Promise(resolve=>{request.onsuccess=()=>resolve(request.result);});
+    const keys=await new Promise(resolve=>{const read=db.transaction('views','readonly').objectStore('views').getAllKeys();read.onsuccess=()=>resolve(read.result);});
+    db.close();
+    return keys.some(key=>key.endsWith('|detail-v232|'+id));
+  },id)).toBe(true);
+  const release=state.holdPoints(()=>true);
+  try {
+    await card.locator('.item-edit-btn-v630').evaluate(button=>button.click());
+    await expect(page.locator('#propertyEditModalV630.open')).toBeVisible();
+    await expect(page.locator('#peAddressV630')).toHaveValue(state.masters[0].address);
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.dataset.interactionStateV230)).toBe('content');
+    expect(await page.evaluate(()=>Number(document.documentElement.dataset.interactionMsV230))).toBeLessThan(250);
+    expect(await page.evaluate(()=>allItems.map(item=>item.propertyId))).toEqual([id]);
+    expect(state.mutations).toEqual([]);
+  } finally { release(); }
+});
+
 for(const mode of ['lease','building_sale','land_sale'])test('v230 painted cards prepare exact notes contacts editors and decoded detail before their first touch '+mode,async({page,context})=>{
  await page.setViewportSize({width:930,height:700});const state=await setup(page,context,{numericCatalog:true,navigationFirst:true}),id=mode==='lease'?'FIXTURE-LEASE-1':mode==='building_sale'?'FIXTURE-BUILDING':'FIXTURE-LAND',item=state.masters.find(i=>i.propertyId===id);
  item.displayValuePresence={...item.displayValuePresence,contactsV224:true};item.memo='처음 누르는 매물의 현장 메모';item.collectedContactsV227=[{role:'사모',phone:'01011112222'},{role:'세입자',phone:'01033334444'}];
