@@ -1511,21 +1511,25 @@ function createClustersForCurrentZoomV655(addressGroups) {
   var mode = getAdministrativeClusterModeV655(level);
   var useWorldGrid = shouldUseWorldGridClustersV690();
 
-  if (mode) {
-    // Administrative markers and road-only fallbacks share the same zoom scope.
-    var administrativeGroups = [];
+  // Keep held listings on exact-address markers at maximum zoom only.
+  if (level > 1) {
+    var visibleGroups = [];
     for (var group of addressGroups) {
       var items = group.items || [];
       if (!items.some(function(item) { return item.state === "보류"; })) {
-        administrativeGroups.push(group);
+        visibleGroups.push(group);
         continue;
       }
       var included = items.filter(function(item) { return item.state !== "보류"; });
       if (included.length) {
-        administrativeGroups.push(Object.assign({}, group, {items: included, latlng: included[0].latlng || group.latlng}));
+        visibleGroups.push(Object.assign({}, group, {items: included, latlng: included[0].latlng || group.latlng}));
       }
     }
-    var unresolved = mode === "neighborhood" ? administrativeGroups.filter(function(group) {
+    addressGroups = visibleGroups;
+  }
+
+  if (mode) {
+    var unresolved = mode === "neighborhood" ? addressGroups.filter(function(group) {
       return !getAddressAdminRegionV655(group.address || group.key).neighborhood;
     }) : [];
     if (unresolved.length && window.JSMapAddressRegionV1 && typeof geocoder !== "undefined") {
@@ -1538,7 +1542,7 @@ function createClustersForCurrentZoomV655(addressGroups) {
         }
       });
     }
-    var administrativeClusters = createAdministrativeClustersV655(administrativeGroups, mode);
+    var administrativeClusters = createAdministrativeClustersV655(addressGroups, mode);
     if (useWorldGrid) {
       administrativeClusters = filterClustersToMapViewportV690(administrativeClusters, 80);
     }

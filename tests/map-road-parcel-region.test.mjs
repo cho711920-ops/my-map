@@ -7,7 +7,7 @@ const resolver=readFileSync('js/map-address-region-v1.js','utf8');
 const mapSource=readFileSync('js/map.js','utf8');
 const ast=ts.createSourceFile('map.js',mapSource,ts.ScriptTarget.Latest,true);
 const names=new Set(['getAddressAdminRegionV655','createAdministrativeClustersV655','getAdministrativeListItemsV6570',
-  'getAdministrativeClusterModeV655','createClustersForCurrentZoomV655']);
+  'getAdministrativeClusterModeV655','createClustersForCurrentZoomV655','createExactAddressClustersV6519']);
 const mapRuntime=ast.statements.filter(n=>ts.isFunctionDeclaration(n)&&names.has(n.name?.text)).map(n=>n.getText(ast)).join('\n');
 const road='대덕구 대덕대로1470번길 27';
 const full='대전광역시 '+road;
@@ -57,14 +57,15 @@ test('cache quota failure does not prevent classification; other-city inputs nev
   const h=harness(null,true);h.api.request([{address:'부산 동구 중앙대로 10'},{address:road}],h.geocoder,h.notify);
   assert.equal(h.reads.length,1);h.reads[0].done([row()],'OK');h.tick(600);assert.equal(h.api.read(road),parcel);assert.equal(h.notifications(),1);
 });
-test('administrative zoom omits held ads from the marker, road-only fallback and selected list',()=>{
+test('only exact-address zoom shows held ads across clustering engines and road fallbacks',()=>{
   const h=harness();vm.runInContext(mapRuntime,h.ctx);
   class LatLng{constructor(lat,lng){this.lat=lat;this.lng=lng;}getLat(){return this.lat;}getLng(){return this.lng;}}
-  let level=7;
+  let level=7,worldGrid=true;
+  const grid=groups=>groups.map(g=>({items:g.items}));
   Object.assign(h.ctx,{geocoder:h.geocoder,map:{getLevel:()=>level},isRendering:false,jsAdministrativeListSelectionV6570:null,
-    shouldUseWorldGridClustersV690:()=>true,filterClustersToMapViewportV690:items=>items,
-    resolveAdministrativeClusterPositionsV656:items=>items,
-    createWorldGridClustersV690:groups=>groups.map(g=>({worldGrid:true,items:g.items})),
+    shouldUseWorldGridClustersV690:()=>worldGrid,filterClustersToMapViewportV690:items=>items,
+    resolveAdministrativeClusterPositionsV656:items=>items,createWorldGridClustersV690:grid,
+    createDynamicClusters:groups=>level<=1?h.ctx.createExactAddressClustersV6519(groups):grid(groups),
     drawMapClustersOnlyV639(){},jsLastRenderedItemsV639:[]});
   h.ctx.kakao.maps.LatLng=LatLng;
   const available={propertyId:'available',address:parcel,state:'확인'};
@@ -82,9 +83,17 @@ test('administrative zoom omits held ads from the marker, road-only fallback and
     assert.deepEqual(Array.from(h.ctx.getAdministrativeListItemsV6570([held,available,legacyHold]),item=>item.propertyId),['available']);
   }
   assert.equal(h.reads.length,0,'No geocoding request for a held-only road group');
-  level=6;
-  const detail=h.ctx.createClustersForCurrentZoomV655(groups);
-  assert.deepEqual(detail.flatMap(marker=>marker.items.map(item=>item.propertyId)),['held','available','held-road']);
+  for(const worldGridEnabled of [true,false]){
+    worldGrid=worldGridEnabled;
+    for(level=2;level<=6;level++){
+      const markers=h.ctx.createClustersForCurrentZoomV655(groups);
+      assert.deepEqual(Array.from(markers,marker=>Array.from(marker.items,item=>item.propertyId)),[['available']]);
+    }
+    level=1;
+    const markers=h.ctx.createClustersForCurrentZoomV655(groups);
+    assert.ok(markers.every(marker=>marker.exactAddress));
+    assert.deepEqual(Array.from(markers,marker=>Array.from(marker.items,item=>item.propertyId)),[['held','available'],['held-road']]);
+  }
 });
 
 test('road-only ads stay as spatial clusters, then join the legal dong and its selected list without changing addresses or keys',()=>{

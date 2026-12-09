@@ -3288,7 +3288,7 @@ test('v283 per-card state popup saves only its master, preserves a different sel
  state.masters[1].longitude+=0.004;
  async function enableMapMarkers(){
   await page.evaluate(()=>{
-   map.getLevel=()=>2;
+   map.getLevel=()=>1;
    map.getProjection=()=>({containerPointFromCoords:()=>({x:140,y:140})});
    kakao.maps.CustomOverlay=function(options){
     this.setMap=value=>{if(value)document.getElementById('map').append(options.content);else options.content.remove();};
@@ -3362,13 +3362,13 @@ test('v283 per-card state popup saves only its master, preserves a different sel
  await page.locator('.lease-popup-v283').getByRole('button',{name:'전화번호 확인필요',exact:true}).click();
  expect(state.mutations.length).toBe(writes);expect(state.masters[1]).toEqual(beforeOther);
 });
-test('v336 memo-only cluster opens saved note and returns after leaving administrative zoom',async({page,context,isMobile})=>{
+test('v337 held clusters stay off every wider zoom and restore their memo at exact-address zoom',async({page,context,isMobile})=>{
  const state=await setup(page,context,{deltaQueries:true});
  state.masters[1].address=state.masters[0].address;
  state.masters[1].state='보류';
  async function enableMapMarkers(){
   await page.evaluate(()=>{
-   map.getLevel=()=>2;
+   map.getLevel=()=>1;
    map.getProjection=()=>({containerPointFromCoords:point=>({x:140+(point.getLng()-127.38)*12000,y:210})});
    kakao.maps.CustomOverlay=function(options){
     options.content.style.left='140px';
@@ -3427,12 +3427,12 @@ test('v336 memo-only cluster opens saved note and returns after leaving administ
  expect(state.masters[0].memo).toBe(beforeMemo);
  expect(state.masters[1]).toEqual(beforeOther);
  await dialog.getByRole('button',{name:'닫기',exact:true}).click();
- for(const level of [7,8]){
+ for(const level of [2,3,4,5,6,7,8]){
   await page.evaluate(zoom=>{map.getLevel=()=>zoom;drawMapClustersOnlyV639(visibleListItems);},level);
   await expect(page.locator('#map .circle-marker')).toHaveCount(0);
   await expect(card).toHaveCount(1);
  }
- await page.evaluate(()=>{map.getLevel=()=>2;drawMapClustersOnlyV639(visibleListItems);});
+ await page.evaluate(()=>{map.getLevel=()=>1;drawMapClustersOnlyV639(visibleListItems);});
  await expect(marker).toBeVisible();
  if(isMobile)await marker.tap();else await marker.click();
  await expect(dialog.getByText('사유 수정 완료',{exact:true})).toBeVisible();
