@@ -971,13 +971,17 @@ test('hold saves only the selected master state, survives reload and can return 
       const cluster={key:'hold-icon-check',items,worldGrid:true};
       host.innerHTML=buildClusterOverlayContentV655(cluster,getFieldVisitClusterClassV684(cluster,false));
       const marker=host.firstElementChild,badge=marker.querySelector('.cluster-hold-count-v333');
+      const svg=marker.querySelector(':scope > svg');
+      const style=svg&&getComputedStyle(svg);
       return {icon:marker.dataset.holdIcon||'',total:marker.textContent,badge:badge?.textContent||'',
         small:!badge||parseFloat(getComputedStyle(badge).fontSize)<12,
-        innerIcon:!!marker.querySelector(':scope > svg'),nestedButtons:marker.querySelectorAll('button').length};
+        innerIcon:!!svg,nestedButtons:marker.querySelectorAll('button').length,
+        geometry:style?[style.width,style.height,style.strokeWidth]:null};
     });
     host.remove();return result;
   });
-  expect(labels).toEqual([
+  for(const {icon,geometry} of labels)expect(geometry,icon).toEqual(icon?['28px','28px','2px']:null);
+  expect(labels.map(({geometry,...label})=>label)).toEqual([
     {icon:'residential',total:'',badge:'',small:true,innerIcon:true,nestedButtons:0},
     {icon:'phone',total:'2',badge:'2',small:true,innerIcon:true,nestedButtons:0},
     {icon:'',total:'2',badge:'',small:true,innerIcon:false,nestedButtons:0},

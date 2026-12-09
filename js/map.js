@@ -3670,11 +3670,11 @@ function clusterHoldPresentationV333(items) {
 
 function holdClusterIconV333(reason) {
   var paths = {
-    phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 18 18 0 0 1-7.9-2.8 18 18 0 0 1-5.5-5.5 18 18 0 0 1-2.8-8A2 2 0 0 1 5.6 3h3a2 2 0 0 1 2 1.7l.7 3a2 2 0 0 1-.5 2l-1.3 1.3a14 14 0 0 0 5.5 5.5l1.3-1.3a2 2 0 0 1 2-.5l2.1.3a2 2 0 0 1 1.6 1.9Z"/>',
+    phone: '<path d="M7.1 3H5a2 2 0 0 0-2 2v.5C3 14.06 9.94 21 18.5 21h.5a2 2 0 0 0 2-2v-2.1a1.5 1.5 0 0 0-.99-1.41l-3.2-1.15a1.5 1.5 0 0 0-1.57.35L14 15.93A13.37 13.37 0 0 1 8.07 10l1.24-1.24a1.5 1.5 0 0 0 .35-1.57L8.51 3.99A1.5 1.5 0 0 0 7.1 3Z"/>',
     residential: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/>',
-    other: '<path d="M4 6h3M4 10h3M4 14h3M4 18h3M18 7V4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="m12 19 1-4 6-6 3 3-6 6z"/>'
+    other: '<path d="M6 3h13a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M3 7h4m-4 5h4m-4 5h4m3-9h7m-7 4h7m-7 4h5"/>'
   };
-  return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' + paths[reason] + '</svg>';
+  return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + paths[reason] + '</svg>';
 }
 
 function openClusterHoldNotesV333(event, encodedKey) {
