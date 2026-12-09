@@ -19,6 +19,37 @@ test('public startup preloads download code while a denied session cannot execut
   await expect(page.locator('#list .item')).toHaveCount(0);
 });
 
+test('the real editor scripts are ready when the authenticated listing UI becomes interactive', async ({page,context}) => {
+  const index=await readFile('index.html','utf8');
+  const editScripts=index.match(/<script[^>]*\bsrc="js\/(?:property-edit-v648|sale-property-edit-v1)\.js[^"]*"[^>]*><\/script>/g);
+  expect(editScripts).toHaveLength(2);
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+  await context.route('**/api/session',route=>route.fulfill({json:{ok:true,email:'editor-ready@example.invalid'}}));
+  await context.route('**/deferred-editor-fixture.js',async route=>{
+    await gate;
+    return route.fulfill({contentType:'text/javascript',body:'window.__unrelatedEditorFixtureLoaded=true;'});
+  });
+  await context.route('**/',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><html class="auth-pending">
+    <head><script type="module" src="/js/auth-gate-v1.js"></script></head><body>
+    <template id="jsAuthenticatedApplication"><main id="wrap">매물 목록</main></template>
+    <template id="jsAuthenticatedBodyAssets">
+      <script src="/deferred-editor-fixture.js"></script>
+      ${editScripts.join('')}
+    </template></body></html>`}));
+  try {
+    await page.goto('/',{waitUntil:'domcontentloaded'});
+    await expect(page.locator('html')).not.toHaveClass(/auth-pending/);
+    const loaded=await page.evaluate(()=>({
+      lease:typeof window.openPropertyEditModalV630==='function',
+      sale:typeof window.JSSalePropertyEditV1?.open==='function',
+      deferred:window.__unrelatedEditorFixtureLoaded===true
+    }));
+    expect(loaded).toEqual({lease:true,sale:true,deferred:false});
+  } finally {release();}
+});
+
 test('refresh preview contains only proof-validated first-window cards even when virtualization has already appended another window',async({page,context})=>{
   await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
   await context.route('**/preview-photo-v160.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="#2563eb"/></svg>'}));
