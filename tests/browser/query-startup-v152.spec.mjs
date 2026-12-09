@@ -980,7 +980,7 @@ test('hold saves only the selected master state, survives reload and can return 
     });
     host.remove();return result;
   });
-  for(const {icon,geometry} of labels)expect(geometry,icon).toEqual(icon?['28px','28px','2px']:null);
+  for(const {icon,geometry} of labels)expect(geometry,icon).toEqual(icon?['25px','25px','2px']:null);
   expect(labels.map(({geometry,...label})=>label)).toEqual([
     {icon:'residential',total:'',badge:'',small:true,innerIcon:true,nestedButtons:0},
     {icon:'phone',total:'2',badge:'2',small:true,innerIcon:true,nestedButtons:0},
@@ -3406,8 +3406,8 @@ test('v337 held clusters stay off every wider zoom and restore their memo at exa
  await expect(marker).toHaveCount(1);
  const memoIcon=marker.locator(':scope > svg');
  await expect(memoIcon).toBeVisible();
- await expect(memoIcon).toHaveCSS('width','28px');
- await expect(memoIcon).toHaveCSS('height','28px');
+ await expect(memoIcon).toHaveCSS('width','25px');
+ await expect(memoIcon).toHaveCSS('height','25px');
  await expect(marker.locator('.cluster-hold-count-v333')).toHaveCount(0);
  await expect(marker).toHaveText('');
  await expect(page.locator('#map .circle-marker')).toHaveCount(1);
