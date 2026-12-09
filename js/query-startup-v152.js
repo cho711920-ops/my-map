@@ -1131,10 +1131,14 @@
       queueInteractiveV230(rows);
     },40);
   },{passive:true,capture:true});
-  function warmEditorV227(item){
-    var id=String(item.propertyId);
-    if(!memoCurrentV227(item,owner(),storageEpoch())||controller.ready(id))return;
-    pointRead([id]).catch(function(){});
+  function warmEditorV227(item,checkpoint){
+    var id=String(item.propertyId),account=owner(),fence=storageEpoch();
+    if(!memoCurrentV227(item,account,fence)||controller.ready(id))return;
+    if(!checkpoint){pointRead([id]).catch(function(){});return;}
+    var core=controller,view=core.snapshot();
+    core.hydrate([id],{snapshot:view}).then(function(){
+      if(core===controller&&view===core.snapshot()&&account===owner()&&fence===storageEpoch())return core.persistPrepared();
+    }).catch(function(){});
   }
   function memoKeyV227(item){return owner()+'|memo-v227|'+String(item.propertyId)+'|'+String(item.sourceSnapshotKey);}
   function memoCurrentV227(item,account,fence){var row=controller?.snapshot()?.byId.get(String(item.propertyId));return hasCurrentData()&&account===owner()&&fence===storageEpoch()&&row?.sourceSnapshotKey===item.sourceSnapshotKey;}
@@ -1249,7 +1253,7 @@
           global.toggleItemMemo(encodeURIComponent(memoKey),control);
           // Prepare only this explicitly opened master after its note paints.
           // Source hydration and its private checkpoint never gate note display.
-          requestAnimationFrame(function(){if(card.isConnected&&memoIntent===actionIntent&&global.openMemoKey===memoKey)warmEditorV227(item);});}
+          requestAnimationFrame(function(){if(card.isConnected&&memoIntent===actionIntent&&global.openMemoKey===memoKey)warmEditorV227(item,true);});}
         if(memoItemV227(item.propertyId))showMemo();else readMemoV227(item).then(showMemo).catch(function(error){console.warn('메모 조회 실패',error.message);if(memoIntent===actionIntent&&card.isConnected)document.getElementById('status').textContent='최신 메모를 확인하지 못했습니다. 메모 버튼을 눌러 다시 확인해 주세요.';});return;
       }
       if(control?.classList.contains('item-contact-button-v654')){
