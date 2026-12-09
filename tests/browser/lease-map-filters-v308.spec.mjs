@@ -35,6 +35,7 @@ test('the four ranges share the existing lease results and leave the sale tabs a
   const count = await page.locator('#mapListingCountV825').boundingBox();
   expect(count.y).toBeGreaterThan(page.viewportSize().height * 0.65);
   await open('all').click();
+  if (isMobile) await expect(page.locator('#jsPhoneMapListV2')).toBeHidden();
   await expect(filter.locator('input[type="range"]')).toHaveCount(8);
   await expect(filter.locator('[data-preset]')).toHaveCount(27);
   await expect(filter.locator('[data-lease-field="Floor"] [data-side="min"]')).toHaveAttribute('step', '1');
@@ -61,6 +62,7 @@ test('the four ranges share the existing lease results and leave the sale tabs a
     await page.setViewportSize(originalViewport);
   }
   await filter.getByRole('button', {name: '필터 닫기'}).click();
+  if (isMobile) await expect(page.locator('#jsPhoneMapListV2')).toBeVisible();
 
   await open('Rent').click();
   await filter.getByRole('button', {name: '100만', exact: true}).click();

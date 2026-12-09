@@ -485,6 +485,9 @@
 .js-phone-app-v2:has(.lease-map-filters-v308:not([hidden])) #mapCurrentLocationPhoneBtnV96 {
   top: calc(var(--jsm-header-height) + 104px + var(--lease-phone-filter-offset, 0px));
 }
+.js-phone-app-v2:has(.lease-filter-panel-v308[data-view="all"]:not([hidden])) #jsPhoneMapListV2 {
+  visibility: hidden;
+}
 .js-phone-app-v2:has(.lease-map-filters-v308:not([hidden])) .map-context-phone {
   top: calc(var(--jsm-header-height) + 158px + var(--lease-phone-filter-offset, 0px));
 }
