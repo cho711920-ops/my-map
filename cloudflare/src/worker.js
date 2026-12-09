@@ -1109,6 +1109,13 @@ async function handleApi(request, env, context) {
     const collectorPayload = response.ok
       ? await response.clone().json().catch(() => ({}))
       : {};
+    if (response.ok && collectorAction === "gongsilSingleContacts" && collectorPayload.added > 0 && collectorPayload.propertyId) {
+      const propertyId = collectorPayload.propertyId;
+      sheetCache = { body: "", etag: "", fetchedAt: 0, key: "" };
+      await touchDataRevision(env, context, ["listings"], deleteR2Cache(env, context, [unifiedDetailCacheKey(propertyId)]), {
+        changeIds: [propertyId], collectorRefreshV142: true, changeAction: collectorAction
+      });
+    }
     if (response.ok && collectorFinalized(collectorAction, collectorPayload)) {
       sheetCache = { body: "", etag: "", fetchedAt: 0, key: "" };
       const candidateV142 = collectorPayload.refreshV142 || collectorPayload.job?.refreshV142;

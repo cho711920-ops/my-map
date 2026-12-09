@@ -34,7 +34,7 @@ test("automatic market terms and observed IDs are isolated while manual terms st
 test("automatic execution scope always resets and cannot resume another market's pending save", async () => {
   const state = { busy: false, collectionTradeType: "", pendingSave: null };
   const calls = [];
-  const helper = functions(["runAutomatic"], { state, runAutomaticTarget: async target => {
+  const helper = functions(["runAutomatic"], { state, singleContact: { saving: false }, setSingleContactMode() {}, runAutomaticTarget: async target => {
     calls.push(state.collectionTradeType);
     if (target.fail) throw new Error("provider failure");
     return state.collectionTradeType;

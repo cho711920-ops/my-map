@@ -45,7 +45,7 @@ const REVIEW_CLASSIFICATION_VERSION = 15;
 
 const EXTERNAL_ACTIONS = new Set([
   "classifySourceManifest", "saveNaverBatch", "finalizeNaverSession", "getNaverSessionResult",
-  "gongsilImportBatch", "finalizeCollectionSession", "mutationStatus", "recoverGongsilPendingV178",
+  "gongsilImportBatch", "gongsilSingleContacts", "finalizeCollectionSession", "mutationStatus", "recoverGongsilPendingV178",
   "danggeunStartJob", "danggeunResumeJob", "danggeunRunJobChunk", "danggeunPauseJob", "danggeunJobStatus"
   , "saveAutomationRunReport"
 ]);
@@ -3447,6 +3447,98 @@ async function runDaangnChunk(env, body = {}) {
   return { ok: true, job: publicDaangnJob(job), sourceBackend: "D1" };
 }
 
+const GONGSIL_SINGLE_CONTACT_ACTION = "gongsilSingleContacts";
+const GONGSIL_SINGLE_CONTACT_ROLES = new Set([
+  "임", "주", "남", "여", "관", "부", "세", "가", "임대인", "주인", "남성", "여성",
+  "관리업체", "관리", "부동산", "임차인", "세입자", "가족", "사장", "사모"
+]);
+const gongsilContactTarget = `s.source='공실박스' AND s.active=1 AND l.status<>'deleted' AND l.property_id<>''
+  AND COALESCE(NULLIF(s.trade_type,''),'lease')=COALESCE(NULLIF(l.trade_type,''),'lease')
+  AND NOT EXISTS (SELECT 1 FROM listing_data_quality_holds h
+    WHERE h.listing_id=l.id AND h.state='open' AND h.blocks_publication=1)`;
+
+async function gongsilSingleContactMatches(env, advert) {
+  const { buildingId, advertId, advertiserId } = advert;
+  const result = await env.DB.prepare(`SELECT s.id AS source_id, s.updated_at, s.snapshot_hash, s.raw_json,
+    l.id AS listing_id, l.property_id, l.address, l.room, l.version AS parent_version,
+    COALESCE(NULLIF(l.trade_type,''),'lease') AS trade_type
+    FROM listing_sources s JOIN listings l ON l.id=s.listing_id
+    WHERE ${gongsilContactTarget} AND s.source_listing_id IN (?1, ?2, ?3)`)
+    .bind(advertId, advertId + "::lease", advertId + "::sale").all();
+  return (result.results || []).filter((row) => {
+    const raw = parseJson(row.raw_json, {});
+    return [raw?.detail, raw?.list, raw].some((record) => (
+      clean(record?.bidx ?? record?.Bidx) === buildingId &&
+      clean(record?.bfidx ?? record?.Bfidx) === advertId &&
+      clean(record?.adidx ?? record?.Admidx ?? record?.admidx) === advertiserId
+    ));
+  });
+}
+
+async function gongsilSingleContacts(env, body) {
+  const advert = Object.fromEntries(["buildingId", "advertId", "advertiserId"].map((key) => [key, clean(body.advert?.[key])]));
+  if (!Object.values(advert).every((id) => /^[1-9]\d{0,19}$/.test(id))) {
+    throw Object.assign(new Error("선택한 공실박스 매물번호를 다시 확인해 주세요."), { statusCode: 400 });
+  }
+  const rows = await gongsilSingleContactMatches(env, advert);
+  if (body.selection == null && body.contacts == null) {
+    return { ok: true, matches: rows.map((row) => ({
+      sourceId: row.source_id, propertyId: row.property_id, tradeType: row.trade_type,
+      version: row.updated_at, parentVersion: row.parent_version, address: row.address, room: row.room
+    })) };
+  }
+  const selection = body.selection;
+  const stale = () => Object.assign(new Error("매물 연결이 변경되었습니다. 공실박스에서 매물을 다시 눌러 주세요."), { statusCode: 409 });
+  const selected = rows.find((row) => row.source_id === selection?.sourceId &&
+    row.property_id === selection?.propertyId && row.updated_at === selection?.version &&
+    row.parent_version === selection?.parentVersion);
+  if (!selected) throw stale();
+
+  const incoming = Array.isArray(body.contacts) ? body.contacts : [];
+  const contacts = new Map();
+  for (const contact of incoming.slice(0, 12)) {
+    const role = clean(contact?.role), phone = clean(contact?.phone);
+    const digits = phone.replace(/[-\s]/g, "");
+    if (!GONGSIL_SINGLE_CONTACT_ROLES.has(role) || !/^(?:010\d{8}|02\d{7,8}|0\d{9})$/.test(digits)) continue;
+    if (!contacts.has(digits)) contacts.set(digits, {
+      id: "C-" + crypto.randomUUID(), role, phone, digits, tenant: /^(?:세|임차인|세입자)$/.test(role)
+    });
+  }
+  if (!contacts.size || incoming.length > 12) {
+    throw Object.assign(new Error("저장할 수 있는 연락처와 역할이 없습니다."), { statusCode: 400 });
+  }
+  const now = nowIso();
+  const sourceGuard = `${gongsilContactTarget} AND s.id=?1 AND l.property_id=?2
+    AND s.updated_at=?3 AND s.snapshot_hash=?4 AND l.id=?7 AND l.version=?8`;
+  const [insert] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO listing_contacts
+      (id, listing_id, source_id, role, phone, normalized_phone, status, first_seen_at, last_seen_at, created_at, updated_at)
+      SELECT json_extract(j.value,'$.id'), l.id, s.id, json_extract(j.value,'$.role'), json_extract(j.value,'$.phone'),
+        json_extract(j.value,'$.digits'), 'active', ?6, ?6, ?6, ?6
+      FROM listing_sources s JOIN listings l ON l.id=s.listing_id CROSS JOIN json_each(?5) j
+      WHERE ${sourceGuard}
+        AND NOT EXISTS (SELECT 1 FROM listing_contacts current
+          WHERE current.source_id=s.id AND current.normalized_phone=json_extract(j.value,'$.digits'))
+        AND (json_extract(j.value,'$.tenant')=0 OR NOT EXISTS (
+          SELECT 1 FROM json_each(CASE WHEN json_valid(l.contacts_json) THEN l.contacts_json ELSE '[]' END) removed
+          WHERE removed.type='object' AND json_extract(removed.value,'$.removedTenantV255')=1
+            AND replace(replace(COALESCE(json_extract(removed.value,'$.phone'),json_extract(removed.value,'$.number')),'-',''),' ','')
+              =json_extract(j.value,'$.digits')))`)
+      .bind(selected.source_id, selected.property_id, selected.updated_at, selected.snapshot_hash,
+        JSON.stringify([...contacts.values()]), now, selected.listing_id, selected.parent_version),
+    env.DB.prepare("UPDATE listing_sources SET updated_at=?1 WHERE id=?2 AND changes()>0")
+      .bind(now, selected.source_id)
+  ]);
+  const added = Number(insert.meta?.changes) || 0;
+  if (!added && !(await gongsilSingleContactMatches(env, advert)).some((row) =>
+    row.source_id === selected.source_id && row.listing_id === selected.listing_id &&
+    row.property_id === selected.property_id && row.updated_at === selected.updated_at &&
+    row.parent_version === selected.parent_version)) {
+    throw stale();
+  }
+  return { ok: true, propertyId: selected.property_id, added };
+}
+
 async function executeExternalAction(env, body) {
   const action = clean(body.action);
   if((action==="saveNaverBatch"||action==="classifySourceManifest"&&sourceName(body.source)==="네이버")&&clean(body.sessionId)){
@@ -3454,6 +3546,7 @@ async function executeExternalAction(env, body) {
     if(closed?.state==="abandoned"&&closed.source==="네이버")throw Object.assign(new Error(naverRescanResult().message),{code:NAVER_RESCAN_CODE,requiresFreshManifest:true,statusCode:409});
   }
   if (action === "saveAutomationRunReport") return saveAutomationRunReport(env, body.report);
+  if (action === GONGSIL_SINGLE_CONTACT_ACTION) return gongsilSingleContacts(env, body);
   if (action === "classifySourceManifest") return classifyManifest(env, body);
   if (action === "saveNaverBatch") return ingestRecords(env, "네이버", Array.isArray(body.data) ? body.data.slice(0, 250) : [], body);
   if (action === "gongsilImportBatch") return ingestRecords(env, "공실박스", Array.isArray(body.records) ? body.records.slice(0, 400) : [], body);
@@ -3532,6 +3625,10 @@ export async function handleCollectorApi(request, env) {
     return jsonResponse({ ok: false, message: "승인되지 않은 요청입니다." }, 403, cors);
   }
   const action = clean(body.action);
+  if (action === GONGSIL_SINGLE_CONTACT_ACTION &&
+      !/^https:\/\/(?:[a-z0-9-]+\.)*gongsilbox\.com$/i.test(clean(request.headers.get("origin")))) {
+    return jsonResponse({ ok: false, message: "공실박스에서 실행해 주세요." }, 403, cors);
+  }
   if (action === "mutationStatus") {
     const targetAction = clean(body.targetAction || body.mutationAction);
     if (!targetAction || !EXTERNAL_ACTIONS.has(targetAction) || targetAction === "mutationStatus") {

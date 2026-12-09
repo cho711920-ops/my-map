@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "2.3.7";
+  var VERSION = "2.3.8";
   var MAX_ITEMS = 5000;
   /*
    * 공실박스 목록 API는 선택 ID가 많아도 한 응답을 약 400개에서
@@ -97,6 +97,13 @@
   var autoRegisterButton = panel.querySelector("[data-action=auto-register]") || {addEventListener: function () {}};
   var stopButton = panel.querySelector("[data-action=stop]");
   var closeButton = panel.querySelector("[data-action=close]");
+  var contactToggle = panel.querySelector("[data-action=single-contact]");
+  var contactPanel = panel.querySelector("[data-role=single-contact]");
+  var contactStatus = panel.querySelector("[data-role=single-contact-status]");
+  var contactPreview = panel.querySelector("[data-role=single-contact-preview]");
+  var contactTarget = panel.querySelector("[data-role=single-contact-target]");
+  var contactSave = panel.querySelector("[data-action=single-contact-save]");
+  var singleContact = {enabled: false, captured: false, intent: 0, clickedAt: 0, selected: null, saving: false};
 
   patchFetch();
   if (state.capture) {
@@ -117,10 +124,14 @@
   autoRegisterButton.addEventListener("click", registerAutomaticTarget);
   stopButton.addEventListener("click", requestSafeStop);
   closeButton.addEventListener("click", closePanel);
+  contactToggle?.addEventListener("click", function () { setSingleContactMode(singleContact.captured || !singleContact.enabled); });
+  contactTarget?.addEventListener("change", function () { contactSave.disabled = !contactTarget.value; });
+  contactSave?.addEventListener("click", saveSingleContact);
+  document.addEventListener?.("click", observeSingleContactClick, true);
 
   window.__JS_GONGSIL_COLLECTOR__ = {
     version: VERSION,
-    isBusy: function() { return state.busy; },
+    isBusy: function() { return state.busy || singleContact.saving; },
     // Reporting is best-effort and must never prompt for a key or pause collection.
     submitAutomationReport: async function(report) {
       var key = "";
@@ -285,6 +296,14 @@
       '<div class="jsg-body">' +
         '<div class="jsg-rule" data-role="census">광고번호 비교: 수집창을 먼저 열고 지도 이동 후 전체 선택하세요. 같은 필터의 첫 정상 범위를 기억합니다.</div>' +
         '<div class="jsg-card">' +
+          '<button type="button" class="jsg-auto" data-action="single-contact" aria-pressed="false">연락처 한 건 가져오기</button>' +
+          '<div data-role="single-contact" hidden>' +
+            '<p data-role="single-contact-status" aria-live="polite"></p><ul data-role="single-contact-preview"></ul>' +
+            '<select aria-label="저장할 JS부동산 매물" data-role="single-contact-target" hidden></select> ' +
+            '<button type="button" class="jsg-auto" data-action="single-contact-save" disabled>JS부동산에 저장</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="jsg-card">' +
           '<div class="jsg-status-line"><div class="jsg-status" data-role="status"></div>' +
           '<div class="jsg-percent" data-role="percent">0%</div></div>' +
           '<div class="jsg-progress"><i data-role="progress-bar"></i></div>' +
@@ -390,7 +409,8 @@
     if (tradeType !== "lease" && tradeType !== "sale") {
       throw new Error("공실박스 수집 거래유형은 상가임대 또는 매매 하나만 선택해 주세요.");
     }
-    if (state.busy || state.collectionTradeType) throw new Error("공실박스에서 이미 수집이 진행 중입니다.");
+    if (state.busy || state.collectionTradeType || singleContact.saving) throw new Error("공실박스에서 이미 수집이 진행 중입니다.");
+    setSingleContactMode(false);
     if (state.pendingSave && String(state.pendingSave.metadata && state.pendingSave.metadata.collectionTradeType || "") !== tradeType) {
       throw new Error("다른 거래유형의 저장 대기가 있습니다. 해당 저장을 마친 뒤 실행해 주세요.");
     }
@@ -491,14 +511,17 @@
     if (window.fetch && window.fetch.__jsGongsilPatched) return;
 
     var wrappedFetch = async function (input, init) {
+      var contactIntent = state.active && !state.busy && singleContact.enabled && !singleContact.saving &&
+        singleContact.clickedAt > 0 && performance.now() - singleContact.clickedAt < 2000 &&
+        (isDetailRequest(input) || isSingleContactListRequest(input)) ? singleContact.intent : 0;
       var response = await originalFetch(input, init);
       if (state.active && isListRequest(input)) {
-        captureListRequest(input, init, response.clone()).catch(function (error) {
+        captureListRequest(input, init, response.clone(), contactIntent).catch(function (error) {
           console.warn("[JS 공실박스] 목록 포착 실패", error);
         });
       }
       if (state.active && isDetailRequest(input)) {
-        captureDetailRequest(input, init, response.clone()).catch(function (error) {
+        captureDetailRequest(input, init, response.clone(), contactIntent).catch(function (error) {
           console.warn("[JS 공실박스] 상세정보 포착 실패", error);
         });
       }
@@ -525,7 +548,14 @@
     } catch (_) { return false; }
   }
 
-  async function captureDetailRequest(input, init, response) {
+  function isSingleContactListRequest(input) {
+    try {
+      var url = new URL(requestUrl(input), location.href);
+      return url.origin === location.origin && url.pathname === "/api/maps/lists";
+    } catch (_) { return false; }
+  }
+
+  async function captureDetailRequest(input, init, response, contactIntent) {
     var source = "";
     if (init && typeof init.body === "string") {
       source = init.body;
@@ -560,26 +590,29 @@
       state.detailAuthVerifiedAt = Date.now();
       saveDetailAuth(state.detailAuth);
       state.detailCache[detailKey(body)] = result.data;
+      if (currentSingleContact(contactIntent)) {
+        readSingleContact(body, {}, result.data, contactIntent);
+      }
     }
   }
 
-  async function captureListRequest(input, init, response) {
-    var text = "";
+  async function captureListRequest(input, init, response, contactIntent) {
+    var requestBody = "";
 
     if (init && typeof init.body === "string") {
-      text = init.body;
+      requestBody = init.body;
     } else if (input && typeof input.clone === "function") {
       try {
-        text = await input.clone().text();
+        requestBody = await input.clone().text();
       } catch (_) {}
     }
 
-    if (!text) return;
+    if (!requestBody) return;
 
     var body;
     var data;
     try {
-      body = JSON.parse(text);
+      body = JSON.parse(requestBody);
       data = await response.json();
     } catch (_) {
       return;
@@ -600,6 +633,141 @@
     };
     state.capturedAt = Date.now();
     showCapture(state.capture);
+    if (!currentSingleContact(contactIntent) || !response.ok) return;
+    var rows = getListItems(data);
+    var row = rows[0];
+    var id = text(row?.Bfidx ?? row?.bfidx);
+    if (body.bfidxs?.length === 1 && !body.bidxs?.length && rows.length === 1 && text(body.bfidxs[0]) === id) {
+      readSingleContact(row, row, {}, contactIntent);
+    } else if (singleContact.clickedAt) {
+      contactStatus.textContent = "건물·목록 응답입니다. 개별 매물을 누르면 그 매물에 연결된 연락처만 가져옵니다.";
+    }
+  }
+
+  function clearSingleContact(message) {
+    singleContact.intent++;
+    singleContact.clickedAt = 0;
+    singleContact.selected = null;
+    contactStatus.textContent = message || "";
+    contactPreview.replaceChildren();
+    contactTarget.replaceChildren();
+    contactTarget.hidden = true;
+    contactSave.disabled = true;
+  }
+
+  function setSingleContactMode(enabled) {
+    if (!contactPanel || singleContact.saving) return;
+    singleContact.enabled = enabled;
+    singleContact.captured = false;
+    contactPanel.hidden = !enabled;
+    contactToggle.setAttribute("aria-pressed", String(enabled));
+    contactToggle.textContent = "연락처 한 건 가져오기";
+    clearSingleContact(enabled ? "공실박스에서 연락처가 필요한 매물을 눌러 주세요." : "");
+  }
+
+  function observeSingleContactClick(event) {
+    if (!panel.isConnected) {
+      document.removeEventListener("click", observeSingleContactClick, true);
+      return;
+    }
+    if (!event.isTrusted || !state.active || state.busy || !singleContact.enabled || singleContact.captured ||
+        singleContact.saving || panel.contains(event.target)) return;
+    clearSingleContact("매물 클릭 응답을 기다리는 중입니다.");
+    singleContact.clickedAt = performance.now();
+  }
+
+  function currentSingleContact(intent) {
+    return intent > 0 && intent === singleContact.intent && state.active && !state.busy &&
+      singleContact.enabled && panel.isConnected;
+  }
+
+  async function postSingleContact(payload) {
+    var response = await originalFetch(COLLECTOR_API_URL, {
+      method: "POST", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", cache: "no-store",
+      headers: {"content-type": "text/plain;charset=utf-8"},
+      body: JSON.stringify(Object.assign({action: "gongsilSingleContacts", collectorKey: getCollectorKey()}, payload)),
+      signal: AbortSignal.timeout(10000)
+    });
+    var result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.message || "JS부동산에서 매물 정보를 확인하지 못했습니다.");
+    return result;
+  }
+
+  async function readSingleContact(identity, list, detail, intent) {
+    var advert = {
+      buildingId: text(pick(identity, ["Bidx", "bidx"])),
+      advertId: text(pick(identity, ["Bfidx", "bfidx"])),
+      advertiserId: text(pick(identity, ["Admidx", "adidx", "admidx"]))
+    };
+    if (!Object.values(advert).every(function (id) { return /^[1-9]\d{0,19}$/.test(id); })) return;
+    var contacts;
+    try {
+      contacts = (await collectPhones(list, null, null, detail, true)).contacts.slice(0, 12);
+    } catch (_) {
+      if (currentSingleContact(intent) && singleContact.clickedAt) {
+        contactStatus.textContent = "선택한 매물 응답에서 확인 가능한 연락처와 역할을 찾지 못했습니다.";
+      }
+      return;
+    }
+    if (!currentSingleContact(intent) || !singleContact.clickedAt) return;
+    singleContact.clickedAt = 0;
+    singleContact.captured = true;
+    contactToggle.textContent = "다른 매물 연락처 가져오기";
+    for (var contact of contacts) {
+      var item = document.createElement("li");
+      var roleLabel = contact.role === "세" ? "세입자" : contactLabel(contact.role) || contact.role;
+      item.textContent = roleLabel + " " + contact.phone;
+      contactPreview.appendChild(item);
+    }
+    contactStatus.textContent = "광고번호 " + advert.advertId + " · JS부동산 연결 확인 중…";
+    try {
+      var result = await postSingleContact({advert: advert});
+      if (!currentSingleContact(intent)) return;
+      if (!result.matches.length) {
+        contactStatus.textContent = "광고번호 " + advert.advertId + " · JS부동산에 연결된 매물이 없습니다.";
+        return;
+      }
+      singleContact.selected = {advert: advert, contacts: contacts, matches: result.matches};
+      var placeholder = new Option("저장할 매물을 선택해 주세요.", "");
+      placeholder.disabled = true;
+      contactTarget.add(placeholder);
+      for (var match of result.matches) {
+        var label = [match.tradeType === "sale" ? "매매" : "임대", match.address, match.room, match.propertyId].filter(Boolean).join(" · ");
+        contactTarget.add(new Option(label, match.sourceId));
+      }
+      contactTarget.value = result.matches.length === 1 ? result.matches[0].sourceId : "";
+      contactTarget.hidden = false;
+      contactSave.disabled = !contactTarget.value;
+      contactStatus.textContent = "광고번호 " + advert.advertId + " · 연락처 " + contacts.length + "개";
+    } catch (error) {
+      if (currentSingleContact(intent)) contactStatus.textContent = error.message || "JS부동산 연결을 확인하지 못했습니다.";
+    }
+  }
+
+  async function saveSingleContact() {
+    var preview = singleContact.selected;
+    var target = preview?.matches.find(function (match) { return contactTarget.value === match.sourceId; });
+    if (!target || !state.active || state.busy || singleContact.saving) return;
+    var intent = singleContact.intent;
+    singleContact.saving = true;
+    contactSave.disabled = true;
+    contactTarget.disabled = true;
+    contactToggle.disabled = true;
+    try {
+      contactStatus.textContent = "연락처 저장 중…";
+      var result = await postSingleContact({advert: preview.advert, selection: {
+        sourceId: target.sourceId, propertyId: target.propertyId, version: target.version, parentVersion: target.parentVersion
+      }, contacts: preview.contacts});
+      if (currentSingleContact(intent)) clearSingleContact(result.added
+        ? "연락처 " + result.added + "개를 저장했습니다." : "추가할 새 연락처가 없습니다.");
+    } catch (error) {
+      if (currentSingleContact(intent)) clearSingleContact(error.message || "저장 결과를 확인하지 못했습니다. 매물을 다시 눌러 주세요.");
+    } finally {
+      singleContact.saving = false;
+      contactTarget.disabled = false;
+      contactToggle.disabled = false;
+      if (!state.active) setSingleContactMode(false);
+    }
   }
 
   function showCapture(capture) {
@@ -637,6 +805,8 @@
   }
 
   async function collectAndSave() {
+    if (singleContact.saving) return;
+    setSingleContactMode(false);
     if (state.busy) return;
     if (
       state.pendingSave &&
@@ -2139,7 +2309,7 @@
     });
   }
 
-  async function collectPhones(item, requestBody, addressData, providedDetail) {
+  async function collectPhones(item, requestBody, addressData, providedDetail, selectedOnly) {
     var contacts = [];
     var listingCandidates = [];
     var buildingCandidates = [];
@@ -2169,13 +2339,14 @@
      * 호실별 소유자가 다른 집합건물에는 섞지 않습니다.
      */
     var collectiveItem = isCollectiveItem(item, detail);
+    if (selectedOnly) buildingCandidates = [];
     var candidates = listingCandidates.map(function(candidate) {
       return {value: candidate, buildingLevel: false};
     }).concat(buildingCandidates.map(function(candidate) {
       return {value: candidate, buildingLevel: true};
     }));
 
-    if (!candidates.length) {
+    if (!candidates.length && !selectedOnly) {
       var direct = pick(item, ["Tel", "Phone", "OwnerTel"]);
       if (direct) candidates.push({value: { Tel: direct, Ty: "J" }, buildingLevel: false});
     }
@@ -2188,7 +2359,10 @@
       if (tidx && seenTidx[tidx]) continue;
       if (tidx) seenTidx[tidx] = true;
 
-      var phone = normalizePhone(pick(candidate, CONTACT_PHONE_KEYS));
+      var suppliedPhone = text(pick(candidate, CONTACT_PHONE_KEYS));
+      if (selectedOnly && (!/^(?:010\d{8}|02\d{7,8}|0\d{9})$/.test(suppliedPhone.replace(/[-\s]/g, "")) ||
+          truthy(pick(candidate, ["BfLock", "bfLock"])))) continue;
+      var phone = normalizePhone(suppliedPhone);
       var label = text(pick(candidate, CONTACT_ROLE_KEYS));
       var tenantHint = isTenantLabel(label);
       var resolvedLabel = contactLabel(tenantHint ? "S" : label);
@@ -3322,6 +3496,7 @@
   }
 
   function closePanel() {
+    setSingleContactMode(false);
     state.active = false;
     panel.style.display = "none";
   }
