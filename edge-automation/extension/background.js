@@ -502,6 +502,11 @@ async function waitForTabComplete(tabId, timeoutMs = 90000) {
 }
 
 async function sendRunMessage(tabId, target, runId, parentRunId) {
+  const report = await getRunReport().catch(() => null);
+  const targetIndex = report?.runId === parentRunId && Array.isArray(report.items)
+    ? report.items.findIndex(item => item.key === targetKey(target)) : -1;
+  const runtimeTarget = {...target, automationRunId: parentRunId,
+    ...(targetIndex >= 0 ? {automationTargetIndex: targetIndex} : {})};
   let lastError = null;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
@@ -509,7 +514,7 @@ async function sendRunMessage(tabId, target, runId, parentRunId) {
       let response;
       try {
         response = await Promise.race([
-          chrome.tabs.sendMessage(tabId, { type: "JS_AUTO_RUN_TARGET", target: {...target, automationRunId: parentRunId}, runId, parentRunId }),
+          chrome.tabs.sendMessage(tabId, { type: "JS_AUTO_RUN_TARGET", target: runtimeTarget, runId, parentRunId }),
           new Promise((_, reject) => {
             timer = setTimeout(() => reject(new Error("수집 탭 시작 응답이 40초 안에 없어 다시 연결합니다.")), 40000);
           })
@@ -741,7 +746,8 @@ function resultCounts(result) {
     updated: number(payload.updated, totals.updated, session.updated),
     review: number(payload.review, totals.review, session.review),
     unchanged: number(payload.unchanged, totals.unchanged, session.unchanged),
-    failed: number(payload.failed, totals.failed, session.failed), ...presenceCounts, ...newSourceCounts
+    addressDeferred: number(session.addressMissing, totals.addressDeferred, totals.addressMissing),
+    failed: number(session.failureCount, payload.failed, totals.failed, session.failed), ...presenceCounts, ...newSourceCounts
   };
 }
 

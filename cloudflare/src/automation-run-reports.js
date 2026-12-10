@@ -1,4 +1,4 @@
-import { normalizeNewSourceAdCounts } from "./collection-status-summary.js";
+import { normalizeCollectionCounts, normalizeNewSourceAdCounts } from "./collection-status-summary.js";
 
 const statuses = new Set(["pending", "running", "completed", "partial", "deferred", "failed", "retrying", "retry_wait", "skipped"]);
 const codes = new Set(["provider_auth", "provider_persisted_query", "provider_schema", "terminal", "deferred", "transient"]);
@@ -6,6 +6,19 @@ const numericKeys = ["expected", "processed", "detailProcessed", "unchanged", "c
   "missingMarked", "deactivated", "adsReappeared"];
 const count = value => Math.min(10000000, Math.max(0, Math.floor(Number(value) || 0)));
 const fail = message => { throw Object.assign(new Error(message), { statusCode: 400 }); };
+const sources = {naver: "네이버", daangn: "당근", gongsil: "공실박스"};
+const staleAfterMs = 10 * 60000;
+const legacyReceiptWindowMs = 3 * 60000;
+const maxRunMs = 6 * 3600000;
+const finishedStatuses = new Set(["completed", "partial", "deferred", "failed", "skipped"]);
+
+export function automationReceiptIdentity(value) {
+  const runId = String(value?.automationRunId || "");
+  const targetIndex = value?.automationTargetIndex;
+  return /^run-\d{10,16}-[a-z0-9]{1,20}$/.test(runId) &&
+    Number.isInteger(targetIndex) && targetIndex >= 0 && targetIndex < 40
+    ? {automationRunId: runId, automationTargetIndex: targetIndex} : {};
+}
 function normalizedItemStatus(item) {
   return item.status === "completed" && (count(item.counts?.failed) > 0 || item.counts?.presenceTrackingIssue)
     ? "partial" : item.status;
@@ -65,15 +78,82 @@ export async function saveAutomationRunReport(env, input) {
     .bind(new Date(Date.now() - 30 * 86400000).toISOString()).run();
   return { ok: true, action: "saveAutomationRunReport", runId: report.runId, changed: Number(result?.meta?.changes || 0) > 0 };
 }
+
+function matchLegacyReceipt(item, session, report, lastReportAt) {
+  const { totals, started, finished } = session;
+  // Older district runs have no target ID. Require the exact full scope,
+  // inventory count and a narrow time overlap with the last reported progress.
+  return !totals.automationRunId && item.source === "naver" && item.district &&
+    totals.presenceScopeKind === "provider-region" && totals.scope === `대전 ${item.district} 전체` &&
+    session.state === "completed" && totals.completionValidated === true &&
+    count(item.counts?.expected) > 0 && totals.observed === count(item.counts.expected) &&
+    started >= report.startedAt && started <= lastReportAt &&
+    finished >= lastReportAt - legacyReceiptWindowMs && finished <= lastReportAt + legacyReceiptWindowMs;
+}
+
+function reconcileReport(report, sessions) {
+  if (!report.active || !report.stale || !report.items.length) return report;
+  const received = Date.parse(report.reportedAt);
+  let finalizedAt = received;
+  let reconciled = false;
+  const items = report.items.map((item, index) => {
+    if (item.status !== "running") return item;
+    const candidates = sessions.filter(session =>
+      session.source === sources[item.source] && session.totals.tradeType === item.tradeType &&
+      session.started >= report.startedAt && session.started <= report.startedAt + maxRunMs);
+    const exact = candidates.filter(({totals}) => totals.automationRunId === report.runId &&
+      totals.automationTargetIndex === (item.targetIndex ?? index));
+    const legacy = exact.length ? [] : candidates.filter(session => matchLegacyReceipt(item, session, report, received));
+    const session = exact[0] || (legacy.length === 1 ? legacy[0] : null);
+    if (!session || !Number.isFinite(session.finished) || session.finished < session.started ||
+        session.finished > report.startedAt + maxRunMs ||
+        (session.state !== "completed" && session.state !== "partial")) return item;
+    if (session.state === "completed" && session.totals.completionValidated !== true) return item;
+    const totals = normalizeCollectionCounts(item.source === "naver"
+      ? {...session.totals, failureCount: count(session.totals.failed)} : session.totals);
+    const counts = {...item.counts};
+    for (const key of numericKeys) if (Object.hasOwn(totals, key)) counts[key] = count(totals[key]);
+    counts.expected = totals.foundKnown ? totals.found : counts.expected;
+    counts.processed = count(totals.processedCount ?? counts.processed);
+    Object.assign(counts, normalizeNewSourceAdCounts(totals));
+    counts.presenceTrackingIssue = totals.presenceTrackingIssue ? "동일 범위·전체목록 확인 필요" : "";
+    const status = session.state === "partial" || totals.failed || counts.presenceTrackingIssue
+      ? "partial" : totals.addressDeferred ? "deferred" : "completed";
+    finalizedAt = Math.max(finalizedAt, session.finished);
+    reconciled = true;
+    return {...item, counts, status, serverConfirmed: true};
+  });
+  if (!reconciled && !items.every(item => finishedStatuses.has(item.status))) return report;
+  const active = items.some(item => !finishedStatuses.has(item.status));
+  return {...report, items, active, reconciled: true, finishedAt: active ? null : finalizedAt};
+}
+
 export async function readAutomationRunReports(env) {
   try {
     const rows = await env.DB.prepare("SELECT report_json,reported_at FROM collector_automation_runs ORDER BY started_at DESC LIMIT 10").all();
-    return { available: true, runs: (rows.results || []).map(row => {
+    const runs = (rows.results || []).map(row => {
       const report = JSON.parse(row.report_json);
       // Correct legacy display on read; preserve the original stored report.
       return {...report, items: report.items.map(item => ({...item, status: normalizedItemStatus(item)})),
-        reportedAt: row.reported_at, stale: Date.now() - Date.parse(row.reported_at) > 10 * 60000};
-    }) };
+        reportedAt: row.reported_at, stale: Date.now() - Date.parse(row.reported_at) > staleAfterMs};
+    });
+    const windows = runs.filter(report => report.active && report.stale && Number.isSafeInteger(report.startedAt))
+      .flatMap(report => [...new Set(report.items.filter(item => item.status === "running")
+        .map(item => sources[item.source]).filter(Boolean))].map(source => ({
+        source, start: new Date(report.startedAt).toISOString(), end: new Date(report.startedAt + maxRunMs).toISOString()
+      })));
+    const receipts = windows.length ? await env.DB.prepare(`WITH windows AS (
+      SELECT json_extract(value,'$.source') AS source,json_extract(value,'$.start') AS start,
+             json_extract(value,'$.end') AS end FROM json_each(?1)
+    ) SELECT DISTINCT s.id, s.source, s.state, s.totals_json, s.started_at, s.finished_at
+      FROM windows w JOIN collector_sessions s ON s.source=w.source AND s.started_at>=w.start AND s.started_at<=w.end
+      ORDER BY s.started_at DESC, s.id DESC LIMIT 1001`).bind(JSON.stringify(windows)).all().catch(() => null) : {results: []};
+    if (!receipts) return {available: true, runs, reconciliationAvailable: false};
+    const sessions = (receipts.results || []).map(row => ({
+      source: row.source, state: row.state, totals: JSON.parse(row.totals_json),
+      started: Date.parse(row.started_at), finished: Date.parse(row.finished_at)
+    }));
+    return {available: true, runs: sessions.length > 1000 ? runs : runs.map(run => reconcileReport(run, sessions))};
   } catch (error) {
     if (/no such table/.test(String(error?.message || error))) return { available: false, runs: [], message: "자동수집 보고서 저장소 업데이트가 필요합니다." };
     throw error;

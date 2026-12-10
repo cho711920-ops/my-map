@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "2.3.8";
+  var VERSION = "2.3.9";
   var MAX_ITEMS = 5000;
   /*
    * 공실박스 목록 API는 선택 ID가 많아도 한 응답을 약 400개에서
@@ -301,7 +301,8 @@
           '<div class="jsg-metric"><span>상세 중복</span><b data-metric="detailedDuplicates">0</b></div>' +
           '<div class="jsg-metric"><span>기존 동일 생략</span><b data-metric="skippedUnchanged">0</b></div>' +
           '<div class="jsg-metric"><span>연락처 보류</span><b data-metric="contactDeferred">0</b></div>' +
-          '<div class="jsg-metric"><span>필수정보 제외</span><b data-metric="addressMissing">0</b></div>' +
+          '<div class="jsg-metric"><span>주소 보류</span><b data-metric="addressMissing">0</b></div>' +
+          '<div class="jsg-metric"><span>필수정보 제외</span><b data-metric="requiredFieldExcluded">0</b></div>' +
           '<div class="jsg-metric"><span>조회·저장 실패</span><b data-metric="failed">0</b></div>' +
         '</div>' +
         '<details data-role="diagnostics" hidden><summary>제외·실패 내역</summary>' +
@@ -342,7 +343,7 @@
     var census = role("census");
     var diagnostics = role("diagnostics");
     var settings = role("auto-settings");
-    var visibleIssues = ["addressMissing", "contactDeferred", "failed", "review"];
+    var visibleIssues = ["addressMissing", "requiredFieldExcluded", "contactDeferred", "failed", "review"];
     var number = function (value) { return value.toLocaleString("ko-KR"); };
     var metric = function (name) {
       var node = grid.querySelector("[data-metric=" + name + "]");
@@ -353,7 +354,7 @@
       var stage = status.textContent.trim();
       var running = !stop.disabled;
       var awaitingSave = /반영 결과 확인 중|저장 결과 확인 대기/.test(stage + " " + detail.textContent);
-      var done = /수집.*완료|목록 확인 완료|부분완료|전체대조 완료|비교기준 저장/.test(stage) &&
+      var done = /수집.*완료|목록 확인 완료|부분\s*완료|전체대조 완료|비교기준 저장/.test(stage) &&
         !/자동수집 등록|중단|실패로 중단/.test(stage) && !awaitingSave;
       var found = metric("found");
       var processed = metric("processed");
@@ -520,11 +521,11 @@
     }
     if (!state.capture) throw new Error("공실박스 화면 최대클러스터를 자동으로 선택하지 못했습니다. 지도 화면과 로그인을 확인해주세요.");
     var selectedCount = getSelectedItemCount(state.capture) || clickedCount;
-    await collectAndSave();
+    await collectAndSave(target);
     if (state.lastResult && state.lastResult.code === "GONGSIL_DETAIL_AUTH") {
       throw detailAuthError();
     }
-    if (state.stopRequested || Number(state.dashboard.failed || 0) > 0) {
+    if (state.stopRequested) {
       throw new Error("공실박스 자동수집이 부분수집 또는 오류로 종료됐습니다.");
     }
     var expectedCount = state.collectionTradeType ? Number(state.dashboard.found || 0) : selectedCount;
@@ -543,10 +544,11 @@
     return {source: "gongsil", tradeType: state.collectionTradeType || target && target.tradeType || detectTradeType(),
       selectedCount: expectedCount, version: VERSION,
       partial: finalization.complete !== true || finalization.completionValidated === false ||
-        Boolean(finalResult.presenceTrackingIssue),
+        Number(finalResult.failed || 0) > 0 || Boolean(finalResult.presenceTrackingIssue),
       completionIssues: completionIssues,
       session: finalResult.finalization || null,
       totals: Object.assign({}, state.dashboard, newSourceAdCounts(finalResult), {presenceReported: finalResult.presenceReported === true,
+        addressDeferred: Number(finalResult.addressMissing || 0),
         missingMarked: Number(finalResult.missingMarked || 0), deactivated: Number(finalResult.deactivated || 0),
         adsReappeared: Number(finalResult.adsReappeared || 0), presenceTracking: finalResult.presenceTracking === true,
         presenceScopeEstablished: finalResult.presenceScopeEstablished === true,
@@ -734,7 +736,7 @@
       : "선택 클러스터 전체 저장";
   }
 
-  async function collectAndSave() {
+  async function collectAndSave(target) {
     if (state.busy) return;
     if (
       state.pendingSave &&
@@ -820,6 +822,8 @@
       var mixedTradeTypes = manifestTradeTypes.length > 1;
       var saveMetadata = {
         sessionId: createCollectionSessionId(),
+        automationRunId: target && state.collectionTradeType ? target.automationRunId : undefined,
+        automationTargetIndex: target && state.collectionTradeType ? target.automationTargetIndex : undefined,
         collectionTradeType: collectionTradeType,
         tradeType: collectionTradeType || (manifestTradeTypes.length === 1
           ? manifestTradeTypes[0]
@@ -946,6 +950,7 @@
           rejected.push(result && result.reason ? result.reason : "변환 실패");
           saveMetadata.rejectedDetails.push({
             sourceId: recordSourceId(detailItems[index]), stage: "필수정보",
+            addressHold: result && result.rejectType === "address",
             message: result && result.reason ? result.reason : "변환 실패"
           });
           if (result && result.rejectType === "address") addressMissingCount += 1;
@@ -956,7 +961,8 @@
       }
       updateDashboard({
         contactDeferred: contactDeferred.length,
-        addressMissing: rejected.length
+        addressMissing: addressMissingCount,
+        requiredFieldExcluded: rejected.length - addressMissingCount
       });
 
       if (state.stopRequested) {
@@ -1019,7 +1025,7 @@
         ? result.message
         : "공실박스 매물 전송을 완료했습니다.";
       message += saveMetadata.complete
-        ? "\n완전수집 목록 " + items.length + "개를 확인하고 상세·연락처 " + detailItems.length + "개를 차등 갱신했습니다."
+        ? "\n목록 " + items.length + "개를 확인하고 상세·연락처 " + detailItems.length + "개를 차등 갱신했습니다."
         : "\n전체 " + totalItemCount + "개 중 기존 동일 " +
           classification.unchanged + "개는 상세조회를 생략했습니다." +
           (listFailures.length
@@ -1043,7 +1049,8 @@
           : result.duplicate,
         skippedUnchanged: unchangedItemCount,
         contactDeferred: contactDeferred.length,
-        addressMissing: rejected.length,
+        addressMissing: result.addressMissing,
+        requiredFieldExcluded: result.requiredFieldExcluded,
         failed: result.failed
       });
       setProgress(totalItemCount, totalItemCount);
@@ -1181,9 +1188,11 @@
       contactDeferred: Number(
         pending.metadata && pending.metadata.contactDeferredCount || 0
       ),
-      addressMissing: rejected.length,
+      addressMissing: Number(pending.metadata && pending.metadata.addressMissingCount || 0) +
+        Number(savedProgress && savedProgress.totals && savedProgress.totals.addressMissing || 0),
+      requiredFieldExcluded: Math.max(0, rejected.length - Number(pending.metadata && pending.metadata.addressMissingCount || 0)),
       failed: savedProgress && savedProgress.totals
-        ? savedProgress.totals.failed
+        ? Math.max(0, Number(savedProgress.totals.failed || 0) - Number(savedProgress.totals.addressMissing || 0))
         : 0
     });
     setProgress(savedOffset, pending.records.length);
@@ -1232,7 +1241,8 @@
         contactDeferred: Number(
           pending.metadata && pending.metadata.contactDeferredCount || 0
         ),
-        addressMissing: rejected.length,
+        addressMissing: result.addressMissing,
+        requiredFieldExcluded: result.requiredFieldExcluded,
         failed: result.failed
       });
       setProgress(itemsLength, itemsLength);
@@ -2581,6 +2591,7 @@
       review: 0,
       duplicate: 0,
       contactDeferred: 0,
+      addressMissing: 0,
       failed: 0
     };
     var signature = collectionSignature(records);
@@ -2589,6 +2600,8 @@
     if (savedProgress && savedProgress.sessionId) {
       metadata.sessionId = savedProgress.sessionId;
       metadata.scope = savedProgress.scope || metadata.scope;
+      metadata.automationRunId = savedProgress.automationRunId;
+      metadata.automationTargetIndex = savedProgress.automationTargetIndex;
       // A resumed upload belongs to its original frozen census. Never attach a
       // newer map proof to an old session just because prices stayed the same.
       metadata.censusV95 = savedProgress.censusV95 || null;
@@ -2668,7 +2681,9 @@
         // A completed batch is authoritative even when individual ads failed.
         // Keep those failures visible; do not replay its successful siblings.
         (Array.isArray(result.errors) ? result.errors : []).forEach(function(error) {
-          saveFailureReasons.push({sourceId: String(error.sourceId || ""), message: String(error.message || error.error || "D1 저장 실패")});
+          var message = String(error.message || error.error || "D1 저장 실패");
+          saveFailureReasons.push({sourceId: String(error.sourceId || ""), message: message,
+            addressHold: message === "정확한 지번주소 없음"});
         });
         if (!Array.isArray(result.errors) || !result.errors.length) saveFailureReasons.push({sourceId: "", message: "저장 실패 " + failedInBatch + "건 · 서버 결과 확인 필요"});
         saveFailureReasons = saveFailureReasons.slice(-200);
@@ -2682,6 +2697,8 @@
           signature: signature,
           sessionId: metadata.sessionId,
           scope: metadata.scope,
+          automationRunId: metadata.automationRunId,
+          automationTargetIndex: metadata.automationTargetIndex,
           censusV95: metadata.censusV95 || null,
           censusIssueV95: metadata.censusIssueV95 || "",
           providerObservedOffersV95: metadata.providerObservedOffersV95 || [],
@@ -2714,7 +2731,8 @@
         detailedDuplicates: totals.duplicate,
         skippedUnchanged: Number(metadata.unchanged || 0),
         contactDeferred: Number(metadata.contactDeferredCount || totals.contactDeferred || 0),
-        failed: listFailedCount + totals.failed
+        addressMissing: Number(metadata.addressMissingCount || 0) + totals.addressMissing,
+        failed: listFailedCount + Math.max(0, totals.failed - totals.addressMissing)
       });
       setProgress(
         Math.min(
@@ -2771,6 +2789,9 @@
     // Resumed sessions can include earlier batches: only the authoritative
     // finalized server total may label the whole run's newly seen ads.
     var adCounts = newSourceAdCounts(Object.assign({}, finalization && finalization.totals || {}, finalization || {}));
+    var clientAddressMissing = Number(metadata.addressMissingCount || 0);
+    var serverAddressMissing = Math.max(totals.addressMissing, Number(finalization && finalization.serverAddressMissing || 0));
+    var failed = listFailedCount + Math.max(0, totals.failed - serverAddressMissing);
     return {
       ok: true,
       stopped: stopped,
@@ -2789,7 +2810,9 @@
       detailedDuplicates: totals.duplicate,
       skippedUnchanged: Number(metadata.unchanged || 0),
       contactDeferred: Number(metadata.contactDeferredCount || totals.contactDeferred || 0),
-      failed: listFailedCount + totals.failed,
+      addressMissing: clientAddressMissing + serverAddressMissing,
+      requiredFieldExcluded: Math.max(0, Number(metadata.rejectedCount || 0) - clientAddressMissing),
+      failed: failed,
       presenceTracking: Boolean(finalization && finalization.presenceTracking),
       presenceScopeEstablished: Boolean(finalization && finalization.presenceScopeEstablished),
       missingMarked: Number(finalization && finalization.missingMarked || 0),
@@ -2811,8 +2834,8 @@
         "개, 상세중복 " + totals.duplicate +
         "개, 기존 동일 생략 " + Number(metadata.unchanged || 0) +
         "개, 연락처 보류 " + Number(metadata.contactDeferredCount || totals.contactDeferred || 0) +
-        "개, 실패 " + (listFailedCount + totals.failed) + "개" +
-        (saveFailureReasons.length
+        "개, 주소 보류 " + (clientAddressMissing + serverAddressMissing) + "개, 조회·저장 실패 " + failed + "개" +
+        (failed
           ? " · 실패 원본은 다음 수집에서 자동 재확인"
           : "") + (presenceNotice ? "\n" + presenceNotice : "")
     };
@@ -2929,6 +2952,9 @@
         collectorVersion: VERSION,
         source: "공실박스",
         sessionId: metadata.sessionId,
+        automationRunId: metadata.automationRunId,
+        automationTargetIndex: metadata.automationTargetIndex,
+        tradeType: metadata.tradeType,
         scope: metadata.scope,
         validationVersion: 3,
         presenceScope: metadata.presenceScope || null,
@@ -3126,6 +3152,7 @@
         : Number(result.duplicates || 0) + Number(result.unchanged || 0)
     );
     totals.contactDeferred += Number(result.contactDeferred || 0);
+    totals.addressMissing = Number(totals.addressMissing || 0) + Number(result.addressMissing || 0);
     totals.failed += Number(
       result.failed !== undefined ? result.failed : result.rejected || 0
     );
@@ -3218,6 +3245,8 @@
       collectorVersion: VERSION,
       validationVersion: 3,
       sessionId: metadata.sessionId,
+      automationRunId: metadata.automationRunId,
+      automationTargetIndex: metadata.automationTargetIndex,
       scope: metadata.scope || "공실박스 선택클러스터",
       source: "공실박스",
       tradeType: metadata.tradeType || detectTradeType(),
@@ -3447,6 +3476,7 @@
       skippedUnchanged: 0,
       contactDeferred: 0,
       addressMissing: 0,
+      requiredFieldExcluded: 0,
       failed: 0
     };
   }
@@ -3500,12 +3530,18 @@
 
   function gongsilCompletionTitle(result, rejectedCount) {
     if (result.stopped) return "공실박스 안전중단 완료";
-    var missing = Number(rejectedCount || 0) + Number(result.failed || 0);
+    var partial = result.finalization && result.finalization.state === "partial";
+    var issues = [
+      result.addressMissing ? "주소 보류 " + result.addressMissing + "건" : "",
+      Number(result.requiredFieldExcluded ?? rejectedCount) ? "필수정보 제외 " + Number(result.requiredFieldExcluded ?? rejectedCount) + "건" : "",
+      result.failed ? "실패 " + result.failed + "건" : ""
+    ].filter(Boolean);
     if (result.finalization && result.finalization.censusValidatedV95 && result.presenceTracking) {
       var prefix = result.presenceScopeEstablished ? "첫 광고 비교기준 저장" : "광고 전체대조 완료";
-      return prefix + (missing ? " · 저장 제외/실패 " + missing + "건" : " · 수집·저장 완료");
+      return prefix + " · " + (issues.join(" · ") || "수집·저장 완료");
     }
-    return missing ? "수집 완료 · 제외/실패 " + missing + "건" : "수집·저장 완료";
+    var title = partial ? "부분 완료" : "수집·저장 완료";
+    return issues.length ? (partial ? title : "수집 완료") + " · " + issues.join(" · ") : title;
   }
 
   function gongsilDiagnostics(metadata) {
@@ -3513,7 +3549,7 @@
     var rows = [];
     [["listFailureReasons", "목록조회"], ["rejectedDetails", "필수정보"], ["saveFailureReasons", "저장"]].forEach(function (entry) {
       (Array.isArray(metadata[entry[0]]) ? metadata[entry[0]] : []).slice(0, 200).forEach(function (item) {
-        rows.push({ stage: entry[1], sourceId: String(item.sourceId || ""), message: String(item.message || "사유 미기록")
+        rows.push({ stage: item.addressHold === true ? "주소 보류" : entry[1], sourceId: String(item.sourceId || ""), message: String(item.message || "사유 미기록")
           .replace(/https?:\/\/[^\s]+/gi, "[요청주소]")
           .replace(/(?:bearer\s+\S+|(?:token|password|collectorKey|authorization)\s*[:=]\s*\S+)/gi, "[인증정보]")
           .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, "[이메일]")
@@ -3527,10 +3563,10 @@
   function showGongsilDiagnostics(metadata, result) {
     var details = panel.querySelector('[data-role="diagnostics"]');
     var rows = gongsilDiagnostics(metadata);
-    var missing = Number(metadata.rejectedCount || 0) + Number(result.failed || 0);
+    var missing = Number(result.addressMissing || 0) + Number(result.requiredFieldExcluded ?? metadata.rejectedCount ?? 0) + Number(result.failed || 0);
     details.hidden = false;
     details.open = false;
-    details.querySelector("summary").textContent = missing ? "제외/실패 " + missing + "건 · 번호와 사유 보기" : "수집 완료 내역 보기";
+    details.querySelector("summary").textContent = missing ? "보류·제외·실패 " + missing + "건 · 번호와 사유 보기" : "수집 완료 내역 보기";
     details.querySelector("pre").textContent = "100%는 처리가 끝났다는 뜻입니다.\n검증대기 " + Number(result.review || 0) +
       "건은 매물검증에서 확인합니다.\n제외/실패 매물은 저장 완료 건수에 포함되지 않습니다.\n" +
       (rows.length ? rows.map(function (row) { return row.stage + " · 매물번호 " + (row.sourceId || "확인 불가") + " · " + row.message; }).join("\n") :

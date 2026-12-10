@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {extract,read} from './fixtures/daangn-report-fixture.mjs';
 import {speedDatabase} from './fixtures/collector-speed-v64.mjs';
 import {parseDaangnUrl} from '../cloudflare/src/collector-api.js';
+import {automationReceiptIdentity} from '../cloudflare/src/automation-run-reports.js';
 
 const runId='run-1792661633103-fixture';
 const url='https://realty.daangn.com/?cluster_id=REGION1154&js_district=유성구&af='+encodeURIComponent(JSON.stringify({tradeTypes:['BUY']}));
@@ -11,10 +12,10 @@ const names=['retryableDaangnCheckpointV190','recoverFailedDaangnCheckpointV190'
 function fixture(t){
   const f=speedDatabase();t.after(()=>f.db.close());let sessions=0;
   const api=extract(read('cloudflare/src/collector-api.js'),names,{
-    Date,crypto,parseDaangnUrl,nowIso:()=>new Date().toISOString(),daangnJobId:()=> 'collector-daangn-fixture',
+    Date,crypto,parseDaangnUrl,automationReceiptIdentity,nowIso:()=>new Date().toISOString(),daangnJobId:()=> 'collector-daangn-fixture',
     ensureSession:async()=> 'DAANGN-fixture-'+(++sessions)
   });
-  return {...f,api,sessions:()=>sessions,body:{url,tradeType:'sale',automationRunId:runId}};
+  return {...f,api,sessions:()=>sessions,body:{url,tradeType:'sale',automationRunId:runId,automationTargetIndex:3}};
 }
 function completed(job){return {...job,phase:'complete',status:'complete',completeCollection:true,
   found:2,processed:2,total:2,remaining:0,skippedUnchanged:0,failed:1,addressMissing:1,
@@ -29,6 +30,7 @@ test('a lost automatic start response resumes its exact checkpoint without recre
   const second=await f.api.startDaangnJob(f.env,f.body);
   assert.equal(second.resumedCheckpoint,true);assert.equal(second.job.page,4);
   assert.equal(second.job.sessionId,first.job.sessionId);assert.equal(second.job.automationRunId,runId);
+  assert.equal((await f.api.loadDaangnJob(f.env,'collector-daangn-fixture')).automationTargetIndex,3);
   assert.equal(f.sessions(),1);
 });
 
@@ -65,7 +67,7 @@ test('scope, market, real save failures, incomplete coverage or proof never qual
 });
 
 test('client forwards a stable automatic run identity but manual collection has no reusable run identity',async()=>{
-  const state={automaticRunning:true,automationRunId:runId,tradeType:'sale',selectedUrl:url};
+  const state={automaticRunning:true,automationRunId:runId,automationTargetIndex:3,tradeType:'sale',selectedUrl:url};
   const bodies=[];
   const api=extract(read('js/daangn-collector.js'),['callServer'],{
     Date,Math,state,VERSION:'1.5.10',location:{href:url},getCollectorKey:()=> 'fixture-only',
@@ -77,7 +79,9 @@ test('client forwards a stable automatic run identity but manual collection has 
   state.automaticRunning=false;
   await api.callServer('danggeunStartJob',{url});
   assert.equal(bodies[0].automationRunId,runId);assert.equal(bodies[1].automationRunId,runId);
+  assert.equal(bodies[0].automationTargetIndex,3);assert.equal(bodies[1].automationTargetIndex,3);
   assert.equal(bodies[2].automationRunId,'');
+  assert.equal(bodies[2].automationTargetIndex,undefined);
 });
 
 

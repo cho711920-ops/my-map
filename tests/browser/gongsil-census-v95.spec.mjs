@@ -65,7 +65,7 @@ async function setup(page,context,detailMode='') {
 test('bookmark installs manual scope capture; full collection sends independent census and remembers its bounds',async({page,context},info)=>{
   const data=await setup(page,context);
   await page.addScriptTag({content:loader});
-  await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_COLLECTOR__?.version)).toBe('2.3.8');
+  await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_COLLECTOR__?.version)).toBe('2.3.9');
   expect(data.scripts).toEqual(['gongsil-scope-capture.js','gongsil-census-v95.js','gongsil-collector.js']);
   await expect(page.locator('[data-role="census"]')).toContainText('수집창을 먼저');
   await page.getByRole('button',{name:'지도 확인',exact:true}).click();
@@ -104,14 +104,14 @@ test('opening updated bookmark during a busy or pending run loads no dependency 
 for(const mode of ['verified','guest','expired']) test('automatic collection verifies the ordinary detail before saving deferred contacts: '+mode,async({page,context})=>{
   const {imports,details,finalizations,errors}=await setup(page,context,mode);
   await page.addScriptTag({content:loader});
-  await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_COLLECTOR__?.version)).toBe('2.3.8');
+  await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_COLLECTOR__?.version)).toBe('2.3.9');
   await page.getByRole('button',{name:'지도 확인',exact:true}).click();
   const result=await page.evaluate(async()=>{
     try{return await window.__JS_GONGSIL_COLLECTOR__.runAutomatic({tradeType:'lease'});}
     catch(error){return {code:error.code,message:error.message};}
   });
   if(mode==='verified') {
-    expect(result.version).toBe('2.3.8');
+    expect(result.version).toBe('2.3.9');
     expect(details).toEqual([{guest:false,bfidx:'one'}]);
     expect(imports).toHaveLength(1);
     expect(imports[0].externalId).toBe('one');

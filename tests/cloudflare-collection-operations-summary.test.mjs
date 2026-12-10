@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { runInNewContext } from "node:vm";
 import { normalizeCollectionCounts, collectionDateRange, summarizeCollectionDay, collectorActionGuidance } from "../cloudflare/src/collection-status-summary.js";
 import { saveAutomationRunReport, sanitizeAutomationRunReport, readAutomationRunReports } from "../cloudflare/src/automation-run-reports.js";
 
@@ -47,6 +48,115 @@ test("web counts map persisted observed/manifest fields and keep unknown distinc
   assert.equal(normalizeCollectionCounts({found: 9}).found, 9);
   assert.equal(normalizeCollectionCounts({observed: 0, manifestCount: 456}).found, 0);
   assert.equal(normalizeCollectionCounts({expectedCount: 456}).found, null);
+});
+test("stale running reports use the matching durable receipt without rewriting the report", async t => {
+  const {db, env} = database(t);
+  const now = Date.now();
+  const startedAt = now - 30 * 60000;
+  const lastReport = now - 15 * 60000;
+  const recorded = report({runId: `run-${startedAt}-receipt`, startedAt, revision: lastReport,
+    items: [{source: "naver", district: "서구", tradeType: "lease", status: "running",
+      counts: {expected: 200, processed: 189}}]});
+  const iso = time => new Date(time).toISOString();
+  db.prepare("INSERT INTO collector_automation_runs VALUES(?,?,?,?,?,?)")
+    .run(recorded.runId, lastReport, 1, iso(startedAt), iso(lastReport), JSON.stringify(recorded));
+  const add = (id, market, started, finished, extras, state = "completed") => db.prepare(
+    "INSERT INTO collector_sessions(id,source,state,totals_json,started_at,finished_at,updated_at) VALUES(?,?,?,?,?,?,?)")
+    .run(id, "네이버", state, JSON.stringify({scope: "대전 서구 전체", presenceScopeKind: "provider-region",
+      tradeType: market, completionValidated: true, observed: 200, processedCount: 200, ...extras}), iso(started), iso(finished), iso(finished));
+  add("unrelated-market", "sale", lastReport - 2000, lastReport + 2000, {});
+  add("unrelated-manual", "lease", lastReport + 1000, lastReport + 5000, {});
+  assert.equal((await readAutomationRunReports(env)).runs[0].items[0].status, "running");
+  add("legacy-same-scope", "lease", lastReport - 3000, lastReport + 3000, {});
+  let resolved = (await readAutomationRunReports(env)).runs[0];
+  assert.equal(resolved.items[0].status, "completed");
+  assert.equal(resolved.items[0].counts.processed, 200);
+  assert.equal(resolved.active, false);
+  assert.equal(resolved.reconciled, true);
+  assert.equal(db.prepare("SELECT active FROM collector_automation_runs").get().active, 1);
+  add("ambiguous-legacy", "lease", lastReport - 2000, lastReport + 2000, {});
+  assert.equal((await readAutomationRunReports(env)).runs[0].items[0].status, "running");
+  add("exact", "lease", lastReport - 2000, lastReport + 6000,
+    {automationRunId: recorded.runId, automationTargetIndex: 0, observed: 215, processedCount: 215});
+  resolved = (await readAutomationRunReports(env)).runs[0];
+  assert.equal(resolved.items[0].counts.processed, 215);
+  assert.equal(resolved.finishedAt, lastReport + 6000);
+  add("retry", "lease", lastReport + 7000, lastReport + 8000,
+    {automationRunId: recorded.runId, automationTargetIndex: 0, completionValidated: false}, "running");
+  assert.equal((await readAutomationRunReports(env)).runs[0].items[0].status, "running");
+  db.prepare("UPDATE collector_sessions SET state='partial' WHERE id='retry'").run();
+  resolved = (await readAutomationRunReports(env)).runs[0];
+  assert.equal(resolved.items[0].status, "partial");
+  assert.equal(resolved.active, false);
+});
+
+test("공실박스 client exclusions and server address holds do not consume operational failure counts twice", () => {
+  const result = normalizeCollectionCounts({failed: 22, failureCount: 4, addressMissing: 22,
+    clientAddressMissing: 4, requiredFieldRejected: 7});
+  assert.equal(result.addressDeferred, 22);
+  assert.equal(result.failed, 4);
+  assert.equal(result.requiredFieldExcluded, 3);
+});
+
+test("당근 주소 보류 pages by active same-market link, ignores later saves and requires an admin", async t => {
+  const {db, env} = database(t);
+  db.exec(readFileSync(new URL("../cloudflare/migrations/0019_listing_trade_foundation.sql", import.meta.url), "utf8"));
+  const today = new Date().toISOString();
+  const old = new Date(Date.parse(today) - 2 * 86400000).toISOString();
+  const later = new Date(Date.parse(today) + 5000).toISOString();
+  db.prepare("INSERT INTO collector_sessions(id,source) VALUES('round','당근')").run();
+  const held = db.prepare(`INSERT INTO collector_raw(id,session_id,source,source_listing_id,trade_type,payload_json,
+    processing_state,result_json,error_text,created_at) VALUES(?,'round','당근',?,?,'{"private":"hidden"}','error',
+    ?,'건물번호가 있는 지번·도로명주소 없음',?)`);
+  const audit = JSON.stringify({firstErrorAt: old, errorOccurrences: 3});
+  held.run("h1", "123::lease", "lease", audit, today);
+  held.run("h2", "456::lease", "lease", "{}", today);
+  held.run("h3", "789::lease", "lease", "{}", today);
+  held.run("h4", "456::sale", "sale", "{}", today);
+  db.prepare(`INSERT INTO listings(id,trade_type) VALUES('lease-master','lease'),('sale-master','sale')`).run();
+  const linked = db.prepare(`INSERT INTO listing_sources(id,listing_id,source,source_listing_id,trade_type,last_collected_at)
+    VALUES(?,?,'당근',?,?,?)`);
+  linked.run("l1", "lease-master", "123", "lease", old);
+  linked.run("l2", "sale-master", "456::sale", "sale", old);
+  linked.run("l3", "lease-master", "789::lease", "lease", later);
+
+  const params = {action: "collectorAddressHolds", group: "unlinked", tradeType: "lease", limit: 1};
+  await assert.rejects(handleCollectorAdminGet(env, {role: "member"}, params), {statusCode: 403});
+  const result = await handleCollectorAdminGet(env, {role: "admin"}, params);
+  assert.deepEqual(result.counts, {linked: 1, unlinked: 1});
+  assert.deepEqual(result.rows.map(row => row.sourceId), ["456"]);
+  assert.deepEqual(Object.keys(result.rows[0]).sort(), ["firstAt", "lastAt", "occurrences", "sourceId", "tradeType"]);
+  const linkedResult = await handleCollectorAdminGet(env, {role: "admin"}, {...params, group: "linked"});
+  assert.equal(linkedResult.rows[0].firstAt, old);
+  assert.equal(linkedResult.rows[0].occurrences, 3);
+  assert.equal(linkedResult.rows[0].sourceId, "123");
+});
+
+test("당근 반복 보류 keeps first and last times and starts a new episode after a confirmed save", async t => {
+  const {db, env} = database(t);
+  db.exec(readFileSync(new URL("../cloudflare/migrations/0019_listing_trade_foundation.sql", import.meta.url), "utf8"));
+  db.prepare("INSERT INTO collector_sessions(id,source) VALUES('round','당근')").run();
+  const source = readFileSync(new URL("../cloudflare/src/collector-api.js", import.meta.url), "utf8");
+  const start = source.indexOf("async function saveCollectorError");
+  const end = source.indexOf("async function completePublishedSaleReviews", start);
+  let now = "2026-12-10T02:00:00.000Z";
+  const save = runInNewContext(source.slice(start, end) + "\nsaveCollectorError", {
+    snapshotKey: value => JSON.stringify(value), collectorTradeType: value => value,
+    clean: value => String(value || ""), nowIso: () => now
+  });
+  const row = () => db.prepare("SELECT result_json,created_at FROM collector_raw").get();
+  const record = {source: "당근", sourceId: "123::lease", tradeType: "lease", saleCategory: "", salePrice: 0};
+  const reason = "건물번호가 있는 지번·도로명주소 없음";
+  await save(env, record, "round", reason);
+  now = "2026-12-10T03:00:00.000Z";
+  await save(env, record, "round", reason);
+  assert.equal(JSON.parse(row().result_json).firstErrorAt, "2026-12-10T02:00:00.000Z");
+  assert.equal(JSON.parse(row().result_json).errorOccurrences, 2);
+  assert.equal(row().created_at, now);
+  now = "2026-12-10T05:00:00.000Z";
+  await save(env, record, "round", reason, null, "2026-12-10T04:00:00.000Z");
+  assert.equal(JSON.parse(row().result_json).firstErrorAt, now);
+  assert.equal(JSON.parse(row().result_json).errorOccurrences, 1);
 });
 test("address-only exclusion is not an operational failure and normalization is idempotent", () => {
   const result = normalizeCollectionCounts({failed: 23, addressMissing: 23, requiredFieldRejected: 23,
@@ -97,6 +207,25 @@ test("collectionStatus maps actual SQLite session totals through to both cards a
   assert.equal(result.sources.find(source => source.source === "당근").lastResult.found, 1800);
   assert.equal(result.recent[0].failed, 0);
   assert.equal(result.daySummary.totals.addressDeferred, 23);
+});
+test("legacy 공실박스 receipts classify address holds by authoritative surviving error records", async t => {
+  const {db, env} = database(t);
+  const insert = db.prepare("INSERT INTO collector_sessions(id,source,state,totals_json,started_at,finished_at,updated_at) VALUES(?,?,?,?,?,?,?)");
+  const at = "2026-09-14T03:00:00.000Z";
+  insert.run("gongsil", "공실박스", "partial", JSON.stringify({observed: 110, failed: 4, addressMissing: 1, requiredFieldRejected: 2}), at, at, at);
+  const error = db.prepare(`INSERT INTO collector_raw(id,session_id,source,source_listing_id,payload_json,
+    processing_state,error_text,created_at) VALUES(?,'gongsil','공실박스',?,'{}','error',?,?)`);
+  error.run("a", "A", "정확한 지번주소 없음", at);
+  error.run("b", "B", "정확한 지번주소 없음", at);
+  error.run("c", "C", "서버 저장 실패", at);
+  const result = await handleCollectorAdminGet(env, {role: "admin"}, {action: "collectionStatus", date: "2026-09-14"});
+  const item = result.daySummary.items[0];
+  assert.equal(item.addressDeferred, 3);
+  assert.equal(item.failed, 0);
+  assert.equal(item.legacyUnclassifiedFailures, 2);
+  assert.equal(item.requiredFieldExcluded, 1);
+  assert.equal(item.complete, false);
+  assert.equal(JSON.parse(db.prepare("SELECT totals_json FROM collector_sessions").get().totals_json).failed, 4);
 });
 function report(extra = {}) {
   const now = Date.now();

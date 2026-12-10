@@ -9,7 +9,7 @@ export function collectorDiagnostics(value) {
     .replace(/\b0\d{1,2}[- .]?\d{3,4}[- .]?\d{4}\b/g, "[연락처]")
     .replace(/[\r\n\t]+/g, " ").slice(0, 240);
   return (Array.isArray(value) ? value : []).slice(0, 600).map(item => ({
-    stage: ["목록조회", "필수정보", "상세조회", "저장"].includes(item?.stage) ? item.stage : "상세조회",
+    stage: ["목록조회", "필수정보", "상세조회", "주소 보류", "저장"].includes(item?.stage) ? item.stage : "상세조회",
     sourceId: /^[\w-]{1,64}$/.test(providerId(item?.sourceId)) ? providerId(item.sourceId) : "",
     message: clean(item?.message || "사유 미기록")
   })).filter(item => {

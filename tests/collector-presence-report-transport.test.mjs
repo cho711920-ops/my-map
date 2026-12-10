@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {background, result, extract, read} from "./fixtures/daangn-report-fixture.mjs";
-import {sanitizeAutomationRunReport} from "../cloudflare/src/automation-run-reports.js";
+import {automationReceiptIdentity, sanitizeAutomationRunReport} from "../cloudflare/src/automation-run-reports.js";
 import {normalizeNewSourceAdCounts} from "../cloudflare/src/collection-status-summary.js";
 
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -45,6 +45,16 @@ test("scope deferral, initial baseline and a verified zero removal are distinct,
   const explicitlyUnknown = background.resultCounts({result: {source: "gongsil",
     totals: {presenceReported: false, deactivated: 0, presenceTracking: false}}});
   assert.equal(explicitlyUnknown.presenceReported, undefined);
+});
+
+test("Gongsil confirmed address holds do not inflate failed counts or retry the stored scope", () => {
+  const receipt = {ok: true, state: "partial", expectedCount: 44, processedCount: 44, addressMissing: 8, failureCount: 1};
+  const run = {ok: true, result: {source: "gongsil", partial: true, session: receipt, totals: {found: 44, failed: 9}}};
+  const counts = background.resultCounts(run);
+  assert.equal(counts.addressDeferred, 8);
+  assert.equal(counts.failed, 1);
+  assert.equal(background.completedTargetWithWarnings(run), true);
+  assert.equal(background.targetResultIsPartial(run), true);
 });
 
 test("a new verified Daangn empty census is zero, not the old registered target count or pre-counting", () => {
@@ -177,7 +187,7 @@ test("Naver automatic completion keeps the full server finalization in its sessi
 
 test("Daangn server completion copies the lifecycle finalization into its public job counters", async () => {
   const api = extract(read("cloudflare/src/collector-api.js"), ["finalizeDaangnJob"], {
-    normalizeNewSourceAdCounts,
+    automationReceiptIdentity, normalizeNewSourceAdCounts,
     daangnPresenceProof: () => ({presenceScope: {selectionKind: "provider-cluster"}, completionProof: {listComplete: true}}),
     finalizeSession: async () => ({ok: true, complete: true, ...lifecycle}),
     countValue: value => Math.max(0, Number(value || 0)), clean: value => String(value || "").trim()});

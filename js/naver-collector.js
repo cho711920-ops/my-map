@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "6.0.15";
+  var VERSION = "6.0.16";
   var PANEL_ID = "js-naver-collector-panel";
   var STYLE_ID = "js-naver-collector-style";
   var MAX_PAGES = 500;
@@ -531,7 +531,8 @@
         throw new Error("등록한 네이버 거래유형·매물종류 화면과 현재 화면이 다릅니다.");
       }
     }
-    var runResult = await collectFinSelectedAndSave({automatic: true});
+    var runResult = await collectFinSelectedAndSave({automatic: true, automationRunId: target.automationRunId,
+      automationTargetIndex: target.automationTargetIndex});
     if (runResult && runResult.recoveryWaitV56) return {source: "naver", partial: true, recoveryWaitV56: runResult.recoveryWaitV56};
     var finalResult = runResult && runResult.finalResult;
     var expectedCount = Number(finalResult && finalResult.expectedCount || 0);
@@ -1998,6 +1999,8 @@
       var saveResult = await collectAndSave(articles, "대전 " + district.name + " 전체", {
         complete: true,
         source: "네이버",
+        automationRunId: options.automationRunId,
+        automationTargetIndex: options.automationTargetIndex,
         completionProof: articles.completionProof,
         presenceScope: articles.presenceScope
       });
@@ -3226,6 +3229,9 @@
           collectorVersion: VERSION,
           source: "네이버",
           sessionId: metadata.sessionId,
+          automationRunId: metadata.automationRunId,
+          automationTargetIndex: metadata.automationTargetIndex,
+          tradeType: metadata.tradeType,
           scope: metadata.scope,
           validationVersion: 3,
           presenceScope: metadata.presenceScope || null,
@@ -3333,6 +3339,8 @@
         collectorVersion: VERSION,
         validationVersion: 3,
         sessionId: metadata.sessionId,
+        automationRunId: metadata.automationRunId,
+        automationTargetIndex: metadata.automationTargetIndex,
         scope: metadata.scope || "선택 클러스터",
         presenceScope: metadata.presenceScope || null,
         completionProof: metadata.completionProof || null,
@@ -3452,6 +3460,8 @@
     var session = {
       sessionId: createCollectionSessionId(),
       scope: scopeOverride || "선택 클러스터",
+      automationRunId: runOptions.automationRunId,
+      automationTargetIndex: runOptions.automationTargetIndex,
       startedAt: new Date().toISOString(),
       tradeType: parseFinFilters(location.href).tradeTypes.indexOf("A1") !== -1 ? "sale" : "lease"
     };
@@ -3613,6 +3623,9 @@
       var finalResult = await finalizeNaverSession({
         sessionId: session.sessionId,
         scope: session.scope,
+        automationRunId: session.automationRunId,
+        automationTargetIndex: session.automationTargetIndex,
+        tradeType: session.tradeType,
         source: runOptions.source || "네이버",
           complete: Boolean(runOptions.complete) && !safelyStopped && index >= items.length,
         completionProof: session.completionProof,

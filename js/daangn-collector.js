@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "1.5.12";
+  var VERSION = "1.5.13";
   var PANEL_ID = "js-daangn-collector-panel";
   var STYLE_ID = "js-daangn-collector-style";
   var COLLECTOR_API_URL = "https://js-map.com/api/collector";
@@ -424,11 +424,13 @@
   async function runAutomatic(target) {
     state.automaticRunning = true;
     state.automationRunId = String(target && target.automationRunId || "");
+    state.automationTargetIndex = target && target.automationTargetIndex;
     try {
       return await runAutomaticTarget(target);
     } finally {
       state.automaticRunning = false;
       state.automationRunId = "";
+      state.automationTargetIndex = undefined;
     }
   }
 
@@ -1164,6 +1166,7 @@
       collectorVersion: VERSION,
       tradeType: state.tradeType === "sale" ? "sale" : "lease",
       automationRunId: state.automaticRunning ? state.automationRunId || "" : "",
+      automationTargetIndex: state.automaticRunning ? state.automationTargetIndex : undefined,
       clientId: getScopedClientId(jobUrl)
     });
     try {

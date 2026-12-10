@@ -20,7 +20,8 @@ test('market-qualified identities remain readable as provider numbers in diagnos
   assert.deepEqual(rows.map(row => row.sourceId), ['123456', 'abcdef', '']);
 });
 test('finished 797 capture clearly reports 10 excluded + 1 failure, not still running', () => {
-  assert.equal(client.gongsilCompletionTitle({failed:1},10),'수집 완료 · 제외/실패 11건');
+  assert.equal(client.gongsilCompletionTitle({failed:1},10),'수집 완료 · 필수정보 제외 10건 · 실패 1건');
+  assert.equal(client.gongsilCompletionTitle({addressMissing:38,requiredFieldExcluded:0,failed:1},0),'수집 완료 · 주소 보류 38건 · 실패 1건');
   assert.equal(client.gongsilCompletionTitle({failed:0},0),'수집·저장 완료');
   assert.equal(client.gongsilCompletionTitle({stopped:true},0),'공실박스 안전중단 완료');
 });

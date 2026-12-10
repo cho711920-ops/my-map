@@ -13,7 +13,7 @@ export function normalizeCollectionCounts(value = {}) {
   const addressDeferred = count(value.addressMissing ?? value.addressDeferred);
   const legacyFailed = count(value.legacyFailed ?? value.failed);
   const failed = own(value, "failureCount") ? count(value.failureCount) : Math.max(0, legacyFailed - Math.min(legacyFailed, addressDeferred));
-  const excluded = Math.max(0, count(value.requiredFieldRejected) - addressDeferred);
+  const excluded = Math.max(0, count(value.requiredFieldRejected) - count(value.clientAddressMissing ?? addressDeferred));
   return { ...value, found: foundKey ? count(value[foundKey]) : null, foundKnown: Boolean(foundKey),
     ...normalizeNewSourceAdCounts(value),
     created: count(value.created), merged: count(value.merged), updated: count(value.updated),
@@ -21,11 +21,12 @@ export function normalizeCollectionCounts(value = {}) {
     review: count(value.review), legacyFailed, failed, failureCount: failed,
     deactivated: count(value.deactivated), adsReappeared: count(value.adsReappeared),
     presenceReported: own(value, "presenceReported") ? value.presenceReported === true : own(value, "presenceTracking"),
-    addressDeferred, requiredFieldExcluded: excluded,
+    addressDeferred, requiredFieldExcluded: excluded, legacyUnclassifiedFailures: count(value.legacyUnclassifiedFailures),
     completionIssues: [...new Set((Array.isArray(value.completionIssues) ? value.completionIssues : [])
       .filter(issue => !/^실패 \d+건$|^주소·층 오류 \d+건$/.test(String(issue)))
       .concat(addressDeferred ? [`정확한 주소 미제공 · 지도 등록 보류 ${addressDeferred}건`] : [],
-        failed ? [`조회·저장 실패 ${failed}건`] : []))] };
+        failed ? [`조회·저장 실패 ${failed}건`] : [],
+        value.legacyUnclassifiedFailures ? [`이전 기록 사유 미분류 ${count(value.legacyUnclassifiedFailures)}건`] : []))] };
 }
 export function koreanCollectionDate(value = Date.now()) {
   const time = new Date(value).getTime();
@@ -75,7 +76,7 @@ export function summarizeCollectionDay(rows, date, { source = "", tradeType = ""
   const totals = { scopes: items.length, complete: 0, found: 0, unknownFound: 0, created: 0, merged: 0, updated: 0,
     newSourceAds: null, newSourceAdsReported: false, newSourceAdsKnownTotal: 0,
     newSourceAdsKnownScopes: 0, unknownNewSourceAdsScopes: 0,
-    unchanged: 0, review: 0, duplicate: 0, failed: 0, addressDeferred: 0, requiredFieldExcluded: 0,
+    unchanged: 0, review: 0, duplicate: 0, failed: 0, addressDeferred: 0, requiredFieldExcluded: 0, legacyUnclassifiedFailures: 0,
     deactivated: 0, adsReappeared: 0, presenceReported: false, absenceDeferredScopes: 0, baselineScopes: 0 };
   for (const row of items) {
     totals.complete += row.complete ? 1 : 0;
@@ -87,7 +88,7 @@ export function summarizeCollectionDay(rows, date, { source = "", tradeType = ""
     totals.presenceReported ||= row.presenceReported;
     totals.absenceDeferredScopes += row.presenceReported && !row.presenceTracking ? 1 : 0;
     totals.baselineScopes += row.presenceScopeEstablished ? 1 : 0;
-    for (const key of ["found", "created", "merged", "updated", "unchanged", "review", "duplicate", "failed", "addressDeferred", "requiredFieldExcluded", "deactivated", "adsReappeared"]) totals[key] += count(row[key]);
+    for (const key of ["found", "created", "merged", "updated", "unchanged", "review", "duplicate", "failed", "addressDeferred", "requiredFieldExcluded", "legacyUnclassifiedFailures", "deactivated", "adsReappeared"]) totals[key] += count(row[key]);
   }
   totals.newSourceAdsReported = items.length > 0 && totals.unknownNewSourceAdsScopes === 0;
   totals.newSourceAds = totals.newSourceAdsReported ? totals.newSourceAdsKnownTotal : null;

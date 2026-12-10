@@ -2,7 +2,8 @@ import { canonicalListingRoom, normalizedRoomKey, parseListingFloor } from "./fl
 import { requireRole } from "./security.js";
 import { collectorDiagnostics } from "./collector-diagnostics.js";
 import { normalizeCollectionCounts, normalizeNewSourceAdCounts, collectionDateRange, summarizeCollectionDay, collectorActionGuidance } from "./collection-status-summary.js";
-import { saveAutomationRunReport, readAutomationRunReports } from "./automation-run-reports.js";
+import { automationReceiptIdentity, saveAutomationRunReport, readAutomationRunReports } from "./automation-run-reports.js";
+import { readCollectorAddressHolds } from "./collector-address-holds.js";
 import { carryConfirmedVisitMemo, preserveConfirmedVisitMemo } from "./visit-status.js";
 import { mergeSelectedMasters } from "./selected-master-merge.js";
 import { gongsilSaleFields, naverSaleFields, daangnSaleFields, saleCategoryFromLabel, SALE_CATEGORY_LABELS } from "./sale-fields.js";
@@ -34,7 +35,7 @@ const COLLECTOR_ORIGINS = [
 ];
 
 const ADMIN_GET_ACTIONS = new Set([
-  "collectionStatus", "reviewWorkspace", "propertyTimeline"
+  "collectionStatus", "collectorAddressHolds", "reviewWorkspace", "propertyTimeline"
 ]);
 
 const ADMIN_POST_ACTIONS = new Set([
@@ -1257,6 +1258,9 @@ async function classifyManifest(env, body) {
   totals.coordinatesRepaired = Number(totals.coordinatesRepaired || 0) + coordinateRepairs.size;
   if (clean(body.collectorVersion)) totals.collectorVersion = clean(body.collectorVersion).slice(0, 30);
   if (clean(body.scope)) totals.scope = clean(body.scope).slice(0, 200);
+  const automation = automationReceiptIdentity(body);
+  if (automation.automationRunId) Object.assign(totals, automation,
+    {tradeType: collectorTradeType(body.collectionTradeType || body.tradeType, true)});
   await env.DB.prepare(`UPDATE collector_sessions SET totals_json=${preserveNewSourceAdsCounters("?1")}, updated_at=?2 WHERE id=?3`)
     .bind(JSON.stringify(totals), nowIso(), sessionId).run();
   return result;
@@ -2156,9 +2160,12 @@ async function savePendingReviewAlias(env, record, sessionId, pendingReview) {
   return id;
 }
 
-async function saveCollectorError(env, record, sessionId, message, pendingStatements = null) {
+async function saveCollectorError(env, record, sessionId, message, pendingStatements = null, lastSuccessfulAt = "") {
   const id = `E-${snapshotKey(`${record.source}:${record.sourceId}:${collectorTradeType(record.tradeType, true)}`)}`;
   const at = nowIso();
+  const trackAddressHold = record.source === "당근" && message === "건물번호가 있는 지번·도로명주소 없음";
+  const result = {action: "collectorError", reason: clean(message),
+    ...(trackAddressHold ? {firstErrorAt: at, errorOccurrences: 1} : {})};
   const statement = env.DB.prepare(`INSERT INTO collector_raw (
       id, session_id, source, source_listing_id, snapshot_hash, payload_json,
       trade_type, sale_category, sale_price, processing_state, processed_at, result_json, error_text, created_at
@@ -2167,11 +2174,17 @@ async function saveCollectorError(env, record, sessionId, message, pendingStatem
       session_id=excluded.session_id, snapshot_hash=excluded.snapshot_hash,
       payload_json=excluded.payload_json, processing_state='error',
       trade_type=excluded.trade_type, sale_category=excluded.sale_category, sale_price=excluded.sale_price,
-      processed_at=excluded.processed_at, result_json=excluded.result_json,
+      processed_at=excluded.processed_at,
+      result_json=CASE WHEN ?13=1 AND ?14<=collector_raw.created_at
+        AND collector_raw.error_text=excluded.error_text AND json_valid(collector_raw.result_json)
+        THEN json_set(excluded.result_json,
+          '$.firstErrorAt',COALESCE(json_extract(collector_raw.result_json,'$.firstErrorAt'),collector_raw.created_at),
+          '$.errorOccurrences',COALESCE(json_extract(collector_raw.result_json,'$.errorOccurrences'),1)+1)
+        ELSE excluded.result_json END,
       error_text=excluded.error_text, created_at=excluded.created_at`)
     .bind(id, sessionId, record.source, record.sourceId, snapshotKey(record.listSnapshot || record),
       JSON.stringify(record), collectorTradeType(record.tradeType, true), clean(record.saleCategory), record.salePrice,
-      at, JSON.stringify({ action: "collectorError", reason: clean(message) }), clean(message));
+      at, JSON.stringify(result), clean(message), trackAddressHold ? 1 : 0, clean(lastSuccessfulAt));
   if (pendingStatements) pendingStatements.push(statement);
   else await statement.run();
   return id;
@@ -2283,7 +2296,7 @@ async function ingestRecords(env, source, values, metadata = {}) {
       totals.failed += 1;
       totals.addressMissing += 1;
       const message = source === "공실박스" ? "정확한 지번주소 없음" : "건물번호가 있는 지번·도로명주소 없음";
-      await saveCollectorError(env, record, sessionId, message, preparationErrors);
+      await saveCollectorError(env, record, sessionId, message, preparationErrors, existing?.last_collected_at);
       if (errors.length < 20) errors.push({ sourceId: record.sourceId, message });
       continue;
     }
@@ -2394,6 +2407,10 @@ async function ingestRecords(env, source, values, metadata = {}) {
     totalMs: Date.now() - ingestStarted, records: records.length };
   const previous = await env.DB.prepare("SELECT totals_json FROM collector_sessions WHERE id=?1").bind(sessionId).first();
   const saved = parseJson(previous?.totals_json, {});
+  if (source === "공실박스") {
+    saved.serverFailureCountsComplete = saved.serverFailureCountsComplete ?? !Number(saved.failed || 0);
+    saved.serverAddressMissing = countValue(saved.serverAddressMissing) + totals.addressMissing;
+  }
   for (const key of ["received", "offerReceived", "created", "merged", "updated", "conditionUpdated", "refreshed",
     "review", "duplicate", "failed", "contactDeferred", "tradeTypeExcluded", "reactivated", "adsReappeared", "staleEvidenceSkipped"]) {
     saved[key] = Number(saved[key] || 0) + Number(totals[key] || 0);
@@ -2614,6 +2631,15 @@ async function finalizeSession(env, body) {
   }
 }
 
+async function gongsilAddressFailuresBySession(env, sessionIds) {
+  if (!sessionIds.length) return new Map();
+  const rows = await env.DB.prepare(`SELECT session_id, COUNT(*) AS total FROM collector_raw
+    WHERE session_id IN (SELECT value FROM json_each(?1)) AND source='공실박스'
+      AND processing_state='error' AND error_text='정확한 지번주소 없음'
+    GROUP BY session_id`).bind(JSON.stringify(sessionIds)).all();
+  return new Map((rows.results || []).map(row => [row.session_id, countValue(row.total)]));
+}
+
 async function finalizeSessionWork(env, body) {
   const source = sourceName(body.source);
   const tradeType = collectorTradeType(body.tradeType, true);
@@ -2694,6 +2720,7 @@ async function finalizeSessionWork(env, body) {
   if (scopedPresence.presenceTrackingIssue) audit.issues.push(scopedPresence.presenceTrackingIssue);
   const row = await env.DB.prepare("SELECT totals_json FROM collector_sessions WHERE id=?1").bind(sessionId).first();
   const totals = parseJson(row?.totals_json, {});
+  Object.assign(totals, automationReceiptIdentity(body));
   totals.refreshV142 = refreshV142;
   totals.observed = observed.length;
   totals.tradeType = tradeType;
@@ -2717,6 +2744,14 @@ async function finalizeSessionWork(env, body) {
     providerManifestCount: audit.manifest, providerProcessedCount: audit.processed });
   totals.failed = Math.max(Number(totals.failed || 0), audit.failed);
   totals.addressMissing = Math.max(Number(totals.addressMissing || 0), audit.addressMissing);
+  if (source === "공실박스") {
+    totals.clientAddressMissing = audit.addressMissing;
+    if (totals.serverFailureCountsComplete || totals.failed === 0) {
+      totals.serverAddressMissing = Math.min(totals.failed, countValue(totals.serverAddressMissing));
+      totals.addressMissing = totals.clientAddressMissing + totals.serverAddressMissing;
+      totals.failureCount = totals.failed - totals.serverAddressMissing;
+    }
+  }
   totals.requiredFieldRejected = Math.max(
     Number(totals.requiredFieldRejected || 0),
     audit.requiredFieldRejected
@@ -3088,6 +3123,7 @@ async function startDaangnJob(env, body) {
   const sessionId = await ensureSession(env, `DAANGN-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`, "당근");
   const job = {
     ...parsed, _jobId: daangnJobId(body), collectorVersion: clean(body.collectorVersion).slice(0, 30), automationRunId,
+    ...automationReceiptIdentity(body),
     sessionId, ids: [], entries: [], providerIds: [], listPageSignatures: [],
     expectedCountKnown: false, providerExpectedCount: null, listTerminalReached: false, listCapturedAt: "",
     detailIds: [], pendingDetailIds: [],
@@ -3243,6 +3279,7 @@ async function finalizeDaangnJob(env, job) {
   const proof = daangnPresenceProof(job);
   const result = await finalizeSession(env, {
     source: "당근", sessionId: job.sessionId,
+    ...automationReceiptIdentity(job),
     tradeType: job.tradeType,
     scope: job.district ? `당근 ${job.district} 선택클러스터 전체목록` : "당근 선택클러스터 전체목록",
     complete: proof.completionProof.listComplete, observedSourceIds: job.ids || [],
@@ -3744,7 +3781,7 @@ function collectorSessionStatusLabel(state) {
   return state ? "수집 중" : "수집 전";
 }
 
-async function collectionStatus(env, query = {}) {
+async function collectionStatus(env, query = {}, user) {
   const range = collectionDateRange(query.date);
   const sessions = await env.DB.prepare(`SELECT id, source, state, totals_json, error_json,
       started_at, finished_at, updated_at
@@ -3760,6 +3797,22 @@ async function collectionStatus(env, query = {}) {
       SUM(CASE WHEN processing_state='error' THEN 1 ELSE 0 END) AS error
     FROM collector_raw`).first();
   const sessionRows = sessions?.results || [];
+  const sessionTotals = new Map(sessionRows.map(row => [row.id, parseJson(row.totals_json, {})]));
+  const olderGongsil = sessionRows.filter(row => {
+    const totals = sessionTotals.get(row.id);
+    return row.source === "공실박스" && totals.failed > 0 && !Object.hasOwn(totals, "failureCount");
+  });
+  const historicalAddressFailures = await gongsilAddressFailuresBySession(env, olderGongsil.map(row => row.id));
+  for (const row of olderGongsil) {
+    const totals = sessionTotals.get(row.id);
+    const clientAddressMissing = countValue(totals.addressMissing);
+    const serverAddressMissing = Math.min(countValue(totals.failed),
+      Math.max(countValue(totals.serverAddressMissing), historicalAddressFailures.get(row.id) || 0));
+    const legacyUnclassifiedFailures = countValue(totals.failed) - serverAddressMissing;
+    Object.assign(totals, {clientAddressMissing, serverAddressMissing,
+      addressMissing: clientAddressMissing + serverAddressMissing,
+      failureCount: 0, legacyUnclassifiedFailures});
+  }
   const sourceCounts = new Map((counts?.results || []).map((row) => [sourceName(row.source), row]));
   const latestBySource = new Map();
   for (const row of sessionRows) {
@@ -3768,7 +3821,7 @@ async function collectionStatus(env, query = {}) {
   }
   const sourceCards = ["네이버", "당근", "공실박스"].map((name) => {
     const row = latestBySource.get(name);
-    const totals = normalizeCollectionCounts(parseJson(row?.totals_json, {}));
+    const totals = normalizeCollectionCounts(sessionTotals.get(row?.id) || {});
     const failure = parseJson(row?.error_json, {})?.lastFailure || {};
     const count = sourceCounts.get(name) || {};
     return {
@@ -3785,7 +3838,7 @@ async function collectionStatus(env, query = {}) {
     };
   });
   const recent = sessionRows.map((row) => {
-    const totals = normalizeCollectionCounts(parseJson(row.totals_json, {}));
+    const totals = normalizeCollectionCounts(sessionTotals.get(row.id));
     const failure = parseJson(row.error_json, {})?.lastFailure || {};
     return {
       sessionId: row.id, source: sourceName(row.source), state: row.state,
@@ -3797,8 +3850,9 @@ async function collectionStatus(env, query = {}) {
   });
   return {
     ok: true, action: "collectionStatus",
+    addressHoldsAvailable: user?.role === "admin",
     sessions: sessionRows.map((row) => ({
-      sessionId: row.id, source: row.source, state: row.state, ...parseJson(row.totals_json, {}),
+      sessionId: row.id, source: row.source, state: row.state, ...sessionTotals.get(row.id),
       failure: clean(parseJson(row.error_json, {})?.lastFailure?.message).slice(0, 500),
       startedAt: row.started_at, finishedAt: row.finished_at, updatedAt: row.updated_at
     })),
@@ -3838,7 +3892,8 @@ export async function handleCollectorAdminGet(env, user, query) {
   const action = clean(query.action);
   if (!isCollectorAdminGetAction(action)) return null;
   if (action === "reviewWorkspace") return reviewWorkspace(env, query);
-  if (action === "collectionStatus") return collectionStatus(env, query);
+  if (action === "collectionStatus") return collectionStatus(env, query, user);
+  if (action === "collectorAddressHolds") return readCollectorAddressHolds(env, user, query);
   if (action === "propertyTimeline") return propertyTimeline(env, query.propertyId);
   return null;
 }

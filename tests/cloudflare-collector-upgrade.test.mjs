@@ -442,7 +442,7 @@ test("provider-hidden addresses are persisted as retryable collector errors", as
   assert.match(collectorSource, /processing_state <> 'error'/);
   assert.match(collectorSource, /async function saveCollectorError/);
   assert.match(collectorSource, /processing_state='error'/);
-  assert.match(collectorSource, /await saveCollectorError\(env, record, sessionId, message, preparationErrors\)/);
+  assert.match(collectorSource, /await saveCollectorError\(env, record, sessionId, message, preparationErrors, existing\?\.last_collected_at\)/);
   assert.match(collectorSource, /hasPublishableCollectorAddress\(source, record.address\)/);
 });
 
@@ -509,7 +509,7 @@ test("collector review snapshots refresh in place instead of growing every run",
 
 test("Naver automatic districts use manifest-first collection instead of page-by-page detail saves", async () => {
   const source = await readFile(new URL("../js/naver-collector.js", import.meta.url), "utf8");
-  assert.match(source, /var VERSION = "6\.0\.15"/);
+  assert.match(source, /var VERSION = "6\.0\.16"/);
   assert.match(source, /if \(options\.automatic\) \{[\s\S]*?clearAutoDistrictProgress\(district\.cortarNo\);[\s\S]*?\}/);
   assert.doesNotMatch(source, /if \(options\.automatic\) return collectFinAutomaticDistrict\(district\)/);
   assert.match(source, /var classification = await classifyNaverManifest\(allItems, session\)/);

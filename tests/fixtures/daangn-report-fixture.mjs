@@ -11,7 +11,7 @@ export function extract(source, names, context = {}, indent = '') {
   return context.api;
 }
 export const background = extract(read('edge-automation/extension/background.js'),
-  ['resultCounts', 'resultNotice', 'resultDiagnostics', 'cleanSource', 'completedTargetWithWarnings']);
+  ['resultCounts', 'resultNotice', 'resultDiagnostics', 'cleanSource', 'completedTargetWithWarnings', 'targetResultIsPartial']);
 export function result(found = 2078, processed = 42, addressMissing = 19) {
   return { ok: true, result: { source: 'daangn', partial: true,
     completionIssues: [`실패 ${addressMissing}건`, `주소·층 오류 ${addressMissing}건`],
