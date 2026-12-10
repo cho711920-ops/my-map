@@ -16,7 +16,7 @@ function loadFunction(name) {
   return Function('"use strict";return (' + match[1] + ");")();
 }
 
-assert.match(collector, /VERSION = "1\.5\.11"/);
+assert.match(collector, /VERSION = "1\.5\.12"/);
 assert.match(collector, /metric\("newSourceAds","신규광고"\)/);
 assert.match(collector, /metric\("created","통합신규"\)/);
 assert.match(collector, /metric\("merged","자동 통합"\)/);
@@ -24,7 +24,7 @@ assert.match(collector, /metric\("updated","조건 변경"\)/);
 assert.match(collector, /metric\("detailedDuplicates","상세 중복"\)/);
 assert.match(collector, /metric\("skippedUnchanged","기존 동일 생략"\)/);
 assert.match(collector, /version === VERSION/);
-assert.match(collector, /width:min\(460px/);
+assert.match(collector, /width:min\(326px/);
 assert.match(collector, /stalePanel\.remove/);
 assert.match(collector, /__jsDaangnCollectorVersion !== VERSION/);
 assert.match(collector, /cluster_id/);

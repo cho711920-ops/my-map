@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "6.0.14";
+  var VERSION = "6.0.15";
   var PANEL_ID = "js-naver-collector-panel";
   var STYLE_ID = "js-naver-collector-style";
   var MAX_PAGES = 500;
@@ -102,6 +102,12 @@
   }
 
   if (window.__JS_NAVER_COLLECTOR__) {
+    var previous = window.__JS_NAVER_COLLECTOR__.getState?.();
+    if (previous && (previous.busy || previous.preparing || previous.collectingSelection)) {
+      var runningPanel = document.getElementById(PANEL_ID);
+      if (runningPanel) runningPanel.style.display = "block";
+      return;
+    }
     if (window.__JS_NAVER_COLLECTOR__.version === VERSION) {
       window.__JS_NAVER_COLLECTOR__.reopen();
       return;
@@ -219,77 +225,73 @@
     var old = document.getElementById(PANEL_ID);
     if (old) old.remove();
 
-    if (!document.getElementById(STYLE_ID)) {
-      var style = document.createElement("style");
-      style.id = STYLE_ID;
-      style.textContent =
-        "#" + PANEL_ID + "{" +
-        "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2147483647;" +
-        "width:min(460px,calc(100vw - 24px));max-height:min(620px,calc(100vh - 24px));box-sizing:border-box;" +
-        "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans KR',sans-serif;" +
-        "background:#fff;border:1px solid #cfe8d9;border-radius:16px;" +
-        "box-shadow:0 24px 80px rgba(15,23,42,.32);overflow:auto;color:#172033}" +
-        "#" + PANEL_ID + " *{box-sizing:border-box}" +
-        "#" + PANEL_ID + " .jsn-head{display:flex;align-items:center;justify-content:space-between;" +
-        "padding:10px 12px;background:linear-gradient(135deg,#03c75a,#00a94f);color:#fff}" +
-        "#" + PANEL_ID + " .jsn-brand{display:flex;align-items:center;gap:8px}" +
-        "#" + PANEL_ID + " .jsn-logo{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;" +
-        "background:#fff;color:#03a94f;font-size:16px;font-weight:950}" +
-        "#" + PANEL_ID + " .jsn-title{font-size:15px;font-weight:900;letter-spacing:-.3px}" +
-        "#" + PANEL_ID + " .jsn-sub{font-size:10px;opacity:.88;margin-top:1px}" +
-        "#" + PANEL_ID + " .jsn-version{font-size:10px;opacity:.8;margin-left:6px}" +
-        "#" + PANEL_ID + " .jsn-close{width:28px;height:28px;border:0;border-radius:8px;" +
-        "background:rgba(255,255,255,.18);color:#fff;font-size:19px;line-height:26px;cursor:pointer}" +
-        "#" + PANEL_ID + " .jsn-body{padding:9px;background:#f4f8f6}" +
-        "#" + PANEL_ID + " .jsn-card{padding:9px;background:#fff;border:1px solid #e0ebe5;border-radius:10px;" +
-        "box-shadow:0 3px 10px rgba(25,55,40,.05);margin-bottom:7px}" +
-        "#" + PANEL_ID + " .jsn-status-line{display:flex;align-items:center;justify-content:space-between;gap:8px}" +
-        "#" + PANEL_ID + " .jsn-status{font-size:14px;font-weight:900;line-height:1.35;color:#172033}" +
-        "#" + PANEL_ID + " .jsn-percent{font-size:16px;font-weight:950;color:#03a94f;white-space:nowrap}" +
-        "#" + PANEL_ID + " .jsn-detail{margin-top:5px;color:#667085;font-size:10.5px;line-height:1.4;" +
-        "white-space:pre-line;max-height:60px;overflow:auto}" +
-        "#" + PANEL_ID + " .jsn-progress{height:8px;margin-top:8px;border-radius:99px;" +
-        "background:#e7efe9;overflow:hidden}" +
-        "#" + PANEL_ID + " .jsn-progress>i{display:block;width:0;height:100%;background:linear-gradient(90deg,#27d572,#03a94f);transition:width .2s}" +
-        "#" + PANEL_ID + " .jsn-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}" +
-        "#" + PANEL_ID + " .jsn-metric{padding:7px;background:#f5faf7;border-radius:8px;min-width:0}" +
-        "#" + PANEL_ID + " .jsn-metric span{display:block;font-size:9.5px;color:#718078;margin-bottom:3px}" +
-        "#" + PANEL_ID + " .jsn-metric b{font-size:15px;font-weight:900;color:#172033}" +
-        "#" + PANEL_ID + " .jsn-rule{padding:7px 8px;background:#eef9f3;" +
-        "border-radius:8px;color:#3d6250;font-size:9.5px;line-height:1.4}" +
-        "#" + PANEL_ID + " .jsn-actions{display:grid;grid-template-columns:1fr;gap:6px;margin-top:8px}" +
-        "#" + PANEL_ID + " .jsn-auto-district{height:38px;border:1px solid #b9c8dd;border-radius:9px;padding:0 10px;background:#fff;color:#16324f;font-size:12px;font-weight:850}" +
-        "#" + PANEL_ID + " button.jsn-btn{height:38px;border-radius:9px;font-size:12px;font-weight:850;cursor:pointer}" +
-        "#" + PANEL_ID + " .jsn-retry{border:1px solid #b9c9c0;background:#fff;color:#315244}" +
-        "#" + PANEL_ID + " .jsn-save{border:0;background:#03c75a;color:#fff}" +
-        "#" + PANEL_ID + " .jsn-auto{border:1px solid #1687e8;background:#eaf5ff;color:#0963b5}" +
-        "#" + PANEL_ID + " .jsn-city{grid-column:1/-1;border:1px solid #1687e8;background:#eaf5ff;color:#0963b5}" +
-        "#" + PANEL_ID + " .jsn-stop{grid-column:1/-1;border:1px solid #ef4444;background:#fff1f2;color:#be123c}" +
-        "#" + PANEL_ID + " .jsn-save:disabled,#" + PANEL_ID + " .jsn-retry:disabled,#" + PANEL_ID + " .jsn-city:disabled,#" + PANEL_ID + " .jsn-stop:disabled{" +
-        "cursor:not-allowed;background:#d2ded7;color:#f8faf9;border-color:#d2ded7}" +
-        "@media(max-width:520px){#" + PANEL_ID + "{width:calc(100vw - 12px);max-height:calc(100vh - 12px)}" +
-        "#" + PANEL_ID + " .jsn-body{padding:7px}}" ;
-      document.head.appendChild(style);
-    }
+    var oldStyle = document.getElementById(STYLE_ID);
+    if (oldStyle) oldStyle.remove();
+    var style = document.createElement("style");
+    style.id = STYLE_ID;
+    style.textContent = `
+#js-naver-collector-panel{--dock-accent:#126447;--dock-tint:#e8f6ee;--dock-left:88px;position:fixed;left:var(--dock-left);bottom:16px;z-index:2147483647;width:min(326px,calc(100vw - var(--dock-left) - 12px));max-height:calc(100vh - 28px);overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #cfdbeb;border-radius:12px;box-shadow:0 7px 24px #203c5a30;color:#18283a;color-scheme:light;font:13px/1.5 -apple-system,BlinkMacSystemFont,'Malgun Gothic','Segoe UI',sans-serif;text-align:left}
+#js-naver-collector-panel *{box-sizing:border-box}
+#js-naver-collector-panel [hidden]{display:none!important}
+#js-naver-collector-panel .jsn-head{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:11px 12px}
+#js-naver-collector-panel[data-collapsed]{width:fit-content;max-width:min(326px,calc(100vw - var(--dock-left) - 12px))}
+#js-naver-collector-panel[data-collapsed] .jsn-head{gap:9px;padding:8px 10px;cursor:pointer}
+#js-naver-collector-panel[data-collapsed] .jsn-head:hover{background:#f7fbff}
+#js-naver-collector-panel .jsn-brand{display:flex;align-items:center;min-width:0;gap:8px}
+#js-naver-collector-panel .jsn-logo{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:8px;background:#095bbb;color:#fff;font-size:13px;font-weight:700}
+#js-naver-collector-panel .jsn-title{font-size:14px;line-height:1.35;font-weight:700}
+#js-naver-collector-panel .jsn-head-actions{display:flex;gap:4px;align-items:center;flex:none}
+#js-naver-collector-panel button,#js-naver-collector-panel summary{cursor:pointer}
+#js-naver-collector-panel button:focus-visible,#js-naver-collector-panel summary:focus-visible,#js-naver-collector-panel select:focus-visible{outline:2px solid #156ed2;outline-offset:2px}
+#js-naver-collector-panel button:active{transform:translateY(1px)}
+#js-naver-collector-panel .jsn-close,#js-naver-collector-panel .jsn-toggle{min-height:32px;padding:4px 7px;border:1px solid #dbe4ee;border-radius:7px;background:#fff;color:#27374b;font:inherit;font-size:12px;font-weight:600;line-height:1.25;white-space:nowrap}
+#js-naver-collector-panel .jsn-close:hover,#js-naver-collector-panel .jsn-toggle:hover{background:#edf4fc}
+#js-naver-collector-panel .jsn-toggle{font-size:12px}
+#js-naver-collector-panel .jsn-compact{display:none;color:var(--dock-accent);font-size:12px;font-weight:600;overflow-wrap:anywhere}
+#js-naver-collector-panel .jsn-compact:not([hidden]){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#js-naver-collector-panel .jsn-body{padding:0 12px 12px}
+#js-naver-collector-panel .jsn-status-card{padding:8px 10px;border-radius:8px;background:var(--dock-tint)}
+#js-naver-collector-panel .jsn-status-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:var(--dock-accent)}
+#js-naver-collector-panel [data-role=dock-title]{font-size:13px;font-weight:700;overflow-wrap:anywhere}
+#js-naver-collector-panel [data-role=dock-count]{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+#js-naver-collector-panel .jsn-detail{margin-top:3px;color:#526174;font-size:12px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+#js-naver-collector-panel .jsn-progress{height:5px;margin-top:7px;border-radius:5px;background:#fff;overflow:hidden}
+#js-naver-collector-panel .jsn-progress>i{display:block;width:0;height:100%;border-radius:5px;background:var(--dock-accent)}
+#js-naver-collector-panel .jsn-grid:not([hidden]){display:grid;gap:4px;margin:9px 1px}
+#js-naver-collector-panel .jsn-metric{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px}
+#js-naver-collector-panel .jsn-metric b{font-size:13px;font-variant-numeric:tabular-nums}
+#js-naver-collector-panel .jsn-actions{display:grid;gap:6px;margin-top:8px}
+#js-naver-collector-panel .jsn-actions:has(>button:disabled:only-child){margin-top:0}
+#js-naver-collector-panel .jsn-actions button,#js-naver-collector-panel [data-role=auto-settings] button,#js-naver-collector-panel [data-role=auto-settings] select{min-height:36px;width:100%;padding:5px 8px;border:1px solid #cbd9e9;border-radius:8px;background:#fff;color:#18283a;font:inherit;font-weight:650}
+#js-naver-collector-panel .jsn-actions button:disabled{display:none}
+#js-naver-collector-panel .jsn-actions :is([data-action=save],[data-action=start]):not(:disabled){border-color:#095bbb;background:#095bbb;color:#fff}
+#js-naver-collector-panel .jsn-actions [data-action=stop]:not(:disabled){border-color:#ead3d5;color:#9f3439}
+#js-naver-collector-panel details{border-top:1px solid #dbe4ee;margin-top:8px;padding-top:5px;font-size:12px}
+#js-naver-collector-panel details summary{color:#095bbb;font-weight:650}
+#js-naver-collector-panel [data-role=auto-settings] :is(button,select){margin-top:7px}
+#js-naver-collector-panel [data-role=diagnostics] :is(pre,[data-role=diagnostic-items]){max-height:140px;overflow:auto;color:#526174}
+@media(max-width:560px){#js-naver-collector-panel{--dock-left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-height:calc(100vh - 24px)}}
+@media(pointer:coarse){#js-naver-collector-panel .jsn-toggle,#js-naver-collector-panel .jsn-close,#js-naver-collector-panel .jsn-actions button{min-height:44px}}
+`;
+    document.head.appendChild(style);
 
     var element = document.createElement("section");
     element.id = PANEL_ID;
     element.innerHTML =
-      '<div class="jsn-head">' +
-        '<div class="jsn-brand"><div class="jsn-logo">N</div><div>' +
-          '<div class="jsn-title">네이버 매물 수집<span class="jsn-version">v' + VERSION + '</span></div>' +
-          '<div class="jsn-sub">새 네이버부동산 · 구·동·숫자 클러스터 선택형 수집</div>' +
-        '</div></div>' +
+      '<div class="jsn-head"><div class="jsn-brand"><span class="jsn-logo" aria-hidden="true">JS</span><div>' +
+        '<div class="jsn-title">네이버 수집기</div><div class="jsn-compact" data-role="dock-summary" hidden></div>' +
+      '</div></div><div class="jsn-head-actions">' +
+        '<button type="button" class="jsn-toggle" data-action="toggle-panel" aria-expanded="true" aria-controls="' + PANEL_ID + '-body">접기</button>' +
         '<button type="button" class="jsn-close" data-action="close" aria-label="닫기">×</button>' +
-      '</div>' +
-      '<div class="jsn-body">' +
-        '<div class="jsn-card">' +
-          '<div class="jsn-status-line"><div class="jsn-status" data-role="status"></div>' +
-          '<div class="jsn-percent" data-role="percent">0%</div></div>' +
-          '<div class="jsn-progress" data-role="progress"><i data-role="progress-bar"></i></div>' +
-          '<div class="jsn-detail" data-role="detail"></div>' +
+      '</div></div>' +
+      '<div class="jsn-body" id="' + PANEL_ID + '-body" data-role="dock-body">' +
+        '<div class="jsn-status-card">' +
+          '<div data-role="status" hidden></div><div data-role="percent" hidden>0%</div><div data-role="detail" hidden></div>' +
+          '<div class="jsn-status-line"><div data-role="dock-title" role="status"></div><span data-role="dock-count" hidden></span></div>' +
+          '<div class="jsn-progress" data-role="progress" hidden><i data-role="progress-bar"></i></div>' +
+          '<div class="jsn-detail" data-role="dock-note" hidden></div>' +
         '</div>' +
-        '<div class="jsn-card jsn-grid">' +
+        '<div class="jsn-grid" data-role="dock-metrics" hidden>' +
           '<div class="jsn-metric"><span>선택·찾은 매물</span><b data-metric="found">0</b></div>' +
           '<div class="jsn-metric"><span>처리 완료</span><b data-metric="processed">0</b></div>' +
           '<div class="jsn-metric"><span>남은 매물</span><b data-metric="remaining">0</b></div>' +
@@ -303,12 +305,11 @@
           '<div class="jsn-metric"><span>주소·변환 제외</span><b data-metric="addressMissing">0</b></div>' +
           '<div class="jsn-metric"><span>조회·저장 실패</span><b data-metric="failed">0</b></div>' +
         '</div>' +
-        '<div class="jsn-card">' +
-          '<div class="jsn-rule">저장 위치: <b>JS부동산 매물현황</b><br>' +
-          '중복검사: 매물ID 우선 · 지번주소 + 층/호실 + 보증금 + 월세 + 평수 1평 미만<br>' +
-          '같은 주소라도 임대조건이 다르면 별도 매물로 유지합니다.</div>' +
-          '<div class="jsn-actions">' +
-            '<button type="button" class="jsn-btn jsn-save" data-action="save" disabled>선택 구 전체 수집</button>' +
+        '<div class="jsn-actions">' +
+          '<button type="button" data-action="save" disabled>선택 구 전체 수집</button>' +
+          '<button type="button" data-action="stop" disabled>안전중단</button>' +
+        '</div>' +
+        '<details data-role="auto-settings"><summary>자동수집 설정</summary>' +
             '<select class="jsn-auto-district" data-role="auto-district" aria-label="자동수집 구 직접 선택">' +
               '<option value="">자동수집할 구를 직접 선택</option>' +
               '<option value="3011000000">동구</option>' +
@@ -317,14 +318,103 @@
               '<option value="3020000000">유성구</option>' +
               '<option value="3023000000">대덕구</option>' +
             '</select>' +
-            '<button type="button" class="jsn-btn jsn-auto" data-action="auto-register">자동수집 등록</button>' +
-            '<button type="button" class="jsn-btn jsn-stop" data-action="stop" disabled>안전중단</button>' +
-          '</div>' +
-        '</div>' +
+          '<button type="button" data-action="auto-register">자동수집 등록</button>' +
+        '</details>' +
       '</div>';
     document.body.appendChild(element);
+    bindCollectorDock(element);
     return element;
   }
+
+  function expandCollectorDock(element) {
+    var toggle = element.querySelector("[data-action=toggle-panel]");
+    if (typeof toggle.getAttribute === "function" && toggle.getAttribute("aria-expanded") === "false") toggle.click();
+  }
+
+  function bindCollectorDock(element) {
+    if (typeof MutationObserver !== "function") return;
+    var role = function (name) { return element.querySelector("[data-role=" + name + "]"); };
+    var action = function (name) { return element.querySelector("[data-action=" + name + "]"); };
+    var status = role("status");
+    var detail = role("detail");
+    var grid = role("dock-metrics");
+    var dockTitle = role("dock-title");
+    var dockNote = role("dock-note");
+    var dockCount = role("dock-count");
+    var dockSummary = role("dock-summary");
+    var body = role("dock-body");
+    var close = action("close");
+    var toggle = action("toggle-panel");
+    var stop = action("stop");
+    var settings = role("auto-settings");
+    var visibleIssues = ["addressMissing", "failed", "review"];
+    var number = function (value) { return value.toLocaleString("ko-KR"); };
+    var metric = function (name) {
+      var node = grid.querySelector("[data-metric=" + name + "]");
+      return node ? Number(node.textContent.replace(/,/g, "")) || 0 : 0;
+    };
+
+    function render() {
+      var stage = status.textContent.trim();
+      var running = !stop.disabled;
+      var awaitingSave = /반영 결과 확인 중|저장 결과 확인 대기/.test(stage + " " + detail.textContent);
+      var done = /수집.*완료|목록 확인 완료|부분완료|전체대조 완료|비교기준 저장/.test(stage) &&
+        !/자동수집 등록|중단|실패로 중단/.test(stage) && !awaitingSave;
+      var found = metric("found");
+      var processed = metric("processed");
+      var progress = found && processed <= found ? number(processed) + " / " + number(found) + "건" : "";
+      var title = awaitingSave ? "저장 결과 확인 중" : stage;
+      var created = metric("created");
+      var count = done && created ? "신규 " + number(created) + "건" : running ? progress : "";
+      var rows = Array.from(grid.querySelectorAll("[data-metric]"));
+      rows.forEach(function (node) {
+        var key = node.getAttribute("data-metric");
+        var show = visibleIssues.includes(key) && metric(key) > 0;
+        node.parentElement.hidden = !show;
+      });
+      grid.hidden = !rows.some(function (node) { return !node.parentElement.hidden; });
+      dockTitle.textContent = title;
+      dockCount.textContent = count;
+      dockCount.hidden = !count;
+      dockSummary.textContent = [title, count].filter(Boolean).join(" · ");
+      role("progress").hidden = !running || !found;
+      settings.hidden = running;
+      var lines = detail.textContent.trim().split("\n").map(function (line) { return line.trim(); });
+      var hint = lines.find(function (line) {
+        return line && !/자동 통합|기존 동일|신규광고|통합신규|수집기 v|자동 묶음/.test(line) &&
+          (!done || /실패|보류|재시도|확인 필요/.test(line));
+      }) || "";
+      dockNote.textContent = hint;
+      dockNote.hidden = !hint;
+    }
+
+    function setExpanded(expanded) {
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.textContent = expanded ? "접기" : "펼치기";
+      element.toggleAttribute("data-collapsed", !expanded);
+      dockSummary.hidden = expanded;
+      body.hidden = !expanded;
+      close.hidden = !expanded;
+    }
+
+    toggle.addEventListener("click", function () { setExpanded(body.hidden); });
+    element.querySelector(".jsn-head").addEventListener("click", function (event) {
+      if (body.hidden && event.target !== toggle) setExpanded(true);
+    });
+    element.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !body.hidden) {
+        event.stopPropagation();
+        setExpanded(false);
+        toggle.focus();
+      }
+    });
+    var observer = new MutationObserver(render);
+    var textSources = [status, detail, grid];
+    textSources.forEach(function (node) { observer.observe(node, {childList: true, characterData: true, subtree: true}); });
+    observer.observe(stop, {attributeFilter: ["disabled"]});
+    render();
+  }
+
 
   function bindEvents() {
     saveButton.addEventListener("click", function () {
@@ -539,6 +629,8 @@
   function reopen() {
     state.active = true;
     panel.style.display = "block";
+    expandCollectorDock(panel);
+    if (state.busy || state.preparing || state.collectingSelection) return;
     patchNetwork();
     if (isFinNaver()) {
       discoverFinContext();

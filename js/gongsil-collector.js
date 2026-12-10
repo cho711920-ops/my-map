@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "2.3.7";
+  var VERSION = "2.3.8";
   var MAX_ITEMS = 5000;
   /*
    * 공실박스 목록 API는 선택 ID가 많아도 한 응답을 약 400개에서
@@ -142,6 +142,8 @@
     reopen: function () {
       state.active = true;
       panel.style.display = "block";
+      expandCollectorDock(panel);
+      if (state.busy || state.pendingSave) return;
       patchFetch();
       if (state.capture) {
         showCapture(state.capture);
@@ -219,80 +221,74 @@
     var old = document.getElementById(PANEL_ID);
     if (old) old.remove();
 
-    if (!document.getElementById(STYLE_ID)) {
-      var style = document.createElement("style");
-      style.id = STYLE_ID;
-      style.textContent =
-        "#" + PANEL_ID + "{" +
-        "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2147483647;" +
-        "width:min(460px,calc(100vw - 24px));max-height:min(620px,calc(100vh - 24px));box-sizing:border-box;" +
-        "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans KR',sans-serif;" +
-        "background:#fff;border:1px solid #d7e3f4;border-radius:16px;" +
-        "box-shadow:0 24px 80px rgba(15,23,42,.32);overflow:auto;color:#172033}" +
-        "#" + PANEL_ID + " *{box-sizing:border-box}" +
-        "#" + PANEL_ID + " .jsg-head{display:flex;align-items:center;justify-content:space-between;" +
-        "padding:10px 12px;background:linear-gradient(135deg,#1677ff,#075fe4);color:#fff}" +
-        "#" + PANEL_ID + " .jsg-brand{display:flex;align-items:center;gap:8px}" +
-        "#" + PANEL_ID + " .jsg-logo{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;" +
-        "background:#fff;color:#1268e8;font-size:16px;font-weight:950}" +
-        "#" + PANEL_ID + " .jsg-title{font-size:15px;font-weight:900;letter-spacing:-.3px}" +
-        "#" + PANEL_ID + " .jsg-sub{font-size:10px;opacity:.88;margin-top:1px}" +
-        "#" + PANEL_ID + " .jsg-version{font-size:10px;opacity:.8;margin-left:6px}" +
-        "#" + PANEL_ID + " .jsg-close{width:28px;height:28px;border:0;border-radius:8px;" +
-        "background:rgba(255,255,255,.16);color:#fff;font-size:19px;line-height:26px;cursor:pointer}" +
-        "#" + PANEL_ID + " .jsg-body{padding:9px;background:#f4f7fc}" +
-        "#" + PANEL_ID + " .jsg-card{padding:9px;background:#fff;border:1px solid #dee7f4;border-radius:10px;" +
-        "box-shadow:0 3px 10px rgba(25,55,90,.05);margin-bottom:7px}" +
-        "#" + PANEL_ID + " .jsg-status-line{display:flex;align-items:center;justify-content:space-between;gap:8px}" +
-        "#" + PANEL_ID + " .jsg-status{font-size:14px;font-weight:900;line-height:1.35;color:#172033}" +
-        "#" + PANEL_ID + " .jsg-percent{font-size:16px;font-weight:950;color:#1268e8;white-space:nowrap}" +
-        "#" + PANEL_ID + " .jsg-detail{margin-top:5px;color:#667085;font-size:10.5px;line-height:1.4;" +
-        "white-space:pre-line;max-height:60px;overflow:auto}" +
-        "#" + PANEL_ID + " .jsg-progress{height:8px;margin-top:8px;border-radius:99px;" +
-        "background:#e4ebf6;overflow:hidden}" +
-        "#" + PANEL_ID + " .jsg-progress>i{display:block;width:0;height:100%;" +
-        "background:linear-gradient(90deg,#4d98ff,#1268e8);transition:width .2s}" +
-        "#" + PANEL_ID + " .jsg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}" +
-        "#" + PANEL_ID + " .jsg-metric{padding:7px;background:#f3f7fd;border-radius:8px;min-width:0}" +
-        "#" + PANEL_ID + " .jsg-metric span{display:block;font-size:9.5px;color:#728198;margin-bottom:3px}" +
-        "#" + PANEL_ID + " .jsg-metric b{font-size:15px;font-weight:900;color:#172033}" +
-        "#" + PANEL_ID + " .jsg-rule{padding:7px 8px;background:#eef4fd;" +
-        "border-radius:8px;color:#3e536f;font-size:9.5px;line-height:1.4}" +
-        "#" + PANEL_ID + " .jsg-actions{display:grid;grid-template-columns:2fr 1fr;gap:6px;margin-top:8px}" +
-        "#" + PANEL_ID + " .jsg-save{width:100%;height:38px;border:0;border-radius:9px;" +
-        "font-size:12px;font-weight:800;color:#fff;background:#1677ff;cursor:pointer}" +
-        "#" + PANEL_ID + " .jsg-stop{height:38px;border:1px solid #ef4444;border-radius:9px;" +
-        "font-size:12px;font-weight:850;color:#be123c;background:#fff1f2;cursor:pointer}" +
-        "#" + PANEL_ID + " .jsg-auto{grid-column:1/-1;height:38px;border:1px solid #1268e8;border-radius:9px;" +
-        "font-size:12px;font-weight:850;color:#0b58bf;background:#eef5ff;cursor:pointer}" +
-        "#" + PANEL_ID + " .jsg-save:disabled{cursor:not-allowed;background:#c7d2e3;color:#f7f9fc}" +
-        "#" + PANEL_ID + " .jsg-stop:disabled{cursor:not-allowed;border-color:#d8dee8;color:#9aa4b2;background:#f2f4f7}" +
-        "@media(max-width:520px){#" + PANEL_ID + "{width:calc(100vw - 12px);max-height:calc(100vh - 12px)}" +
-        "#" + PANEL_ID + " .jsg-body{padding:7px}}" ;
-      document.head.appendChild(style);
-    }
+    var oldStyle = document.getElementById(STYLE_ID);
+    if (oldStyle) oldStyle.remove();
+    var style = document.createElement("style");
+    style.id = STYLE_ID;
+    style.textContent = `
+#js-gongsil-collector-panel{--dock-accent:#1d5296;--dock-tint:#eaf2ff;--dock-left:14px;position:fixed;left:var(--dock-left);bottom:16px;z-index:2147483647;width:min(326px,calc(100vw - var(--dock-left) - 12px));max-height:calc(100vh - 28px);overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #cfdbeb;border-radius:12px;box-shadow:0 7px 24px #203c5a30;color:#18283a;color-scheme:light;font:13px/1.5 -apple-system,BlinkMacSystemFont,'Malgun Gothic','Segoe UI',sans-serif;text-align:left}
+#js-gongsil-collector-panel *{box-sizing:border-box}
+#js-gongsil-collector-panel [hidden]{display:none!important}
+#js-gongsil-collector-panel .jsg-head{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:11px 12px}
+#js-gongsil-collector-panel[data-collapsed]{width:fit-content;max-width:min(326px,calc(100vw - var(--dock-left) - 12px))}
+#js-gongsil-collector-panel[data-collapsed] .jsg-head{gap:9px;padding:8px 10px;cursor:pointer}
+#js-gongsil-collector-panel[data-collapsed] .jsg-head:hover{background:#f7fbff}
+#js-gongsil-collector-panel .jsg-brand{display:flex;align-items:center;min-width:0;gap:8px}
+#js-gongsil-collector-panel .jsg-logo{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:8px;background:#095bbb;color:#fff;font-size:13px;font-weight:700}
+#js-gongsil-collector-panel .jsg-title{font-size:14px;line-height:1.35;font-weight:700}
+#js-gongsil-collector-panel .jsg-head-actions{display:flex;gap:4px;align-items:center;flex:none}
+#js-gongsil-collector-panel button,#js-gongsil-collector-panel summary{cursor:pointer}
+#js-gongsil-collector-panel button:focus-visible,#js-gongsil-collector-panel summary:focus-visible,#js-gongsil-collector-panel select:focus-visible{outline:2px solid #156ed2;outline-offset:2px}
+#js-gongsil-collector-panel button:active{transform:translateY(1px)}
+#js-gongsil-collector-panel .jsg-close,#js-gongsil-collector-panel .jsg-toggle{min-height:32px;padding:4px 7px;border:1px solid #dbe4ee;border-radius:7px;background:#fff;color:#27374b;font:inherit;font-size:12px;font-weight:600;line-height:1.25;white-space:nowrap}
+#js-gongsil-collector-panel .jsg-close:hover,#js-gongsil-collector-panel .jsg-toggle:hover{background:#edf4fc}
+#js-gongsil-collector-panel .jsg-toggle{font-size:12px}
+#js-gongsil-collector-panel .jsg-compact{display:none;color:var(--dock-accent);font-size:12px;font-weight:600;overflow-wrap:anywhere}
+#js-gongsil-collector-panel .jsg-compact:not([hidden]){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#js-gongsil-collector-panel .jsg-body{padding:0 12px 12px}
+#js-gongsil-collector-panel .jsg-status-card{padding:8px 10px;border-radius:8px;background:var(--dock-tint)}
+#js-gongsil-collector-panel .jsg-status-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:var(--dock-accent)}
+#js-gongsil-collector-panel [data-role=dock-title]{font-size:13px;font-weight:700;overflow-wrap:anywhere}
+#js-gongsil-collector-panel [data-role=dock-count]{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+#js-gongsil-collector-panel .jsg-detail{margin-top:3px;color:#526174;font-size:12px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+#js-gongsil-collector-panel .jsg-progress{height:5px;margin-top:7px;border-radius:5px;background:#fff;overflow:hidden}
+#js-gongsil-collector-panel .jsg-progress>i{display:block;width:0;height:100%;border-radius:5px;background:var(--dock-accent)}
+#js-gongsil-collector-panel .jsg-grid:not([hidden]){display:grid;gap:4px;margin:9px 1px}
+#js-gongsil-collector-panel .jsg-metric{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px}
+#js-gongsil-collector-panel .jsg-metric b{font-size:13px;font-variant-numeric:tabular-nums}
+#js-gongsil-collector-panel .jsg-actions{display:grid;gap:6px;margin-top:8px}
+#js-gongsil-collector-panel .jsg-actions:has(>button:disabled:only-child){margin-top:0}
+#js-gongsil-collector-panel .jsg-actions button,#js-gongsil-collector-panel [data-role=auto-settings] button,#js-gongsil-collector-panel [data-role=auto-settings] select{min-height:36px;width:100%;padding:5px 8px;border:1px solid #cbd9e9;border-radius:8px;background:#fff;color:#18283a;font:inherit;font-weight:650}
+#js-gongsil-collector-panel .jsg-actions button:disabled{display:none}
+#js-gongsil-collector-panel .jsg-actions :is([data-action=save],[data-action=start]):not(:disabled){border-color:#095bbb;background:#095bbb;color:#fff}
+#js-gongsil-collector-panel .jsg-actions [data-action=stop]:not(:disabled){border-color:#ead3d5;color:#9f3439}
+#js-gongsil-collector-panel details{border-top:1px solid #dbe4ee;margin-top:8px;padding-top:5px;font-size:12px}
+#js-gongsil-collector-panel details summary{color:#095bbb;font-weight:650}
+#js-gongsil-collector-panel [data-role=auto-settings] :is(button,select){margin-top:7px}
+#js-gongsil-collector-panel [data-role=diagnostics] :is(pre,[data-role=diagnostic-items]){max-height:140px;overflow:auto;color:#526174}
+@media(max-width:560px){#js-gongsil-collector-panel{--dock-left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-height:calc(100vh - 24px)}}
+@media(pointer:coarse){#js-gongsil-collector-panel .jsg-toggle,#js-gongsil-collector-panel .jsg-close,#js-gongsil-collector-panel .jsg-actions button{min-height:44px}}
+`;
+    document.head.appendChild(style);
 
     var element = document.createElement("section");
     element.id = PANEL_ID;
     element.innerHTML =
-      '<div class="jsg-head">' +
-        '<div class="jsg-brand"><div class="jsg-logo">공</div><div>' +
-          '<div class="jsg-title">공실박스 매물 수집<span class="jsg-version">v' + VERSION + '</span></div>' +
-          '<div class="jsg-sub">선택 클러스터 전체 목록 · 상세정보 · 저장 현황</div>' +
-        '</div></div>' +
+      '<div class="jsg-head"><div class="jsg-brand"><span class="jsg-logo" aria-hidden="true">JS</span><div>' +
+        '<div class="jsg-title">공실박스 수집기</div><div class="jsg-compact" data-role="dock-summary" hidden></div>' +
+      '</div></div><div class="jsg-head-actions">' +
+        '<button type="button" class="jsg-toggle" data-action="toggle-panel" aria-expanded="true" aria-controls="' + PANEL_ID + '-body">접기</button>' +
         '<button type="button" class="jsg-close" data-action="close" aria-label="닫기">×</button>' +
-      '</div>' +
-      '<div class="jsg-body">' +
-        '<div class="jsg-rule" data-role="census">광고번호 비교: 수집창을 먼저 열고 지도 이동 후 전체 선택하세요. 같은 필터의 첫 정상 범위를 기억합니다.</div>' +
-        '<div class="jsg-card">' +
-          '<div class="jsg-status-line"><div class="jsg-status" data-role="status"></div>' +
-          '<div class="jsg-percent" data-role="percent">0%</div></div>' +
-          '<div class="jsg-progress"><i data-role="progress-bar"></i></div>' +
-          '<div class="jsg-detail" data-role="detail"></div>' +
+      '</div></div>' +
+      '<div class="jsg-body" id="' + PANEL_ID + '-body" data-role="dock-body">' +
+        '<div class="jsg-status-card">' +
+          '<div data-role="status" hidden></div><div data-role="percent" hidden>0%</div><div data-role="detail" hidden></div>' +
+          '<div class="jsg-status-line"><div data-role="dock-title" role="status"></div><span data-role="dock-count" hidden></span></div>' +
+          '<div class="jsg-progress" data-role="progress" hidden><i data-role="progress-bar"></i></div>' +
+          '<div class="jsg-detail" data-role="dock-note" hidden></div>' +
         '</div>' +
-        '<details class="jsg-card" data-role="diagnostics" hidden><summary>제외·실패 내역</summary>' +
-          '<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;font:12px/1.5 sans-serif"></pre></details>' +
-        '<div class="jsg-card jsg-grid">' +
+        '<div class="jsg-detail" data-role="census" hidden>전체 범위를 비교하려면 수집창을 먼저 열고 지도에서 전체 선택하세요.</div>' +
+        '<div class="jsg-grid" data-role="dock-metrics" hidden>' +
           '<div class="jsg-metric"><span>선택·찾은 매물</span><b data-metric="found">0</b></div>' +
           '<div class="jsg-metric"><span>처리 완료</span><b data-metric="processed">0</b></div>' +
           '<div class="jsg-metric"><span>남은 매물</span><b data-metric="remaining">0</b></div>' +
@@ -308,20 +304,122 @@
           '<div class="jsg-metric"><span>필수정보 제외</span><b data-metric="addressMissing">0</b></div>' +
           '<div class="jsg-metric"><span>조회·저장 실패</span><b data-metric="failed">0</b></div>' +
         '</div>' +
-        '<div class="jsg-card">' +
-          '<div class="jsg-rule">저장 위치: <b>JS부동산 매물현황</b><br>' +
-          '중복검사: 매물ID 우선 · 지번주소 + 층·호실 + 보증금·월세 + 평수 1평 미만<br>' +
-          '전화번호 역할과 메모는 기존 공실박스 규칙대로 유지합니다.</div>' +
-          '<div class="jsg-actions">' +
-            '<button type="button" class="jsg-save" data-action="save" disabled>선택 클러스터 전체 저장</button>' +
-            '<button type="button" class="jsg-stop" data-action="stop" disabled>안전중단</button>' +
-            '<button type="button" class="jsg-auto" data-action="auto-register">현재 화면 최대클러스터 자동수집 등록</button>' +
-          '</div>' +
+        '<details data-role="diagnostics" hidden><summary>제외·실패 내역</summary>' +
+        '<pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>' +
+        '<div class="jsg-actions">' +
+          '<button type="button" data-action="save" disabled>선택 클러스터 전체 저장</button>' +
+          '<button type="button" data-action="stop" disabled>안전중단</button>' +
         '</div>' +
+        '<details data-role="auto-settings"><summary>자동수집 설정</summary>' +
+          '<button type="button" data-action="auto-register">현재 화면 최대클러스터 자동수집 등록</button>' +
+        '</details>' +
       '</div>';
     document.body.appendChild(element);
+    bindCollectorDock(element);
     return element;
   }
+
+  function expandCollectorDock(element) {
+    var toggle = element.querySelector("[data-action=toggle-panel]");
+    if (typeof toggle.getAttribute === "function" && toggle.getAttribute("aria-expanded") === "false") toggle.click();
+  }
+
+  function bindCollectorDock(element) {
+    if (typeof MutationObserver !== "function") return;
+    var role = function (name) { return element.querySelector("[data-role=" + name + "]"); };
+    var action = function (name) { return element.querySelector("[data-action=" + name + "]"); };
+    var status = role("status");
+    var detail = role("detail");
+    var grid = role("dock-metrics");
+    var dockTitle = role("dock-title");
+    var dockNote = role("dock-note");
+    var dockCount = role("dock-count");
+    var dockSummary = role("dock-summary");
+    var body = role("dock-body");
+    var close = action("close");
+    var toggle = action("toggle-panel");
+    var stop = action("stop");
+    var census = role("census");
+    var diagnostics = role("diagnostics");
+    var settings = role("auto-settings");
+    var visibleIssues = ["addressMissing", "contactDeferred", "failed", "review"];
+    var number = function (value) { return value.toLocaleString("ko-KR"); };
+    var metric = function (name) {
+      var node = grid.querySelector("[data-metric=" + name + "]");
+      return node ? Number(node.textContent.replace(/,/g, "")) || 0 : 0;
+    };
+
+    function render() {
+      var stage = status.textContent.trim();
+      var running = !stop.disabled;
+      var awaitingSave = /반영 결과 확인 중|저장 결과 확인 대기/.test(stage + " " + detail.textContent);
+      var done = /수집.*완료|목록 확인 완료|부분완료|전체대조 완료|비교기준 저장/.test(stage) &&
+        !/자동수집 등록|중단|실패로 중단/.test(stage) && !awaitingSave;
+      var found = metric("found");
+      var processed = metric("processed");
+      var progress = found && processed <= found ? number(processed) + " / " + number(found) + "건" : "";
+      var title = awaitingSave ? "저장 결과 확인 중" : stage.replace(/ · 수집·저장 완료$/, "");
+      // Receipt totals already count condition changes and refreshes in updated.
+      var stored = state.dashboard.created + state.dashboard.merged + state.dashboard.updated;
+      var count = done && stored ? number(stored) + "건 저장" : running ? progress : "";
+      var rows = Array.from(grid.querySelectorAll("[data-metric]"));
+      rows.forEach(function (node) {
+        var key = node.getAttribute("data-metric");
+        var show = (visibleIssues.includes(key)) && metric(key) > 0;
+        node.parentElement.hidden = !show;
+      });
+      grid.hidden = !rows.some(function (node) { return !node.parentElement.hidden; });
+      dockTitle.textContent = title;
+      dockCount.textContent = count;
+      dockCount.hidden = !count;
+      dockSummary.textContent = [title, count].filter(Boolean).join(" · ");
+      role("progress").hidden = !running || !found;
+      settings.hidden = running;
+      var lines = detail.textContent.trim().split("\n").map(function (line) { return line.trim(); });
+      var hint = lines.find(function (line) {
+        return line && !/자동 통합|기존 동일|신규광고|통합신규|수집기 v|자동 묶음/.test(line) &&
+          (!done || /실패|보류|재시도|확인 필요/.test(line));
+      }) || "";
+      if (done && !metric("failed") && metric("contactDeferred") && /연락처 보류[^\n]+매물은 정상 저장됨/.test(detail.textContent)) {
+        hint = "연락처가 보류된 매물은 저장했습니다.";
+      }
+      dockNote.textContent = hint;
+      dockNote.hidden = !hint;
+      census.hidden = !/비교 보류|저장 확인 필요/.test(census.textContent);
+      if (diagnostics) {
+        var displayIssues = visibleIssues.some(function (key) { return metric(key) > 0; });
+        var scopeIssue = /종료판정보류|비교 보류/.test(detail.textContent + " " + census.textContent);
+        diagnostics.style.display = displayIssues || scopeIssue || /판정보류|확인 필요/.test(stage) ? "" : "none";
+      }
+    }
+
+    function setExpanded(expanded) {
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.textContent = expanded ? "접기" : "펼치기";
+      element.toggleAttribute("data-collapsed", !expanded);
+      dockSummary.hidden = expanded;
+      body.hidden = !expanded;
+      close.hidden = !expanded;
+    }
+
+    toggle.addEventListener("click", function () { setExpanded(body.hidden); });
+    element.querySelector(".jsg-head").addEventListener("click", function (event) {
+      if (body.hidden && event.target !== toggle) setExpanded(true);
+    });
+    element.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !body.hidden) {
+        event.stopPropagation();
+        setExpanded(false);
+        toggle.focus();
+      }
+    });
+    var observer = new MutationObserver(render);
+    var textSources = [status, detail, grid, census];
+    textSources.forEach(function (node) { observer.observe(node, {childList: true, characterData: true, subtree: true}); });
+    observer.observe(stop, {attributeFilter: ["disabled"]});
+    render();
+  }
+
 
   function registerAutomaticTarget() {
     if (!state.capture) {
@@ -3431,7 +3529,7 @@
     var rows = gongsilDiagnostics(metadata);
     var missing = Number(metadata.rejectedCount || 0) + Number(result.failed || 0);
     details.hidden = false;
-    details.open = missing > 0 || Boolean(result.presenceTrackingIssue);
+    details.open = false;
     details.querySelector("summary").textContent = missing ? "제외/실패 " + missing + "건 · 번호와 사유 보기" : "수집 완료 내역 보기";
     details.querySelector("pre").textContent = "100%는 처리가 끝났다는 뜻입니다.\n검증대기 " + Number(result.review || 0) +
       "건은 매물검증에서 확인합니다.\n제외/실패 매물은 저장 완료 건수에 포함되지 않습니다.\n" +
