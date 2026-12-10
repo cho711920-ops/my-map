@@ -98,7 +98,7 @@ test("공실박스 client exclusions and server address holds do not consume ope
   assert.equal(result.requiredFieldExcluded, 3);
 });
 
-test("당근 주소 보류 pages by active same-market link, ignores later saves and requires an admin", async t => {
+test("당근 주소 보류 pages by active same-market link, ignores later saves and allows owners and admins", async t => {
   const {db, env} = database(t);
   db.exec(readFileSync(new URL("../cloudflare/migrations/0019_listing_trade_foundation.sql", import.meta.url), "utf8"));
   const today = new Date().toISOString();
@@ -122,11 +122,15 @@ test("당근 주소 보류 pages by active same-market link, ignores later saves
 
   const params = {action: "collectorAddressHolds", group: "unlinked", tradeType: "lease", limit: 1};
   await assert.rejects(handleCollectorAdminGet(env, {role: "member"}, params), {statusCode: 403});
+  for (const [role, available] of [["owner", true], ["admin", true], ["member", false]]) {
+    const status = await handleCollectorAdminGet(env, {role}, {action: "collectionStatus"});
+    assert.equal(status.addressHoldsAvailable, available, role);
+  }
   const result = await handleCollectorAdminGet(env, {role: "admin"}, params);
   assert.deepEqual(result.counts, {linked: 1, unlinked: 1});
   assert.deepEqual(result.rows.map(row => row.sourceId), ["456"]);
   assert.deepEqual(Object.keys(result.rows[0]).sort(), ["firstAt", "lastAt", "occurrences", "sourceId", "tradeType"]);
-  const linkedResult = await handleCollectorAdminGet(env, {role: "admin"}, {...params, group: "linked"});
+  const linkedResult = await handleCollectorAdminGet(env, {role: "owner"}, {...params, group: "linked"});
   assert.equal(linkedResult.rows[0].firstAt, old);
   assert.equal(linkedResult.rows[0].occurrences, 3);
   assert.equal(linkedResult.rows[0].sourceId, "123");

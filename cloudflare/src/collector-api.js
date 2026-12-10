@@ -3,7 +3,7 @@ import { requireRole } from "./security.js";
 import { collectorDiagnostics } from "./collector-diagnostics.js";
 import { normalizeCollectionCounts, normalizeNewSourceAdCounts, collectionDateRange, summarizeCollectionDay, collectorActionGuidance } from "./collection-status-summary.js";
 import { automationReceiptIdentity, saveAutomationRunReport, readAutomationRunReports } from "./automation-run-reports.js";
-import { readCollectorAddressHolds } from "./collector-address-holds.js";
+import { addressHoldRoles, readCollectorAddressHolds } from "./collector-address-holds.js";
 import { carryConfirmedVisitMemo, preserveConfirmedVisitMemo } from "./visit-status.js";
 import { mergeSelectedMasters } from "./selected-master-merge.js";
 import { gongsilSaleFields, naverSaleFields, daangnSaleFields, saleCategoryFromLabel, SALE_CATEGORY_LABELS } from "./sale-fields.js";
@@ -3850,7 +3850,7 @@ async function collectionStatus(env, query = {}, user) {
   });
   return {
     ok: true, action: "collectionStatus",
-    addressHoldsAvailable: user?.role === "admin",
+    addressHoldsAvailable: addressHoldRoles.includes(user?.role),
     sessions: sessionRows.map((row) => ({
       sessionId: row.id, source: row.source, state: row.state, ...sessionTotals.get(row.id),
       failure: clean(parseJson(row.error_json, {})?.lastFailure?.message).slice(0, 500),

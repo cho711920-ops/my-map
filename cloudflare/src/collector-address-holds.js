@@ -1,8 +1,11 @@
+import { requireRole } from "./security.js";
+
 const addressHold = "건물번호가 있는 지번·도로명주소 없음";
 const windowDays = 30;
+export const addressHoldRoles = ["owner", "admin"];
 
 export async function readCollectorAddressHolds(env, user, query, now = Date.now()) {
-  if (user?.role !== "admin") throw Object.assign(new Error("관리자만 주소 보류를 볼 수 있습니다."), {statusCode: 403});
+  requireRole(user, addressHoldRoles);
   const group = query.group || "unlinked";
   const tradeType = query.tradeType || "";
   if (!["linked", "unlinked"].includes(group) || !["", "lease", "sale"].includes(tradeType)) {
