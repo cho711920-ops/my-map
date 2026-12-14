@@ -411,6 +411,11 @@ function preloadAuthenticatedScripts(scripts) {
     preload.rel = "preload";
     preload.as = "script";
     preload.href = script.getAttribute("src");
+    // Only after approval, get the code for the first list and its photos
+    // ahead of secondary controls. Keep public preloads low priority.
+    if (/(?:^|\/)query-(?:collection-v152|preview-v154|startup-v152|thumbnails-v159)\.js(?:[?.-]|$)/.test(script.getAttribute("src"))) {
+      preload.fetchPriority = "high";
+    }
     document.head.appendChild(preload);
     return preload;
   });

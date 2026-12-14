@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { runInNewContext } from "node:vm";
 import { normalizeCollectionCounts, collectionDateRange, summarizeCollectionDay, collectorActionGuidance } from "../cloudflare/src/collection-status-summary.js";
@@ -25,10 +25,12 @@ test("legacy completed reports with failures or absence deferrals render partial
 });
 import { handleCollectorApi, handleCollectorAdminGet } from "../cloudflare/src/collector-api.js";
 
-function database(t) {
+function database(t, fullSchema = false) {
   const db = new DatabaseSync(":memory:");
-  db.exec(readFileSync(new URL("../cloudflare/migrations/0001_initial.sql", import.meta.url), "utf8"));
-  db.exec(readFileSync(new URL("../cloudflare/migrations/0022_collector_automation_reports.sql", import.meta.url), "utf8"));
+  const folder = new URL("../cloudflare/migrations/", import.meta.url);
+  const migrations = fullSchema ? readdirSync(folder).filter(name => name.endsWith(".sql")).sort()
+    : ["0001_initial.sql", "0022_collector_automation_reports.sql"];
+  for (const name of migrations) db.exec(readFileSync(new URL(name, folder), "utf8"));
   t.after(() => db.close());
   const prepare = (sql, values = []) => {
     const indexes = [];
@@ -39,8 +41,59 @@ function database(t) {
       async all() { return {results: db.prepare(query).all(...args())}; },
       async run() { return {meta: {changes: Number(db.prepare(query).run(...args()).changes)}}; } };
   };
-  return {db, env: {DB: {prepare}, COLLECTOR_ACCESS_KEY: "test-secret"}};
+  return {db, env: {DB: {prepare, batch: statements => Promise.all(statements.map(stmt => stmt.run()))},
+    COLLECTOR_ACCESS_KEY: "test-secret"}};
 }
+for (const [source, stage, addressMissing] of [["네이버", "상세조회", 1], ["공실박스", "목록조회", 0]]) {
+  test(`${source} failures survive finalization, replay and operations totals without a saved batch`, async t => {
+    const {db, env} = database(t, true);
+    const call = async body => {
+      const response = await handleCollectorApi(new Request("https://js-map.com/api/collector", {
+        method: "POST", headers: {"content-type": "application/json"},
+        body: JSON.stringify({source, sessionId: "no-write", validationVersion: 3, collectorVersion: "fixture",
+          tradeType: "lease", collectorKey: env.COLLECTOR_ACCESS_KEY, ...body})
+      }), env);
+      const result = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(result));
+      return result;
+    };
+    await call({action: "classifySourceManifest", entries: [{sourceId: "123", tradeType: "lease", listSnapshot: {}}]});
+    const finish = {action: "finalizeCollectionSession", complete: false, failed: 1, addressMissing,
+      diagnostics: [{stage, sourceId: "456", message: "fixture"}]};
+    const receipt = await call(finish);
+    const replay = await call(finish);
+    assert.equal(receipt.failed, 1);
+    assert.equal(replay.replayed, true);
+    const date = new Date(Date.parse(db.prepare("SELECT started_at FROM collector_sessions").get().started_at) + 9 * 3600000)
+      .toISOString().slice(0, 10);
+    const status = await handleCollectorAdminGet(env, {role: "admin"}, {action: "collectionStatus", date});
+    for (const row of [status.sources.find(card => card.source === source).lastResult, status.recent[0],
+      status.daySummary.items[0], status.daySummary.totals]) {
+      assert.equal(row.failed, 1);
+      assert.equal(row.addressDeferred, addressMissing);
+      assert.equal(row.legacyUnclassifiedFailures, 0);
+    }
+    assert.equal(receipt.failureCount, 1);
+    assert.equal(replay.failureCount, 1);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM listings").get().n, 0);
+  });
+}
+test("previous receipts distinguish Naver detail errors, legacy city exclusions and Gongsil list failures", async t => {
+  const {db, env} = database(t);
+  const at = "2026-09-14T03:00:00.000Z";
+  const insert = db.prepare("INSERT INTO collector_sessions(id,source,state,totals_json,started_at,finished_at,updated_at) VALUES(?,?,?,?,?,?,?)");
+  for (const [id, source, totals] of [
+    ["detail", "네이버", {manifest: 90, failed: 1, addressMissing: 81, diagnostics: [{stage: "상세조회"}]}],
+    ["city", "네이버", {failed: 2, addressMissing: 2, note: "대전 전체 수집 완료 · 주소미확인 2건"}],
+    ["list", "공실박스", {manifest: 5, failed: 1, addressMissing: 2, clientAddressMissing: 2, diagnostics: [{stage: "목록조회"}]}]
+  ]) insert.run(id, source, "partial", JSON.stringify(totals), at, at, at);
+  const status = await handleCollectorAdminGet(env, {role: "admin"}, {action: "collectionStatus", date: "2026-09-14"});
+  const errors = Object.fromEntries(status.recent.map(item => [item.sessionId, item.failed]));
+  assert.deepEqual(errors, {detail: 1, city: 0, list: 1});
+  assert.equal(status.daySummary.totals.failed, 2);
+  assert.equal(status.daySummary.totals.legacyUnclassifiedFailures, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM collector_sessions WHERE json_extract(totals_json,'$.failureCount') IS NOT NULL").get().n, 0);
+});
 test("web counts map persisted observed/manifest fields and keep unknown distinct from zero", () => {
   assert.equal(normalizeCollectionCounts({observed: 123, created: 5}).found, 123);
   assert.equal(normalizeCollectionCounts({manifestCount: 456}).found, 456);
@@ -96,6 +149,18 @@ test("공실박스 client exclusions and server address holds do not consume ope
   assert.equal(result.addressDeferred, 22);
   assert.equal(result.failed, 4);
   assert.equal(result.requiredFieldExcluded, 3);
+});
+
+test("only overlapping server address rejections are subtracted from manifest failures", () => {
+  for (const source of ["네이버", "공실박스"]) {
+    const totals = {source, manifest: 120, failed: 3, addressMissing: 82, serverAddressMissing: 2,
+      clientAddressMissing: 80, serverFailureCountsComplete: true};
+    const row = normalizeCollectionCounts(totals);
+    assert.equal(row.failed, 1);
+    assert.equal(row.addressDeferred, 82);
+    assert.equal(normalizeCollectionCounts(row).failed, 1);
+    assert.equal(normalizeCollectionCounts({...totals, failureCount: 0}).failed, 0);
+  }
 });
 
 test("당근 주소 보류 pages by active same-market link, ignores later saves and allows owners and admins", async t => {

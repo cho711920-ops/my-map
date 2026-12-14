@@ -53,7 +53,7 @@
       var clean=sanitize(container.innerHTML),html=clean.innerHTML;
       if(html.length>512*1024){document.documentElement.dataset.queryPreviewCaptureV154='size';return null;}
       document.documentElement.dataset.queryPreviewCaptureV154='ready';
-      return {build:build,ids:ids,html:html,width:global.innerWidth,height:global.innerHeight,count:(global.visibleListItems||[]).length};
+      return {build:build,contactHintsV346:!value.packet.legacyContactHintsV346,ids:ids,html:html,width:global.innerWidth,height:global.innerHeight,count:(global.visibleListItems||[]).length};
     }catch{document.documentElement.dataset.queryPreviewCaptureV154='invalid';return null;}
   }
   function show(value,signature,current){
@@ -65,8 +65,19 @@
       var verified=validate(value);if(!verified||!value.preview.ids.length||value.preview.ids.some(function(id){return!verified.ids.has(id);}))return false;
       var clean=sanitize(value.preview.html),cards=Array.from(clean.content.children);
       if(cards.length!==value.preview.ids.length||cards.some(function(card,index){return!card.classList.contains('item')||card.dataset.propertyId!==value.preview.ids[index];}))return false;
+      // Keep the inert photos and layout, but do not replay pre-fix green buttons.
+      if(!value.preview.contactHintsV346)clean.content.querySelectorAll('.item-contact-button-v654.has-contacts').forEach(function(button){
+        button.classList.remove('has-contacts');button.removeAttribute('aria-label');
+      });
       cards.forEach(function(card){card.inert=true;card.setAttribute('data-query-preview-v154','');});
       var list=document.getElementById('list');if(!list||list.querySelector('.item')||!current())return false;
+      // Set priority before insertion so the browser starts the visible
+      // thumbnails first, even while the authenticated scripts are loading.
+      var firstImages=Array.from(clean.content.querySelectorAll('img[src]')).slice(0,6);
+      firstImages.forEach(function(img,index){
+        img.loading='eager';
+        if(index<2)img.fetchPriority='high';
+      });
       list.replaceChildren(clean.content);
       var title=document.getElementById('mapListTitleV1');if(title)title.textContent='매물 목록';
       var count=document.getElementById('mapListingCountValueV825');
@@ -75,8 +86,7 @@
       document.documentElement.classList.add('query-cache-preview-v154');
       document.documentElement.dataset.firstCachedPreviewMs=String(Math.round(global.performance?.now?.()||0));
       var account=owner(),fence=epoch();
-      Array.from(list.querySelectorAll('img[src]')).slice(0,6).forEach(function(img){
-        img.loading='eager';
+      firstImages.forEach(function(img){
         function decoded(){if(!document.documentElement.dataset.firstCachedPhotoMs&&current()&&account===owner()&&fence===epoch()&&
           img.isConnected&&img.complete&&img.naturalWidth>0&&img.getBoundingClientRect().height>0&&global.getComputedStyle(img).visibility==='visible')
           document.documentElement.dataset.firstCachedPhotoMs=String(Math.round(global.performance?.now?.()||0));}

@@ -70,7 +70,7 @@ test("secondary scripts preload together while execution remains ordered and ret
   let failSecond = true;
   const scripts = ["/first.js", "/second.js", "/third.js"].map((src) => ({ getAttribute() { return src; } }));
   const context = {
-    URL, Promise, AggregateError, deferredAuthenticatedAssetsPromise: null,
+    window: {}, URL, Promise, AggregateError, deferredAuthenticatedAssetsPromise: null,
     deferredAuthenticatedScripts: scripts, authenticatedScriptLoads: new Map(),
     document: { baseURI: "https://js-map.com/", head: { appendChild(link) { events.push("preload:" + link.href); } },
       createElement() { return { remove() { events.push("remove:" + this.href); } }; } },

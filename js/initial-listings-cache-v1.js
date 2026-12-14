@@ -120,6 +120,7 @@
     if (!savedAt) return null;
     return {
       schema: SCHEMA_VERSION,
+      contactHintsV346: true,
       cacheEpochV94: epochV94(),
       datasetScope: scopeV123(),
       snapshotRevision: String(unifiedResult.snapshotRevision || ""),
@@ -204,6 +205,9 @@
           if (settled) return;
           var valid = version === versionV94() && usable(request.result);
           if (valid) {
+            if (!request.result.contactHintsV346) request.result.items.forEach(function(item) {
+              if (typeof item?.contactListRaw === 'string' && item.contactListRaw.includes('removedTenantV255')) item.legacyContactHintsV346 = true;
+            });
             writtenEpochV94 = epochV94();
             writtenBaselinesV125[key] = String(request.result.baselineRevisionV125 || request.result.snapshotRevision || "");
             observedSavedAtV125[key] = Number(request.result.savedAt);

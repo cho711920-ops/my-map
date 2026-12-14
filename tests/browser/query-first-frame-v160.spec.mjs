@@ -108,7 +108,13 @@ for(const mode of ['lease','building_sale','land_sale'])test('v216 real authenti
     await page.reload({waitUntil:'domcontentloaded'});
     await expect(page.locator('#list .item[data-query-preview-v154]')).toHaveCount(1,{timeout:1000});
     await expect.poll(()=>page.evaluate(()=>window.__decodedFrameV216),{timeout:1000}).not.toBeNull();
-    const result=await page.evaluate(()=>({ms:__decodedFrameV216,reads:__largeFrameReadsV216,inert:document.querySelector('#wrap').inert}));
+    const result=await page.evaluate(async()=>{
+      const img=document.querySelector('#list [data-query-preview-v154] img');
+      await img.decode();
+      return {ms:__decodedFrameV216,reads:__largeFrameReadsV216,inert:document.querySelector('#wrap').inert,
+        ready:img.isConnected&&img.naturalWidth===320,priority:img.fetchPriority};
+    });
+    expect(result.ready).toBe(true);expect(result.priority).toBe('high');
     expect(result.ms).toBeLessThanOrEqual(1000);expect(result.reads).toBe(0);expect(result.inert).toBe(true);expect(fullReads).toBe(0);
     await test.info().attach('v216-'+mode+'-decoded-first-frame',{body:Buffer.from(JSON.stringify(result)),contentType:'application/json'});
   }finally{release();await context.unrouteAll({behavior:'ignoreErrors'});}

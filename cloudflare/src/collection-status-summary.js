@@ -8,11 +8,27 @@ export function normalizeNewSourceAdCounts(value = {}) {
     raw !== "" && typeof raw !== "boolean" && Number.isSafeInteger(Number(raw)) && Number(raw) >= 0;
   return { newSourceAds: reported ? Math.min(10000000, Number(raw)) : null, newSourceAdsReported: reported };
 }
-export function normalizeCollectionCounts(value = {}) {
+// A previous release recorded clientAddressMissing but omitted failureCount
+// when there was no write batch. Older, ambiguous receipts lack this proof.
+export function knownGongsilFailures(value) {
+  return value.serverFailureCountsComplete === true ||
+    (own(value, "clientAddressMissing") && !value.received && !value.writeTimingV64?.batches &&
+      value.serverFailureCountsComplete == null);
+}
+export function normalizeCollectionCounts(value = {}, source = value.source) {
   const foundKey = ["observed", "manifestCount", "found", "manifest"].find(key => own(value, key));
-  const addressDeferred = count(value.addressMissing ?? value.addressDeferred);
+  const separateGongsil = source === "공실박스" && knownGongsilFailures(value);
+  const addressDeferred = separateGongsil && !own(value, "failureCount")
+    ? count(value.clientAddressMissing) + count(value.serverAddressMissing)
+    : count(value.addressMissing ?? value.addressDeferred);
   const legacyFailed = count(value.legacyFailed ?? value.failed);
-  const failed = own(value, "failureCount") ? count(value.failureCount) : Math.max(0, legacyFailed - Math.min(legacyFailed, addressDeferred));
+  // Naver's manifest collector skips unaddressed ads before fetching/saving.
+  // Only server-side address rejections also entered its failed counter.
+  // Older city retries and Daangn include address holds in both counters.
+  const separateNaver = source === "네이버" && (count(value.manifest) > 0 || value.presenceScopeKind || value.automationRunId ||
+    (Array.isArray(value.diagnostics) && value.diagnostics.some(row => row?.stage === "상세조회")));
+  const overlap = separateNaver || separateGongsil ? count(value.serverAddressMissing) : addressDeferred;
+  const failed = own(value, "failureCount") ? count(value.failureCount) : Math.max(0, legacyFailed - overlap);
   const excluded = Math.max(0, count(value.requiredFieldRejected) - count(value.clientAddressMissing ?? addressDeferred));
   return { ...value, found: foundKey ? count(value[foundKey]) : null, foundKnown: Boolean(foundKey),
     ...normalizeNewSourceAdCounts(value),

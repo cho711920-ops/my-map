@@ -39,7 +39,14 @@
   function overlaySourcesV225(rows){
     sourceChangesV225.forEach(function(change){if(change.lockOnly||change.account!==owner()||change.signature!==JSON.stringify(spec()))return;
       var replacements=new Map(change.rows.map(function(row){return[String(row.propertyId),row];})),extra=change.rows.filter(function(row){return !change.ids.includes(String(row.propertyId));}),inserted=false;
-      rows=rows.flatMap(function(row){if(!change.ids.includes(String(row.propertyId)))return[row];var next=replacements.has(String(row.propertyId))?[replacements.get(String(row.propertyId))]:[];if(!inserted){inserted=true;next=next.concat(extra);}return next;});
+      var affected=new Set(change.ids),next=[];
+      rows.forEach(function(row){
+        var id=String(row.propertyId);
+        if(!affected.has(id)){next.push(row);return;}
+        if(replacements.has(id))next.push(replacements.get(id));
+        if(!inserted){inserted=true;next.push.apply(next,extra);}
+      });
+      rows=next;
     });return rows;
   }
   function beginPropertyEditV225(item,updated,fields){
@@ -94,6 +101,13 @@
       canonical.state===change.state&&global.listingHoldReasonV327(canonical)===change.holdReason&&
       global.listingHoldNotePresentV333(canonical)===change.holdNotePresent)){stateChangesV225.delete(String(row.propertyId));return row;}
     return Object.assign({},row,{state:change.state,holdReason:change.holdReason,holdNotePresent:change.holdNotePresent});
+  }
+  // A single action can rebuild the list, map and cache targets in one turn.
+  // Coalesce their scheduled badge scans; keep the immediate paint on edits.
+  var pendingFrameV225=null;
+  function scheduleStatePendingV225(){
+    if(pendingFrameV225!==null)return;
+    pendingFrameV225=requestAnimationFrame(function(){pendingFrameV225=null;paintStatePendingV225();});
   }
   function paintStatePendingV225(){
     document.querySelectorAll('#list .item[data-property-id]').forEach(function(card){
@@ -249,13 +263,21 @@
   function localRows(view,options){
     options=options||{};
     var rows=view?.rows||[],allowed=null;
-    if(confirmed.size)rows=rows.flatMap(function(row){
-      if(!confirmed.has(row.propertyId))return[row];
-      var current=master(row.propertyId);return current?global.getFilteredItems({items:[current],queryLegacyV152:true,ignoreMapBounds:true,includeUnlocated:true}):[row];
-    });
-    rows=overlaySourcesV225(rows.map(overlayStateV225));requestAnimationFrame(paintStatePendingV225);
+    if(confirmed.size){
+      var projected=[];
+      rows.forEach(function(row){
+        var current=confirmed.has(row.propertyId)&&master(row.propertyId);
+        if(!current){projected.push(row);return;}
+        var selected=global.getFilteredItems({items:[current],queryLegacyV152:true,ignoreMapBounds:true,includeUnlocated:true});
+        selected.forEach(function(value){projected.push(value);});
+      });
+      rows=projected;
+    }
+    if(stateChangesV225.size)rows=rows.map(overlayStateV225);
+    if(sourceChangesV225.size)rows=overlaySourcesV225(rows);
+    scheduleStatePendingV225();
     var availability=options.availabilityView||(options.ignoreDone?'all':view?.spec?.doneOnly?'completed':view?.spec?.hideDone===false?'all':'active');
-    if(availability==='active')rows=rows.filter(function(row){var change=stateChangesV225.get(String(row.propertyId));return !(change?.account===owner()&&change.state==='계약완료');});
+    if(stateChangesV225.size&&availability==='active')rows=rows.filter(function(row){var change=stateChangesV225.get(String(row.propertyId));return !(change?.account===owner()&&change.state==='계약완료');});
     if(Array.isArray(options.items)){
       allowed=new Set();options.items.forEach(function(item){(item.wholeBuildingMembersV55||[item.propertyId]).forEach(function(id){allowed.add(String(id));});});
       sourceChangesV225.forEach(function(change){if(change.account===owner()&&change.signature===view.signature&&change.ids.some(function(id){return allowed.has(id);}))change.rows.forEach(function(row){if(!change.ids.includes(String(row.propertyId)))allowed.add(String(row.propertyId));});});
@@ -266,9 +288,16 @@
       queryResortV152:confirmed.size>0||view?.overridden===true||String(document.getElementById('sortFilter')?.value||'latest')!=='latest',availabilityView:options.availabilityView||
         (view?.spec?.doneOnly?'completed':view?.spec?.hideDone===false?'all':'active')}));
   }
-  function idsFor(items){var ids=[];items.filter(function(item){return !sourcePreviewV225(item);}).forEach(function(item){(item.wholeBuildingMembersV55||[item.propertyId]).forEach(function(id){
-    id=String(id);if(id&&!previewIdsV225.has(id)&&ids.indexOf(id)<0)ids.push(id);
-  });});return ids;}
+  function idsFor(items){
+    var ids=new Set();
+    items.forEach(function(item){
+      if(sourcePreviewV225(item))return;
+      (item.wholeBuildingMembersV55||[item.propertyId]).forEach(function(id){
+        id=String(id);if(id&&!previewIdsV225.has(id))ids.add(id);
+      });
+    });
+    return Array.from(ids);
+  }
   function initialIds(view){return idsFor(listTargets(localRows(view)));}
   function displaySizeV279(){return global.getListViewportChunkSizeV279?.()||global.getListRenderChunkSize();}
   function readOnlyCardViewV220(view){var packet=view?.packet;return packet?.cardProjectionV157===true&&
@@ -292,11 +321,11 @@
       if(current?.signature===signature&&ownedPacketV193(current.packet))saved={account:account,signature:signature,packet:current.packet,
         cacheEpochV152:current.packet.clientCacheEpochV152,numericFenceV216:current.packet.numericFenceV216};
       else saved=initialCacheWarm?.account===account&&initialCacheWarm.signature===signature?await initialCacheWarm.promise:await cache.read(account,signature);
-      if(saved?.account!==account||saved.signature!==signature||!saved.packet?.fields?.includes('thumbnailV8'))saved=null;
+      if(saved?.account!==account||saved.signature!==signature||!saved.packet?.fields?.includes('thumbnailV8')||saved.packet.legacyContactHintsV346)saved=null;
       if(saved){
         // Restore the small navigation packet first. The advertisement catalog
         // is a separate atomic cache entry and never gates the cached first paint.
-        global.JSQueryCollectionV152.decode(saved.packet);
+        global.JSQueryCollectionV152.validate(saved.packet);
       }
     }catch{saved=null;}
     if(account!==owner()||epoch!==storageEpoch())throw new Error('목록 준비 중 저장 상태가 변경되었습니다.');
@@ -386,7 +415,7 @@
     // A prepared-only miss cannot start a full source reconstruction.
     var compact=global.JSDataAccessV6.read('listingQuery',{spec:signature,prepared:'238'},{cache:'no-store',signal:abort.signal,priority:'high'}).then(function(packet){
       if(account!==owner()||fence!==storageEpoch()||signature!==JSON.stringify(spec()))throw Object.assign(Error('이전 필터 응답을 취소했습니다.'),{name:'AbortError'});
-      global.JSQueryCollectionV152.decode(packet);
+      global.JSQueryCollectionV152.validate(packet);
       if(packet.recentQueryBaseV154||packet.perPropertyOverridesV152)throw Error('필터 최신 응답을 확인하지 못했습니다.');
       document.documentElement.dataset.queryFilterPreparedV238='hit';return packet;
     });
@@ -418,7 +447,7 @@
     }
     if(!base)base=await remoteQuery(baseSpec);
     if(base.recentQueryBaseV154||base.perPropertyOverridesV152)throw Error('필터의 최신 전체 기준을 확인하지 못했습니다.');
-    global.JSQueryCollectionV152.decode(base);
+    global.JSQueryCollectionV152.validate(base);
     if(!base.numericCatalogV177&&!base.numericCatalogDeferredV217&&!base.numericStoredV216)return remoteQuery(value);
     var packet;
     try{packet=await catalogPacketForV232(base,baseSpec);}
@@ -427,7 +456,7 @@
       if(account!==owner()||fence!==storageEpoch()||JSON.stringify(value)!==JSON.stringify(spec()))throw Object.assign(Error('이전 필터 준비를 취소했습니다.'),{name:'AbortError'});
       // The catalog and navigation may straddle a real collection/save revision.
       // Rebase once; never relabel the older rows or weaken per-master checks.
-      base=await remoteQuery(baseSpec);global.JSQueryCollectionV152.decode(base);
+      base=await remoteQuery(baseSpec);global.JSQueryCollectionV152.validate(base);
       if(base.recentQueryBaseV154||base.perPropertyOverridesV152)throw error;
       packet=await catalogPacketForV232(base,baseSpec);
     }
@@ -483,7 +512,7 @@
         // matches the separately prepared catalog. Re-read the complete
         // navigation without a conditional cache before certifying any row.
         var fresh=await global.JSDataAccessV6.read('listingQuery',{spec:baseSignature,navigation:'228'},{cache:'no-store',signal:projectionControllerV228.signal,priority:'low'});
-        global.JSQueryCollectionV152.decode(fresh);
+        global.JSQueryCollectionV152.validate(fresh);
         if(!eligible()||fresh.revision!==view.revision||fresh.recentQueryBaseV154||fresh.perPropertyOverridesV152)throw error;
         var result=await catalogPacketForV232(fresh,baseSpec,true);deferred=false;recoveredBasisV291=true;return result;
       }}
@@ -606,11 +635,11 @@
     return (async function(){try{
       var ids=await readKeywordIdsV315(value,revision,job.controller.signal);
       if(account!==owner()||fence!==storageEpoch()||signature!==JSON.stringify(spec())||numericCatalogV177!==saved||controller?.snapshot()?.revision!==revision)throw new DOMException('Search changed','AbortError');
-      var expected=new Map(saved.prepared.rows.map(function(row){return[row.propertyId,row.sourceSnapshotKey];})),seen=new Set(),memos=new Map(),repairs=[];
+      var expected=saved.prepared.byId,seen=new Set(),memos=new Map(),repairs=[];
       ids.forEach(function(row){
         if(!Array.isArray(row)||row.length!==3||typeof row[0]!=='string'||!row[0]||seen.has(row[0])||!/^sha256-v1:[a-f0-9]{64}$/.test(row[1])||!Number.isSafeInteger(row[2])||row[2]<0||row[2]>=Math.pow(2,terms.length))throw Error('Invalid search identity');
         seen.add(row[0]);if(!expected.has(row[0]))return;
-        if(expected.get(row[0])!==row[1]){repairs.push(row[0]);return;}
+        if(expected.get(row[0]).sourceSnapshotKey!==row[1]){repairs.push(row[0]);return;}
         memos.set(row[0],terms.filter(function(term,index){return (row[2]>>>index)&1;}).join(' '));
       });
       if(repairs.length>1024)throw Error('Search repair bound');
@@ -711,7 +740,7 @@
     var base=baseSpecV232(value),key=JSON.stringify(base),packet=baseViews.get(key),recent=false;
     if(!ownedPacketV193(packet)||packet.revision!==controller?.snapshot()?.revision){
       packet=await remoteQuery(base);
-      global.JSQueryCollectionV152.decode(packet);if(queryOwnerV193===owner()&&queryFenceV193===storageEpoch())rememberBase(key,packet);
+      global.JSQueryCollectionV152.validate(packet);if(queryOwnerV193===owner()&&queryFenceV193===storageEpoch())rememberBase(key,packet);
     }else recent=!current?.fresh||current.overridden===true;
     var addressIndex=packet.fields.indexOf('address');
     if(addressIndex<0)throw new Error('목록의 지번 항목이 없습니다.');
@@ -781,6 +810,32 @@
   function parcelCacheV193(value){
     return !String(value.filters?.keyword||'').split(',').some(function(group){return /^\d+-\d+$/.test(group.replace(/\s+/g,''));});
   }
+  function migrateContactHintsV346(value){
+    // A pre-fix snapshot has the same revision. Paint its rows and photos
+    // immediately but do not ask for an unchanged delta using its phone flags.
+    var packet=value?.packet;
+    if(value?.contactHintsV346||!Array.isArray(packet?.fields)||!Array.isArray(packet.rows))return value;
+    packet.legacyContactHintsV346=true;
+    var at=packet.fields.indexOf('displayValuePresence');
+    if(at>=0)packet.rows.forEach(function(row){if(row?.[at]?.contactsV224===true)delete row[at].contactsV224;});
+    discardLegacyContactPointsV346(value);
+    packet.numericStoredV216=false;
+    return value;
+  }
+  function hasRemovedTenantV346(row){
+    var contacts=row?.contacts_json;
+    if(typeof contacts==='string'){
+      if(!contacts.includes('removedTenantV255'))return false;
+      try{contacts=JSON.parse(contacts);}catch{return true;}
+    }
+    return Array.isArray(contacts)&&contacts.some(function(contact){return contact?.removedTenantV255===true;});
+  }
+  function discardLegacyContactPointsV346(value){
+    // A matching source proof does not certify the old linked-contact count.
+    // Keep the navigation rows and photos. Rehydrate only affected masters.
+    if(!value.contactHintsV346&&Array.isArray(value.points))
+      value.points=value.points.filter(function(point){return !hasRemovedTenantV346(point?.row);});
+  }
   async function cachedCatalogV216(value,account,signature){
     if(!value.packet?.numericStoredV216||value.packet.numericCatalogV177)return value;
     var database=await db();if(!database)return value;
@@ -788,7 +843,7 @@
       var tx=database.transaction('views','readonly'),read=tx.objectStore('views').get(cacheKey(account,signature)+'|numeric-v216');
       read.onsuccess=function(){resolve(read.result);};read.onerror=tx.onabort=function(){resolve(null);};
     });
-    if(account!==owner()||value.cacheEpochV152!==storageEpoch()||stored?.account!==account||stored.signature!==signature||
+    if(account!==owner()||value.cacheEpochV152!==storageEpoch()||!stored?.contactHintsV346||stored.account!==account||stored.signature!==signature||
       stored.cacheEpochV152!==(value.numericFenceV216??value.packet.numericFenceV216??value.cacheEpochV152)||stored.revision!==value.packet.revision||
       stored.fields&&JSON.stringify(stored.fields)!==JSON.stringify(value.packet.fields))return value;
     return Object.assign({},value,{packet:Object.assign({},value.packet,{numericCatalogV177:stored.catalog})});
@@ -811,7 +866,7 @@
       return new Promise(function(resolve){var tx=database.transaction('views','readonly'),request=tx.objectStore('views').get(key),finished=false;
         var timer=setTimeout(function(){finish(null);},500);
         function finish(value){if(finished)return;finished=true;clearTimeout(timer);resolve(value);}
-        function accept(value){finish(value&&value.signature===signature&&value.cacheEpochV152===storageEpoch()&&(JSON.parse(signature).mode!=="building_sale"||value.saleProjectionV184===184)&&(parcelCacheV193(JSON.parse(signature))||value.parcelSearchV193===193&&value.parcelSearchV244===244)?value:null);}
+        function accept(value){finish(value&&value.signature===signature&&value.cacheEpochV152===storageEpoch()&&(JSON.parse(signature).mode!=="building_sale"||value.saleProjectionV184===184)&&(parcelCacheV193(JSON.parse(signature))||value.parcelSearchV193===193&&value.parcelSearchV244===244)?migrateContactHintsV346(value):null);}
         request.onsuccess=function(){if(!request.result&&key.includes('|availability-')){var old=tx.objectStore('views').get(account+'|'+JSON.parse(signature).mode+'|filtered');old.onsuccess=function(){accept(old.result);};old.onerror=function(){finish(null);};}else accept(request.result);};request.onerror=function(){finish(null);};tx.onabort=function(){finish(null);};});},
     write:async function(account,value,current,settings){var database=await db();if(!database||!current()||owner()!==account)return false;
       value.preview=settings?.preview===false?null:global.JSQueryPreviewV154?.capture(value)||null;
@@ -821,18 +876,19 @@
       var key=cacheKey(account,value.signature);
       return new Promise(function(resolve){var tx=database.transaction('views','readwrite');
         value.cacheEpochV152=value.packet.clientCacheEpochV152;value.saleProjectionV184=184;value.parcelSearchV193=193;value.parcelSearchV244=244;
+        value.contactHintsV346=!value.packet.legacyContactHintsV346;
         if(!current()||owner()!==account||value.cacheEpochV152!==storageEpoch()){tx.abort();resolve(false);return;}
         var store=tx.objectStore('views'),catalog=value.packet.numericCatalogV177;
         function writeNavigation(stored){
           if(!current()||owner()!==account||value.cacheEpochV152!==storageEpoch()){tx.abort();return;}
-          var retained=!!catalog||stored?.account===account&&stored.signature===value.signature&&stored.revision===value.packet.revision&&
+          var retained=!!catalog||stored?.contactHintsV346===true&&stored.account===account&&stored.signature===value.signature&&stored.revision===value.packet.revision&&
             stored.cacheEpochV152===value.cacheEpochV152&&JSON.stringify(stored.fields)===JSON.stringify(value.packet.fields);
           if(!retained)store.delete(key+'|numeric-v216');
           store.put(Object.assign({},value,{numericFenceV216:value.cacheEpochV152,
             packet:Object.assign({},value.packet,{numericCatalogV177:undefined,numericStoredV216:retained,numericFenceV216:value.cacheEpochV152})}),key);
         }
         if(catalog){store.put({account:account,signature:value.signature,cacheEpochV152:value.cacheEpochV152,fields:value.packet.fields,
-          revision:value.packet.revision,catalog:catalog},key+'|numeric-v216');writeNavigation(null);}
+          revision:value.packet.revision,catalog:catalog,contactHintsV346:value.contactHintsV346},key+'|numeric-v216');writeNavigation(null);}
         else{var previous=store.get(key+'|numeric-v216');previous.onsuccess=function(){writeNavigation(previous.result);};}
         var frame=settings?.preview===false?null:global.JSQueryPreviewV154?.compact(value);
         if(frame&&!key.endsWith('|filtered')&&!key.includes('|availability-'))store.put(frame,key+'|first-frame-v216');
@@ -847,8 +903,10 @@
               packet:Object.assign({},view.packet,{numericCatalogV177:undefined}),points:[],preview:null,savedAt:Date.now(),
               cacheEpochV152:storageEpoch(),saleProjectionV184:184,parcelSearchV193:193,parcelSearchV244:244};
           }
+          discardLegacyContactPointsV346(value);
+          value.contactHintsV346=!view.packet.legacyContactHintsV346;
           store.put({account:account,signature:view.signature,cacheEpochV152:storageEpoch(),fields:view.packet.fields,
-            revision:view.revision,catalog:view.packet.numericCatalogV177},key+'|numeric-v216');
+            revision:view.revision,catalog:view.packet.numericCatalogV177,contactHintsV346:value.contactHintsV346},key+'|numeric-v216');
           value.packet.numericStoredV216=true;value.numericFenceV216=storageEpoch();store.put(value,key);
         };
         tx.oncomplete=function(){resolve(true);};tx.onerror=tx.onabort=function(){resolve(false);};});},
@@ -1037,6 +1095,7 @@
     return new Promise(function(resolve,reject){var tx=database.transaction('views','readonly'),read=tx.objectStore('views').get(detailKeyV232(entry.account,id));
       read.onsuccess=function(){var saved=read.result;
         if(!detailCurrentV232(entry,id)||!controller.snapshot().fresh||controller.snapshot().overridden||saved?.account!==entry.account||saved.fence!==entry.fence||saved.proof!==entry.proof||saved.id!==id)return reject(Error('상세 저장 기준 다름'));
+        if(!saved.contactHintsV346&&Array.isArray(saved.result?.items)&&saved.result.items.some(hasRemovedTenantV346))return reject(Error('상세 저장 기준 다름'));
         try{global.JSQueryCollectionV152.combine([saved.result],new Map([[id,entry.proof]]));resolve(saved.result);}catch(error){reject(error);}
       };read.onerror=tx.onabort=function(){reject(Error('상세 저장소 확인 실패'));};});
   })]);}
@@ -1047,7 +1106,7 @@
     if(result.items?.[0]?.source_snapshot_key!==entry.proof||JSON.stringify(result).length>262144)return;
     db().then(function(database){if(!database||!detailCurrentV232(entry,id))return;
       var tx=database.transaction('views','readwrite'),store=tx.objectStore('views'),key=detailKeyV232(entry.account,id);
-      store.put({account:entry.account,fence:entry.fence,id:id,proof:entry.proof,result:result},key);
+      store.put({account:entry.account,fence:entry.fence,id:id,proof:entry.proof,contactHintsV346:true,result:result},key);
       var keys=store.getAllKeys();keys.onsuccess=function(){var own=keys.result.filter(function(value){return String(value).startsWith(entry.account+'|detail-v232|');});own.filter(function(value){return value!==key;}).slice(0,Math.max(0,own.length-24)).forEach(function(value){store.delete(value);});};
     }).catch(function(){});
   }

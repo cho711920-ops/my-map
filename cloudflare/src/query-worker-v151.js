@@ -19,8 +19,8 @@ import {preparedNavigationV228} from './query-navigation-v228.js';
 import {getLeasePresetV309,leasePresetKeyV309,nextLeasePresetV309,storeLeasePresetV309} from './query-lease-presets-v309.js';
 
 const REVISION='api-cache/revision/listings.json';
-const KEYS={lease:['api-cache/d1-sheet-lease-v133-critical.csv','api-cache/query-metadata-v152-lease.json'],
-  all:['api-cache/query-sheet-sales-v184.csv','api-cache/query-metadata-sales-v184.json']};
+const KEYS={lease:['api-cache/d1-sheet-lease-v133-critical.csv','api-cache/query-metadata-v346-lease.json'],
+  all:['api-cache/query-sheet-sales-v184.csv','api-cache/query-metadata-sales-v346.json']};
 const INPUTS=new Set(['keyword','typeFilter','sourceFilter','floorQuickFilter','brokerageFeeFilter','sortFilter','industryFilter',
   'minDeposit','maxDeposit','minRent','maxRent','minPremium','maxPremium','minArea','maxArea','minFloor','maxFloor',
   'saleLandMin','saleLandMax','saleGrossMin','saleGrossMax','saleYieldMin','saleYieldMax','saleUnitPriceMin','saleUnitPriceMax',
@@ -582,7 +582,7 @@ export async function privateListingQueryV151(request,env,context) {
     const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(spec))));
     const hash=Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('');
     const bareParcel=String(spec.filters.keyword||'').split(',').some(group=>/^\d+-\d+$/.test(group.replace(/\s+/g,'')));
-    customCache={key:'api-cache/query-custom-v310-'+(bareParcel?'parcel-':'')+spec.mode+'-'+(digest[0]%4)+'.json',hash};
+    customCache={key:'api-cache/query-custom-v346-'+(bareParcel?'parcel-':'')+spec.mode+'-'+(digest[0]%4)+'.json',hash};
     const cached=await env.MEDIA.get(customCache.key);
     if(cached?.customMetadata?.revision===state.revision&&cached.customMetadata?.queryHash===hash){
       // Compatible pre-v220 cached results also need the preparation signal.

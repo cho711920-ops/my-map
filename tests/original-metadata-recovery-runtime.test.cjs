@@ -6,10 +6,10 @@ const vm = require("node:vm");
 const mapSource = fs.readFileSync("js/map.js", "utf8");
 const unifiedSource = fs.readFileSync("js/unified-listings-v8.js", "utf8");
 const proof = value => "sha256-v1:" + String(value).padStart(64, "0");
-function functionSource(name) {
-  const start = mapSource.indexOf("function " + name + "(");
+function functionSource(name, source = mapSource) {
+  const start = source.indexOf("function " + name + "(");
   assert.ok(start >= 0, name);
-  return mapSource.slice(start, mapSource.indexOf("\n}", start) + 2);
+  return source.slice(start, source.indexOf("\n}", start) + 2);
 }
 function deferred() {
   let resolve, reject;
@@ -68,6 +68,7 @@ function harness() {
   context.window = context;
   vm.createContext(context);
   vm.runInContext(unifiedSource, context);
+  vm.runInContext(functionSource("applyPassiveListingFilterV345", fs.readFileSync("js/script.js", "utf8")), context);
   for (const name of ["compatibleOriginalsResultV1", "originalMetadataMutationPendingV1",
     "refreshScopedOriginalsV1", "refreshOriginalMetadataPresentationV1", "recoverOriginalMetadataV1"]) {
     vm.runInContext(functionSource(name), context);

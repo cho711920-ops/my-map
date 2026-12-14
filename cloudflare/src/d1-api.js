@@ -566,6 +566,39 @@ function originalLandMetadataSql() {
   ) ELSE '{}' END`;
 }
 
+// Keep the common normalized path cheap. Older rows can have formatting in
+// either column. Ignore punctuation, but never extract digits from a token.
+function contactDigitsSql(value) {
+  return `replace(replace(replace(replace(replace(${value},'-',''),' ',''),'(',''),')',''),'.','')`;
+}
+function validContactDigitsSql(value) {
+  return `CASE WHEN ${value} NOT GLOB '*[^0-9]*' AND CASE length(${value})
+    WHEN 9 THEN ${value} LIKE '02%' WHEN 10 THEN ${value} LIKE '0%' WHEN 11 THEN ${value} LIKE '010%'
+    END THEN ${value} END`;
+}
+const linkedContactDigitsSql = `COALESCE(${validContactDigitsSql("c.normalized_phone")},
+  ${validContactDigitsSql(contactDigitsSql("c.normalized_phone"))},
+  ${validContactDigitsSql(contactDigitsSql("c.phone"))})`;
+
+// Per-master removals leave the original contact untouched. Apply the same
+// rule before counting and before returning linked contacts. Only open JSON
+// for parents with removal markers. A separately recorded owner still counts
+// even if the owner and the removed tenant shared a number (see V255).
+const visibleLinkedContactSql = `NOT EXISTS (
+  SELECT 1 FROM listings contact_parent
+  WHERE contact_parent.id=c.listing_id
+    AND CASE WHEN instr(contact_parent.contacts_json,'removedTenantV255')>0 THEN
+    rtrim(replace(trim(COALESCE(c.role,'')),' ',''),'님') NOT IN (
+      '임대인','임','주인','건물주','소유자','주','사장','남성','남자','남','사모','여성','여자','여',
+      '관리업체','관리소장','관리인','관리실','관리자','관리','관','가족','가','부동산','중개사','중개','부')
+    AND EXISTS (
+      SELECT 1 FROM json_each(CASE WHEN json_valid(contact_parent.contacts_json) THEN contact_parent.contacts_json ELSE '[]' END) removed
+      WHERE removed.type='object' AND json_type(removed.value,'$.removedTenantV255')='true'
+        AND ${contactDigitsSql("COALESCE(NULLIF(json_extract(removed.value,'$.phone'),''),json_extract(removed.value,'$.number'))")}
+          = ${linkedContactDigitsSql}
+    ) END
+)`;
+
 async function unifiedListings(env, listingIds = null, onReadPage = null, deferPhotoLists = false, leaseOnly = false, saleOnlyV152 = false) {
   const scopedIds = Array.isArray(listingIds) ? [...new Set(listingIds)] : null;
   if (scopedIds && !scopedIds.length) return { ok: true, version: 2, format: "compact-v2", fields: UNIFIED_FIELDS,
@@ -589,10 +622,8 @@ async function unifiedListings(env, listingIds = null, onReadPage = null, deferP
       CASE WHEN source='공실박스' THEN json_extract(raw_json, '$.list.Photos') END AS gongsil_photos_json,
       CASE WHEN source='공실박스' THEN (SELECT COUNT(*) FROM listing_contacts c
         WHERE c.source_id=listing_sources.id AND c.listing_id=listing_sources.listing_id AND c.status<>'deleted'
-          AND c.normalized_phone NOT GLOB '*[^0-9]*'
-          AND ((length(c.normalized_phone)=9 AND c.normalized_phone LIKE '02%')
-            OR (length(c.normalized_phone)=10 AND c.normalized_phone LIKE '0%')
-            OR (length(c.normalized_phone)=11 AND c.normalized_phone LIKE '010%'))) END AS valid_contact_count,
+          AND ${linkedContactDigitsSql} IS NOT NULL
+          AND ${visibleLinkedContactSql}) END AS valid_contact_count,
       CASE WHEN json_extract(list_snapshot_json, '$.tradeType')='sale' THEN
         COALESCE(json_extract(raw_json, '$.saleRaw.detailInfo.spaceInfo.floorInfo'), json_extract(raw_json, '$.saleRaw.spaceInfo.floorInfo')) END AS naver_floor_info_json,
       CASE WHEN json_extract(list_snapshot_json, '$.tradeType')='sale' THEN ${originalSaleMeasurementsSql()} END AS sale_measurements_json,
@@ -928,10 +959,25 @@ async function listingPhotos(env, propertyId, originalId) {
 }
 
 async function listingContacts(env, propertyId) {
-  const result = await env.DB.prepare(`SELECT c.id, c.role, c.name, c.phone, c.normalized_phone, c.status,
+  if (!propertyId || propertyId.length > 100) {
+    return { ok: true, action: "unifiedListingContacts", propertyId: "", contactCount: 0, contacts: [] };
+  }
+  // Old clients send either ID. Resolve both indexed keys in the same read.
+  // Even a deleted or blocked second match makes an unverified ID ambiguous.
+  return linkedListingContacts(env, propertyId, false);
+}
+
+async function linkedListingContacts(env, propertyId, verifiedInternalId) {
+  const scope = verifiedInternalId
+    ? "WHERE c.listing_id = ?1 AND c.status <> 'deleted'"
+    : `WHERE c.listing_id = (SELECT MIN(id) FROM listings
+        WHERE (property_id=?1 AND property_id<>'') OR id=?1
+        HAVING COUNT(*)=1 AND MIN(status)<>'deleted') AND c.status <> 'deleted'`;
+  const result = await env.DB.prepare(`SELECT c.id, c.role, c.name, ${linkedContactDigitsSql} AS linked_phone, c.status,
     c.first_seen_at, c.last_seen_at FROM listing_contacts c
     JOIN listing_sources s ON s.id = c.source_id
-    WHERE c.listing_id = ?1 AND c.status <> 'deleted' AND s.source = '공실박스' AND s.listing_id=c.listing_id
+    ${scope} AND s.source = '공실박스' AND s.listing_id=c.listing_id
+      AND ${visibleLinkedContactSql}
       AND NOT EXISTS (
         SELECT 1 FROM listing_data_quality_holds quality_hold
         WHERE quality_hold.listing_id = c.listing_id
@@ -939,7 +985,7 @@ async function listingContacts(env, propertyId) {
       )
     ORDER BY c.rowid`).bind(propertyId).all();
   const contacts = (result?.results || []).flatMap((row) => {
-    const phone = normalizeMemoContactPhone(row.normalized_phone) || normalizeMemoContactPhone(row.phone);
+    const phone = normalizeMemoContactPhone(row.linked_phone);
     if (!phone) return [];
     return [{
       id: row.id, role: row.role, name: row.name, phone, normalizedPhone: phone.replace(/\D/g, ""),
@@ -972,7 +1018,7 @@ export async function listingContactCardV171(env, propertyId, expectedProof) {
     return items[0];
   }
   const row = await read();
-  const [linked, manual] = await Promise.all([listingContacts(env, row.id), loadManualRepresentativeFields(env, [row.id])]);
+  const [linked, manual] = await Promise.all([linkedListingContacts(env, row.id, true), loadManualRepresentativeFields(env, [row.id])]);
   await read(); // A save/source transition during the read must not publish mixed phones.
   return {...linked, propertyId, cardV171: {
     propertyId, sourceSnapshotKey: row.source_snapshot_key, name: row.title, address: row.address, room: row.room,
@@ -993,15 +1039,15 @@ export function tellContactSearchPatterns(query) {
 
 async function tellContacts(env, query) {
   const search = tellContactSearchPatterns(query);
-  const providerResult = await env.DB.prepare(`SELECT c.id, c.listing_id, c.role, c.name, c.phone,
+  const providerResult = await env.DB.prepare(`SELECT c.id, c.listing_id, c.role, c.name, c.phone, c.normalized_phone,
       l.title, l.address, l.room
     FROM listing_contacts c JOIN listings l ON l.id = c.listing_id
-    JOIN listing_sources s ON s.id = c.source_id
+    JOIN listing_sources s ON s.id = c.source_id AND s.listing_id=c.listing_id
     WHERE c.status <> 'deleted' AND s.source = '공실박스' AND (
       c.phone LIKE ?1 OR c.normalized_phone LIKE ?1 OR c.name LIKE ?1 OR
       l.title LIKE ?1 OR l.address LIKE ?1 OR l.room LIKE ?1 OR
       REPLACE(l.address, ' ', '') LIKE ?2
-    ) AND NOT EXISTS (
+    ) AND ${visibleLinkedContactSql} AND NOT EXISTS (
       SELECT 1 FROM listing_data_quality_holds quality_hold
       WHERE quality_hold.listing_id = c.listing_id
         AND quality_hold.state = 'open' AND quality_hold.blocks_publication = 1
@@ -1652,7 +1698,7 @@ export async function handleD1GetAction(env, user, query, options = {}) {
       }
       return listingContactCardV171(env, clean(query.propertyId), clean(query.proof));
     }
-    return listingContacts(env, clean(query.propertyId).slice(0, 100));
+    return listingContacts(env, clean(query.propertyId));
   }
   if (action === "tellContacts") return tellContacts(env, query.query);
   if (action === "geocodeCache") return geocodeCache(env);

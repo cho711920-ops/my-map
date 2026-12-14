@@ -169,6 +169,82 @@ test("phone card is exact-ID, proof-checked, small, read-only and retains manual
   }finally{sqlite.close();}
 });
 
+test("linked contacts resolve unique public or internal IDs, never an ambiguous unverified ID", async () => {
+  const {sqlite,env}=database(), plans=[], prepare=env.DB.prepare;
+  const linked=(propertyId)=>handleD1GetAction(env,{},{action:'unifiedListingContacts',propertyId});
+  try {
+    sqlite.exec(`CREATE INDEX idx_listing_contacts_listing ON listing_contacts(listing_id,status);
+      UPDATE listings SET property_id='PUBLIC-visible' WHERE id='P-visible';`);
+    env.DB.prepare=sql=>{
+      const statement=prepare(sql), bind=statement.bind;
+      statement.bind=function(...args){
+        if(sql.includes('FROM listing_contacts c'))plans.push(sqlite.prepare('EXPLAIN QUERY PLAN '+sql).all(...args).map(row=>row.detail));
+        return bind.apply(this,args);
+      };
+      return statement;
+    };
+    for (const propertyId of ['PUBLIC-visible','P-visible']) {
+      const result=await linked(propertyId);
+      assert.equal(result.propertyId,propertyId);
+      assert.deepEqual(result.contacts.map(c=>c.id),['C-P-visible']);
+    }
+    assert.equal(plans.length,2);
+    for(const plan of plans){
+      assert.ok(plan.some(line=>line.includes('SEARCH listings USING INDEX idx_listings_property_id')));
+      assert.ok(plan.some(line=>line.includes('SEARCH c USING INDEX idx_listing_contacts_listing')));
+      assert.ok(!plan.some(line=>line.startsWith('SCAN listings')));
+    }
+    sqlite.exec("UPDATE listings SET property_id='P-visible' WHERE id='P-resolved'");
+    assert.deepEqual((await linked('P-visible')).contacts,[]);
+    const changes=await handleD1GetAction(env,{},{action:'listingChanges',ids:'PUBLIC-visible'});
+    const card=await handleD1GetAction(env,{},{action:'unifiedListingContacts',card:'171',
+      propertyId:'PUBLIC-visible',proof:changes.items[0].source_snapshot_key});
+    assert.deepEqual(card.contacts.map(c=>c.id),['C-P-visible'],'verified internal ID must not be reinterpreted');
+    sqlite.exec("UPDATE listings SET status='deleted' WHERE id='P-visible'");
+    assert.deepEqual((await linked('PUBLIC-visible')).contacts,[]);
+    assert.deepEqual((await linked('P-visible')).contacts,[]);
+    const longId='A'.repeat(100);
+    sqlite.prepare("UPDATE listings SET property_id=? WHERE id='P-resolved'").run(longId);
+    assert.deepEqual((await linked(longId+'X')).contacts,[],'never truncate to another master');
+  } finally {sqlite.close();}
+});
+
+test("Tell suppresses a removed linked tenant without hiding an owner or manual memo", async () => {
+  const {sqlite,env}=database();
+  const tell=async query=>(await handleD1GetAction(env,{},{action:'tellContacts',query})).contacts;
+  try {
+    sqlite.exec(`UPDATE listings SET contacts_json='[{"role":"세","phone":"010-1234-5678","removedTenantV255":true}]'
+        WHERE id='P-visible';
+      UPDATE listing_contacts SET role='세입자',phone='010-1234-5678',normalized_phone='01012345678' WHERE id='C-P-visible';`);
+    assert.deepEqual(await tell('01012345678'),[]);
+    assert.deepEqual((await tell('공개매물')).map(c=>c.contactSource),['직접 메모']);
+    sqlite.exec("UPDATE listing_contacts SET role='임대인' WHERE id='C-P-visible'");
+    assert.deepEqual((await tell('01012345678')).map(c=>c.id),['C-P-visible']);
+  } finally {sqlite.close();}
+});
+
+test("linked contacts use the same valid digits for counts, popup and removed-tenant matching", async () => {
+  const {sqlite,env}=database();
+  try {
+    sqlite.exec(`UPDATE listing_sources SET active=1,missing_count=0 WHERE id='G-P-visible';
+      UPDATE listings SET contacts_json='[{"role":"세","phone":"010-1234-5678","removedTenantV255":true}]' WHERE id='P-visible';
+      UPDATE listing_contacts SET role='세입자',phone='010-1234-5678',normalized_phone='010-1234-5678' WHERE id='C-P-visible';
+      INSERT INTO listing_contacts(id,listing_id,source_id,role,phone,normalized_phone,status) VALUES
+        ('fallback-removed','P-visible','G-P-visible','세','010 1234 5678','invalid','active'),
+        ('shared-owner','P-visible','G-P-visible','임대인','010-1234-5678','invalid','active'),
+        ('fallback-valid','P-visible','G-P-visible','세','042-123-4567','','active'),
+        ('formatted-valid','P-visible','G-P-visible','세','','(02) 123.4567','active'),
+        ('token','P-visible','G-P-visible','세','token01012345678','token01012345678','active');`);
+    const result=await handleD1GetAction(env,{},{action:'unifiedListingContacts',propertyId:'P-visible'});
+    assert.deepEqual(result.contacts.map(c=>[c.id,c.phone]),[
+      ['shared-owner','010-1234-5678'],['fallback-valid','042-123-4567'],['formatted-valid','02-123-4567']
+    ]);
+    const unified=await handleD1GetAction(env,{},{action:'unifiedListings'});
+    const source=unified.groups['P-visible'].find(row=>row[unified.fields.indexOf('source')]==='공실박스');
+    assert.equal(source[unified.fields.indexOf('contactCount')],result.contactCount);
+  } finally {sqlite.close();}
+});
+
 test("linked contact counts and the popup reject stored tokens and another master's numbers", async () => {
   const {sqlite,env}=database(),user={email:'reader@example.test',role:'member'};
   try {
@@ -188,6 +264,38 @@ test("linked contact counts and the popup reject stored tokens and another maste
     sqlite.exec("UPDATE listing_contacts SET status='deleted' WHERE id='C-P-visible'");
     assert.equal((await handleD1GetAction(env,user,{action:'unifiedListingContacts',propertyId:'P-visible'})).contactCount,0);
     assert.equal(await contactCount(),0);
+  } finally {sqlite.close();}
+});
+
+test("linked contact counts exclude only the master's removed tenant, before opening the popup", async () => {
+  const {sqlite,env}=database(),user={email:'reader@example.test',role:'member'};
+  try {
+    sqlite.exec(`UPDATE listing_sources SET active=1,missing_count=0 WHERE source='공실박스';
+      UPDATE listing_contacts SET role='세입자',phone='010-1234-5678',normalized_phone='01012345678';
+      UPDATE listings SET main_source='공실박스',operating_memo='',contacts_json='[{"role":"세","phone":"010-1234-5678","removedTenantV255":true}]'
+        WHERE id='P-visible';`);
+    async function count(id) {
+      const result=await handleD1GetAction(env,user,{action:'unifiedListings'});
+      assert.ok(!JSON.stringify(result).includes('01012345678'));
+      assert.ok(!JSON.stringify(result).includes('010-1234-5678'));
+      return result.groups[id].find(row=>row[result.fields.indexOf('source')]==='공실박스')[result.fields.indexOf('contactCount')];
+    }
+    assert.equal(await count('P-visible'),0);
+    assert.equal(await count('P-resolved'),1,'the same number is still valid on a different master');
+    const changes=await handleD1GetAction(env,user,{action:'listingOriginals',ids:'P-visible'});
+    assert.equal(changes.unified.groups['P-visible'].find(row=>row[changes.unified.fields.indexOf('source')]==='공실박스')[changes.unified.fields.indexOf('contactCount')],0);
+    const popup=await handleD1GetAction(env,user,{action:'unifiedListingContacts',card:'171',
+      propertyId:'P-visible',proof:changes.items[0].source_snapshot_key});
+    assert.equal(popup.contacts.length,0);
+    sqlite.exec(`INSERT INTO listing_contacts(id,listing_id,source_id,role,normalized_phone,status)
+      VALUES('shared','P-visible','G-P-visible','임대인','01012345678','active'),
+            ('other','P-visible','G-P-visible','세입자','01044445555','active')`);
+    assert.equal(await count('P-visible'),2);
+    const linked=await handleD1GetAction(env,user,{action:'unifiedListingContacts',propertyId:'P-visible'});
+    assert.deepEqual(linked.contacts.map(c=>c.id),['shared','other']);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM listing_contacts WHERE listing_id='P-visible'").get().n,3);
+    sqlite.exec("UPDATE listings SET contacts_json='broken' WHERE id='P-visible'");
+    assert.equal(await count('P-visible'),3);
   } finally {sqlite.close();}
 });
 

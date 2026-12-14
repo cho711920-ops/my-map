@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
         node: [22, 24]
     steps:
@@ -42,21 +43,48 @@ jobs:
       - name: Run regression tests
         run: pnpm test
 
+      - name: Build and validate Cloudflare Worker
+        run: pnpm run cf:check
+
+      - name: Validate query Worker
+        run: pnpm run cf:query:check
+
+  browser:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Install browser test runtime
-        if: matrix.node == 22
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run isolated desktop and mobile browser regressions
-        if: matrix.node == 22
-        run: pnpm run test:browser
+        run: pnpm run test:browser --shard=${{ matrix.shard }}/6
 
       - name: Preserve failed browser diagnostics
-        if: failure() && matrix.node == 22
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: browser-regressions
+          name: browser-regressions-${{ matrix.shard }}
           path: outputs/browser-*
           retention-days: 7
-
-      - name: Build and validate Cloudflare Worker
-        run: pnpm run cf:check

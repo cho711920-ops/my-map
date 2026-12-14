@@ -17,12 +17,25 @@ function Get-NetTCPConnection {
 }
 function Get-EdgeAutoProfileProcesses { [pscustomobject]@{ProcessId=123} }
 function Fail-Connection { param($Status='ConnectFailure') throw [Net.WebException]::new('fixture transport error',[Net.WebExceptionStatus]::$Status) }
+# Model the stub transport and its deadline on one clock. Windows startup and
+# scheduling delays must not change how many scripted responses are delivered.
+# The final offline probe still exercises the real clock and real sleep.
+function Get-Date {
+  if ($script:scenario -eq 'wall-offline') {return [datetime]::Now}
+  return $script:clock
+}
+function Start-Sleep {
+  param([int]$Milliseconds)
+  if ($script:scenario -eq 'wall-offline') {[Threading.Thread]::Sleep($Milliseconds)}
+  else {$script:clock=$script:clock.AddMilliseconds($Milliseconds)}
+}
 function Invoke-RestMethod {
   param($Uri,$Method,$TimeoutSec)
+  $script:clock=$script:clock.AddMilliseconds(19)
   if ($Uri -like '*/json/version') {
     $script:versions++
     if ($script:scenario -eq 'cold-start' -and $script:versions -lt 3) { Fail-Connection }
-    if ($script:scenario -eq 'offline') { Fail-Connection }
+    if ($script:scenario -in @('offline','wall-offline')) { Fail-Connection }
     return @{Browser='fixture'}
   }
   if ($Uri -like '*/json/new?*') {
@@ -48,7 +61,8 @@ function Invoke-RestMethod {
   }
   throw 'Unexpected endpoint'
 }
-$rows=@(foreach($scenario in @('cold-start','list-lost','put-refused','put-lost','put-lost-then-list-lost','port-restart','busy','wrong-owner','owner-changed','offline','put-unknown','blocked','no-ack','invalid-response')) {
+$rows=@(foreach($scenario in @('cold-start','list-lost','put-refused','put-lost','put-lost-then-list-lost','port-restart','busy','wrong-owner','owner-changed','offline','put-unknown','blocked','no-ack','invalid-response','wall-offline')) {
+  $script:clock=[datetime]::Today
   $script:scenario=$scenario; $script:messages=@(); $script:versions=0; $script:lists=0; $script:puts=0; $script:page=$null; $script:listLost=$false; $script:portLost=$false
   $result=''; $failure=''
   try { $result=Invoke-EdgeAutoStartup -Token 1793066400000 -ExpectedVersion '1.1.26' -ProfilePath 'fixture' -ForceValue '0' -TimeoutSeconds .2 -PollMilliseconds 1 } catch { $failure=$_.Exception.Message }
@@ -74,6 +88,10 @@ ConvertTo-Json -InputObject $rows -Depth 4 -Compress`;
   assert.equal(rows['wrong-owner'].puts,0);
   assert.equal(rows['owner-changed'].puts,1);
   assert.equal(rows.offline.puts,0);
+  assert.equal(rows.offline.versions,10,'200 ms deadline with 19 ms requests and 1 ms retry polls');
+  assert.equal(rows['wall-offline'].puts,0);
+  assert.equal(rows['wall-offline'].result,'');
+  assert.match(rows['wall-offline'].failure,/debug-ready/);
   assert.equal(rows['put-unknown'].puts,1,'uncertain PUT must not be repeated');
   assert.match(rows['put-unknown'].failure,/open-request/);
   assert.match(rows['no-ack'].failure,/acknowledgement/);

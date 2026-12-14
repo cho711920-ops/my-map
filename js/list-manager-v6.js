@@ -323,12 +323,19 @@
   }
 
   async function prepareAccountStorage() {
+    // The auth gate sets this document's identity before loading this script.
+    // Never use the persistent legacy marker as evidence of a current login.
+    if (accountEmail && accountEmail === String(window.JSAuthenticatedAccountEmail || "").trim().toLowerCase()) {
+      copyLegacyAccountStorage(accountEmail);
+      return;
+    }
     try {
       var response = await fetch("/api/session", { credentials: "same-origin", cache: "no-store" });
       if (!response.ok) return;
       var result = await response.json();
       var email = String(result && result.email || "").trim().toLowerCase();
-      if (email) copyLegacyAccountStorage(email);
+      var active = String(window.JSAuthenticatedAccountEmail || "").trim().toLowerCase();
+      if (email && (!active || active === email)) copyLegacyAccountStorage(email);
     } catch (error) {
       console.warn("계정별 찜 저장소 확인을 건너뜁니다.", error);
     }

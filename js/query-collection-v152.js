@@ -9,7 +9,7 @@
     return true;
   }
   function proof(value){return typeof value==='string'&&/^sha256-v1:[a-f0-9]{64}$/.test(value);}
-  function decode(packet){
+  function validateHeader(packet){
     if(!packet||packet.ok!==true||packet.version!==152||packet.grouping!=='client-v152'||packet.completeQuery!==true||
       typeof packet.revision!=='string'||!packet.revision||packet.revision==='0'||!Array.isArray(packet.fields)||
       new Set(packet.fields).size!==packet.fields.length||!Array.isArray(packet.rows)||packet.total!==packet.rows.length||packet.total>100000||
@@ -17,9 +17,36 @@
       packet.fields.some(function(name){return typeof name!=='string'||!/^[A-Za-z][A-Za-z0-9]*$/.test(name)||
         /^(?:memo|landlordPhone|tenantPhone|contactListRaw|__proto__|constructor|prototype|latlng|queryRowV152)$/.test(name);}))throw fail('목록 응답을 확인하지 못했습니다.');
     if(packet.cardProjectionV157===true&&!['thumbnailV8','querySelectedOriginalIdV152','querySelectedPhotoCountV157'].every(function(name){return packet.fields.includes(name);}))throw fail('목록 사진 연결을 확인하지 못했습니다.');
-    var seen=new Set();
-    var rows=packet.rows.map(function(values){
-      if(!Array.isArray(values)||values.length!==packet.fields.length)throw fail('목록 응답이 완전하지 않습니다.');
+  }
+  function validateRow(row,byId){
+    if(!id(row.propertyId)||byId.has(row.propertyId)||!proof(row.sourceSnapshotKey))throw fail('목록 원장 연결을 확인하지 못했습니다.');
+    if(row.queryGroupKeyV152!=null&&(typeof row.queryGroupKeyV152!=='string'||row.queryGroupKeyV152.length>200))throw fail('건물 묶음을 확인하지 못했습니다.');
+    if(row.thumbnailV8!=null&&(typeof row.thumbnailV8!=='string'||row.thumbnailV8.length>8000)||
+      row.querySelectedOriginalIdV152!=null&&(typeof row.querySelectedOriginalIdV152!=='string'||row.querySelectedOriginalIdV152.length>200)||
+      row.querySelectedPhotoCountV157!=null&&(!Number.isInteger(row.querySelectedPhotoCountV157)||row.querySelectedPhotoCountV157<0))throw fail('목록 사진 항목을 확인하지 못했습니다.');
+  }
+  function validateShape(values,packet){
+    if(!Array.isArray(values)||values.length!==packet.fields.length)throw fail('목록 응답이 완전하지 않습니다.');
+  }
+  // Cache and delta checks only need these columns. Do not allocate a second
+  // full map of display rows until we actually need to paint the packet.
+  function validate(packet){
+    validateHeader(packet);
+    var keys=['propertyId','sourceSnapshotKey','queryGroupKeyV152','thumbnailV8','querySelectedOriginalIdV152','querySelectedPhotoCountV157'];
+    var indexes=keys.map(function(key){return packet.fields.indexOf(key);});
+    var seen=new Set(),row={};
+    for(var values of packet.rows){
+      validateShape(values,packet);
+      for(var i=0;i<keys.length;i++)row[keys[i]]=indexes[i]<0?undefined:values[indexes[i]];
+      validateRow(row,seen);
+      seen.add(row.propertyId);
+    }
+  }
+  function decode(packet){
+    validateHeader(packet);
+    var byId=new Map();
+    var rows=Array.from(packet.rows,function(values){
+      validateShape(values,packet);
       // A shared literal shape avoids one large dictionary object per pin on
       // mobile. Validated column names cannot overwrite prototype properties.
       var row={propertyId:'',key:'',name:'',address:'',room:'',type:'',state:'',source:'',latitude:null,longitude:null,
@@ -29,15 +56,11 @@
         sheetRow:0,registrationAt:'',unifiedAbsenceConfirmedTimeV1:0,queryGroupKeyV152:'',queryPendingVisitV152:false,
         queryConfirmedVisitV152:false,queryMatchedOriginalCountV152:0,thumbnailV8:'',querySelectedOriginalIdV152:'',querySelectedPhotoCountV157:null,queryRowV152:true,latlng:null};
       packet.fields.forEach(function(field,index){row[field]=values[index];});
-      if(!id(row.propertyId)||seen.has(row.propertyId)||!proof(row.sourceSnapshotKey))throw fail('목록 원장 연결을 확인하지 못했습니다.');
-      if(row.queryGroupKeyV152!=null&&(typeof row.queryGroupKeyV152!=='string'||row.queryGroupKeyV152.length>200))throw fail('건물 묶음을 확인하지 못했습니다.');
-      if(row.thumbnailV8!=null&&(typeof row.thumbnailV8!=='string'||row.thumbnailV8.length>8000)||
-        row.querySelectedOriginalIdV152!=null&&(typeof row.querySelectedOriginalIdV152!=='string'||row.querySelectedOriginalIdV152.length>200)||
-        row.querySelectedPhotoCountV157!=null&&(!Number.isInteger(row.querySelectedPhotoCountV157)||row.querySelectedPhotoCountV157<0))throw fail('목록 사진 항목을 확인하지 못했습니다.');
+      validateRow(row,byId);
       row.regDate=row.registrationAt||'';
-      seen.add(row.propertyId);row.queryRowV152=true;return row;
+      byId.set(row.propertyId,row);row.queryRowV152=true;return row;
     });
-    return {packet:packet,revision:packet.revision,rows:rows,byId:new Map(rows.map(function(row){return[row.propertyId,row];}))};
+    return {packet:packet,revision:packet.revision,rows:rows,byId:byId};
   }
   function combine(parts,expected,settings){
     settings=settings||{};
@@ -148,11 +171,11 @@
     }
     async function store(view,token,owner){
       if(!options.cache||!current(token,owner))return;
-      var ids=options.initialIds(view).slice(0,144),saved=[];
+      var ids=points.size?options.initialIds(view).slice(0,144):[],saved=[];
       ids.forEach(function(property){if(ready(property,view)&&points.has(property))saved.push(points.get(property));});
       var value={kind:'query-scope-v152',completeCatalog:false,account:owner,signature:view.signature,
         packet:Object.assign({},view.packet,{numericLocalV177:undefined}),points:saved,savedAt:Date.now()};
-      await options.cache.write(owner,value,function(){return current(token,owner);});
+      return options.cache.write(owner,value,function(){return current(token,owner);});
     }
     async function restore(spec,signature,token,owner){
       if(!options.cache)return null;
@@ -203,12 +226,13 @@
         if(!current(token,owner))return false;
         options.index(view);
         var projected=options.projectBeforeHydrate?.(view)===true;
-        var completion=null;
+        var completion=null,initialStore=null;
         if(projected){snapshot=view;networkCommitted=true;options.commit(view,{cached:false});
           // The complete read-only packet is already verified. Persist it even
           // if a later exact-ID editable point read stalls or fails. Never let
           // that optional detail gate the next refresh's navigation cache.
-          store(view,token,owner).catch(function(){});
+          initialStore=store(view,token,owner);
+          initialStore.catch(function(){});
           if(options.completeProjection){completion=Promise.resolve(options.completeProjection(view,function(){return current(token,owner)&&snapshot===view;})).then(async function(prepared){
             // Optional writable-point hydration must not delay storing a fully
             // verified read-only filter catalog for the next refresh either.
@@ -226,7 +250,14 @@
         snapshot=view;networkCommitted=true;if(!projected)options.commit(view,{cached:false});
         if(completion&&options.backgroundProjectionV228!==true)await completion;
         if(!current(token,owner))return false;
-        await store(view,token,owner);return true;
+        // With deferred point reads there are no new masters to persist here.
+        // The optional catalog and later writable points still persist separately.
+        if(deferred){
+          var persisted=await initialStore.catch(function(){return false;});
+          if(!current(token,owner)||snapshot!==view)return false;
+          if(persisted===false)await store(view,token,owner);
+        }else await store(view,token,owner);
+        return true;
       })().catch(async function(error){
         await restored;
         if(current(token,owner)&&!networkCommitted)options.error(error,!!snapshot&&snapshot.signature===signature);
@@ -242,7 +273,7 @@
       cachedPoints:function(){return points.size;}};
   }
   function applyDeltaV160(base,delta){
-    var verified=decode(base);
+    validate(base);
     if(delta?.ok!==true||delta.version!==160||delta.queryDeltaV160!==true||delta.baseRevision!==base.revision||typeof delta.revision!=='string'||!delta.revision)throw fail('목록 변경 기준이 다릅니다.');
     if(delta.unchanged===true){if(delta.revision!==base.revision)throw fail('동일 목록 기준이 다릅니다.');return base;}
     if(delta.unchanged!==false||JSON.stringify(delta.fields)!==JSON.stringify(base.fields)||!Array.isArray(delta.changedIds)||delta.changedIds.length>1024||
@@ -258,7 +289,7 @@
       ordered.add(pair[0]);var row=byId.get(pair[0]).slice();row[rowIndex]=pair[1];return row;
     });
     var packet=Object.assign({},base,{revision:delta.revision,rows:rows,total:rows.length,cardProjectionV157:delta.cardProjectionV157,grouping:delta.grouping});
-    delete packet.perPropertyOverridesV152;delete packet.numericCatalogV177;delete packet.numericLocalV177;decode(packet);
+    delete packet.perPropertyOverridesV152;delete packet.numericCatalogV177;delete packet.numericLocalV177;validate(packet);
     var catalog=base.numericCatalogV177,patch=delta.numericCatalogDeltaV215;
     if(catalog&&patch){
       if(catalog.revision!==base.revision||catalog.version!==177||catalog.complete!==true||catalog.format!=='row-deltas-v177'||
@@ -276,7 +307,7 @@
     return Array.from(new Uint8Array(await global.crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([packet.fields,packet.rows])))),function(b){return b.toString(16).padStart(2,'0');}).join('');
   }
   async function availabilityPacketsV259(base,bundle){
-    decode(base);
+    validate(base);
     if(base.perPropertyOverridesV152||base.recentQueryBaseV154||bundle?.ok!==true||bundle.version!==259||bundle.revision!==base.revision||
       !Array.isArray(bundle.variants)||bundle.variants.length>2||await availabilityDigestV259(base)!==bundle.baseDigest)throw fail('계약완료 표시의 기준 목록이 다릅니다.');
     var idIndex=base.fields.indexOf('propertyId'),source=new Map(base.rows.map(function(row){return[row[idIndex],row];})),baseIds=new Set(source.keys()),views=new Set(),result=[];
@@ -303,6 +334,6 @@
     }
     return result;
   }
-  global.JSQueryCollectionV152={create:create,decode:decode,combine:combine,applyDeltaV160:applyDeltaV160,
+  global.JSQueryCollectionV152={create:create,decode:decode,validate:validate,combine:combine,applyDeltaV160:applyDeltaV160,
     availabilityDigestV259:availabilityDigestV259,availabilityPacketsV259:availabilityPacketsV259};
 })(typeof window==='object'?window:globalThis);

@@ -1,7 +1,7 @@
 import { canonicalListingRoom, normalizedRoomKey, parseListingFloor } from "./floor.js";
 import { requireRole } from "./security.js";
 import { collectorDiagnostics } from "./collector-diagnostics.js";
-import { normalizeCollectionCounts, normalizeNewSourceAdCounts, collectionDateRange, summarizeCollectionDay, collectorActionGuidance } from "./collection-status-summary.js";
+import { normalizeCollectionCounts, normalizeNewSourceAdCounts, collectionDateRange, summarizeCollectionDay, collectorActionGuidance, knownGongsilFailures } from "./collection-status-summary.js";
 import { automationReceiptIdentity, saveAutomationRunReport, readAutomationRunReports } from "./automation-run-reports.js";
 import { addressHoldRoles, readCollectorAddressHolds } from "./collector-address-holds.js";
 import { carryConfirmedVisitMemo, preserveConfirmedVisitMemo } from "./visit-status.js";
@@ -2407,7 +2407,7 @@ async function ingestRecords(env, source, values, metadata = {}) {
     totalMs: Date.now() - ingestStarted, records: records.length };
   const previous = await env.DB.prepare("SELECT totals_json FROM collector_sessions WHERE id=?1").bind(sessionId).first();
   const saved = parseJson(previous?.totals_json, {});
-  if (source === "공실박스") {
+  if (source === "공실박스" || source === "네이버") {
     saved.serverFailureCountsComplete = saved.serverFailureCountsComplete ?? !Number(saved.failed || 0);
     saved.serverAddressMissing = countValue(saved.serverAddressMissing) + totals.addressMissing;
   }
@@ -2742,11 +2742,14 @@ async function finalizeSessionWork(env, body) {
   totals.processedCount = providerObserved ? countValue(body.processedCount) : audit.processed;
   if (providerObserved) Object.assign(totals, { providerExpectedCount: audit.expected,
     providerManifestCount: audit.manifest, providerProcessedCount: audit.processed });
+  // Before adding client failures a manifest with no write batches has zero
+  // server failures. Do not misclassify that run as an old ambiguous receipt.
+  const knownServerFailures = totals.serverFailureCountsComplete ?? !countValue(totals.failed);
   totals.failed = Math.max(Number(totals.failed || 0), audit.failed);
   totals.addressMissing = Math.max(Number(totals.addressMissing || 0), audit.addressMissing);
   if (source === "공실박스") {
     totals.clientAddressMissing = audit.addressMissing;
-    if (totals.serverFailureCountsComplete || totals.failed === 0) {
+    if (knownServerFailures || totals.failed === 0) {
       totals.serverAddressMissing = Math.min(totals.failed, countValue(totals.serverAddressMissing));
       totals.addressMissing = totals.clientAddressMissing + totals.serverAddressMissing;
       totals.failureCount = totals.failed - totals.serverAddressMissing;
@@ -2761,6 +2764,7 @@ async function finalizeSessionWork(env, body) {
     totals.diagnostics = collectorDiagnostics(body.diagnostics);
     totals.diagnosticsVersion = 1;
   }
+  if (source === "네이버") totals.failureCount = normalizeCollectionCounts(totals, source).failed;
   totals.warningCounts = Object.fromEntries(
     Object.entries(body?.warningCounts && typeof body.warningCounts === "object" ? body.warningCounts : {})
       .slice(0, 20)
@@ -3800,7 +3804,8 @@ async function collectionStatus(env, query = {}, user) {
   const sessionTotals = new Map(sessionRows.map(row => [row.id, parseJson(row.totals_json, {})]));
   const olderGongsil = sessionRows.filter(row => {
     const totals = sessionTotals.get(row.id);
-    return row.source === "공실박스" && totals.failed > 0 && !Object.hasOwn(totals, "failureCount");
+    return row.source === "공실박스" && totals.failed > 0 && !Object.hasOwn(totals, "failureCount") &&
+      !knownGongsilFailures(totals);
   });
   const historicalAddressFailures = await gongsilAddressFailuresBySession(env, olderGongsil.map(row => row.id));
   for (const row of olderGongsil) {
@@ -3821,7 +3826,7 @@ async function collectionStatus(env, query = {}, user) {
   }
   const sourceCards = ["네이버", "당근", "공실박스"].map((name) => {
     const row = latestBySource.get(name);
-    const totals = normalizeCollectionCounts(sessionTotals.get(row?.id) || {});
+    const totals = normalizeCollectionCounts(sessionTotals.get(row?.id) || {}, name);
     const failure = parseJson(row?.error_json, {})?.lastFailure || {};
     const count = sourceCounts.get(name) || {};
     return {
@@ -3838,7 +3843,7 @@ async function collectionStatus(env, query = {}, user) {
     };
   });
   const recent = sessionRows.map((row) => {
-    const totals = normalizeCollectionCounts(sessionTotals.get(row.id));
+    const totals = normalizeCollectionCounts(sessionTotals.get(row.id), row.source);
     const failure = parseJson(row.error_json, {})?.lastFailure || {};
     return {
       sessionId: row.id, source: sourceName(row.source), state: row.state,

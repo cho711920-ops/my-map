@@ -192,7 +192,7 @@ test("unified listing metadata is served from a fresh R2 cache", async () => {
       MEDIA: {
         get: async (key) => {
           if (key === "api-cache/revision/listings.json") return {text:async()=>JSON.stringify({revision:"snapshot-1"})};
-          assert.equal(key, "api-cache/unified-listings-v28-photo-paths-v119.json");
+          assert.equal(key, "api-cache/unified-listings-v28-photo-paths-v119-contacts-v346.json");
           return {
             customMetadata: { savedAt: String(Date.now()), revision: "snapshot-1" },
             httpMetadata: { contentType: "application/json; charset=utf-8" },

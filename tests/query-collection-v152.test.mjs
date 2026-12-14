@@ -11,6 +11,41 @@ function packet(ids=['A','B'],revision='r',hash=proof){return {ok:true,version:1
 function point(ids,hash=proof){return {ok:true,requestedIds:ids,missingIds:[],items:ids.map(id=>({property_id:id,source_snapshot_key:hash,operating_memo:'메모 '+id,monthly_rent:80})),
   unified:{ok:true,format:'expanded-v2',groups:Object.fromEntries(ids.map(id=>[id,[{propertyId:id,originalId:'ad-'+id,images:['one-'+id,'two-'+id]}]])),
     sourceSnapshotKeys:Object.fromEntries(ids.map(id=>[id,hash])),sourceSnapshotPropertyIds:Object.fromEntries(ids.map(id=>[id,id]))}};}
+test('validation-only reads enforce the same ID, proof, photo, and private field rules as decoding',()=>{
+  const value=packet();
+  value.fields.push('thumbnailV8','querySelectedOriginalIdV152','querySelectedPhotoCountV157');
+  value.cardProjectionV157=true;
+  value.rows.forEach(row=>row.push('one','original',1));
+  for(const read of [api.validate,api.decode]){
+    assert.doesNotThrow(()=>read(value));
+    assert.doesNotThrow(()=>read(packet()));
+    for(const corrupt of [
+      p=>p.fields[3]='memo',p=>p.rows[0].pop(),p=>p.rows[0][1]='broken',p=>p.rows[1][0]='A',
+      p=>p.rows[0][4]=1,p=>p.rows[1][5]='a'.repeat(8001),p=>p.rows[0][6]=1,p=>p.rows[1][7]=-1,
+      p=>p.fields[7]='wrong',p=>{delete p.rows[1];}
+    ]){
+      const bad=plain(value);corrupt(bad);assert.throws(()=>read(bad),{code:'QUERY_RESPONSE'});
+    }
+  }
+});
+for(const failure of ['reject','abort','switch'])test('deferred navigation retries one failed cache write unless ownership changed: '+failure,async()=>{
+  const h=harness({projectBeforeHydrate:()=>true,deferProjectedHydration:()=>true});
+  const write=h.options.cache.write;
+  let attempts=0;
+  h.options.cache.write=async(...args)=>{
+    if(++attempts===1){
+      if(failure==='switch')h.setAccount('next@example.invalid');
+      if(failure==='reject')throw Error('storage transaction');
+      return false;
+    }
+    return write(...args);
+  };
+  const ok=await h.core.load({mode:'lease'});
+  assert.equal(ok,failure!=='switch');
+  assert.equal(attempts,failure==='switch'?1:2);
+  assert.equal(h.writes.length,failure==='switch'?0:1);
+  assert.equal(h.commits.length,1);
+});
 function harness(settings={}){
   let owner='a@example.invalid',cacheValue=null;
   const masters=new Map(),reads=[],commits=[],errors=[],writes=[];
@@ -44,6 +79,23 @@ test('v228 a verified complete list resolves while its optional catalog waits; a
   h.setAccount('other@example.invalid');const count=h.writes.length;release();await new Promise(resolve=>setImmediate(resolve));
   assert.equal(allowed,false);assert.equal(h.writes.length,count);
 });
+test('projected read-only boot stores one navigation snapshot, then one for a completed catalog',async()=>{
+  let release;
+  const ready=new Promise(resolve=>{release=resolve;});
+  const h=harness({projectBeforeHydrate:()=>true,deferProjectedHydration:()=>true,
+    backgroundProjectionV228:true,completeProjection:()=>ready});
+  await h.core.load({mode:'lease'});
+  assert.equal(h.writes.length,1);
+  assert.deepEqual(h.writes[0].points,[]);
+  release(true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.writes.length,2);
+  const editable=harness({projectBeforeHydrate:()=>true});
+  await editable.core.load({mode:'lease'});
+  assert.equal(editable.writes.length,2);
+  assert.equal(editable.writes[1].points.length,2);
+});
+
 test('initial query loads only visible full masters and never marks its partial cache complete',async()=>{
   const ids=Array.from({length:200},(_,i)=>'ID-'+i),h=harness({readQuery:async()=>packet(ids)});
   assert.equal(await h.core.load({mode:'lease'}),true);

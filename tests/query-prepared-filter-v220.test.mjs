@@ -22,7 +22,7 @@ test('v309 the first 1,000만원 preset caches the exact prepared originals and 
      const stored=saved.get(key);
      if(stored)return {...stored,body:new Response(stored.bytes).body};
      if(key.endsWith('/listings.json'))return {body:new Response('{"revision":"v220"}').body};
-     if(key.endsWith('query-view-v310-lease.json'))return {body:new Response(JSON.stringify(packet)).body};
+     if(key.endsWith('query-view-v346-lease.json'))return {body:new Response(JSON.stringify(packet)).body};
      return null;
    },
    async put(key,bytes,metadata){saved.set(key,{bytes,...metadata});}
@@ -39,7 +39,7 @@ test('v309 the first 1,000만원 preset caches the exact prepared originals and 
  assert.equal(cached.headers.get('content-encoding'),'gzip');
  assert.deepEqual(await new Response(cached.body.pipeThrough(new DecompressionStream('gzip'))).json(),original);
  assert.equal(reads.filter(path=>path.endsWith('/listings.json')).length,2);
- assert.ok(!reads.some(path=>path.includes('query-view-v310')||path.includes('query-custom')));
+ assert.ok(!reads.some(path=>path.includes('query-view-v346')||path.includes('query-custom')));
 });
 test('v309 preset reads and writes refuse obsolete revisions and distinct input scopes',async()=>{
  const spec=querySpecV151({mode:'lease',filters:{maxDeposit:'1000'}});
@@ -69,7 +69,7 @@ test('v309 preset reads and writes refuse obsolete revisions and distinct input 
 test('v309 existing scheduled catalog warming prepares one popular preset for a device with no prior session',async()=>{
  const packet=catalog('lease'),tasks=[],saved=[];
  const meta={revision:'v220'};
- const source='api-cache/query-view-v310-lease.json';
+ const source='api-cache/query-view-v346-lease.json';
  const worker={DB:{prepare(){throw Error('A prepared cache must not read the writable source');}},MEDIA:{
    async head(key){return key===source?{etag:'catalog-1',customMetadata:meta}:null;},
    async get(key){
@@ -95,7 +95,7 @@ for(const mode of ['lease','building_sale','land_sale'])test('v220 '+mode+' firs
  const packet=catalog(mode),reads=[];
  const env={DB:{prepare(){throw Error('Writable source scan forbidden');}},MEDIA:{async get(key){reads.push(key);
   if(key.endsWith('/listings.json'))return{body:new Response(JSON.stringify({revision:'v220'})).body};
-  if(key==='api-cache/query-view-v310-'+mode+'.json')return{body:new Response(JSON.stringify(packet)).body,customMetadata:{revision:'v220'}};
+  if(key==='api-cache/query-view-v346-'+mode+'.json')return{body:new Response(JSON.stringify(packet)).body,customMetadata:{revision:'v220'}};
   if(key.includes('query-custom-'))return null;throw Error('Unexpected source read: '+key);
  }}};
  const spec={mode,filters:{minDeposit:mode==='lease'?'1500':'15000'}};
@@ -130,7 +130,7 @@ test('v220 a revision change during prepared filtering cannot return an old resu
  const packet=catalog('lease');let revisions=0;
  const env={DB:{prepare(){throw Error('No original scan');}},MEDIA:{async get(key){
   if(key.endsWith('/listings.json'))return{body:new Response(JSON.stringify({revision:++revisions===1?'v220':'changed-v220'})).body};
-  if(key==='api-cache/query-view-v310-lease.json')return{body:new Response(JSON.stringify(packet)).body,customMetadata:{revision:'v220'}};
+  if(key==='api-cache/query-view-v346-lease.json')return{body:new Response(JSON.stringify(packet)).body,customMetadata:{revision:'v220'}};
   if(key.includes('query-custom-'))return null;throw Error('Unexpected source read');
  }}};
  await assert.rejects(privateListingQueryV151(new Request('https://internal.invalid/',{method:'POST',body:JSON.stringify({revision:'v220',spec:{mode:'lease',filters:{minDeposit:'1700'}}})}),env,{}),/목록 기준이 변경/);

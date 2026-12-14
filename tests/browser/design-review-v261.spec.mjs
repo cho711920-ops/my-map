@@ -110,14 +110,22 @@ test('v261 building comma basis calculates and saves exact numeric values only t
   const writes=[];await page.route('**/api/data**',route=>{
     const request=route.request(),body=request.method()==='POST'?request.postDataJSON():{},action=body.action||new URL(request.url()).searchParams.get('action');
     if(action==='listingChanges')return route.fulfill({json:{ok:true,items:[row]}});
-    if(action==='updateProperty'){writes.push(body);return route.fulfill({status:503,json:{ok:false,message:'가상 저장 실패'}});}return route.fallback();
+    if(action==='updateProperty'){
+      writes.push(body);
+      // A 503 retries the same logical write. Terminate the retry with a
+      // non-retryable response and inspect the final UI, not a polling race.
+      return route.fulfill({status:writes.length===1?503:422,json:{ok:false,message:'가상 저장 실패'}});
+    }return route.fallback();
   });
   await page.locator('#list .item[data-property-id="FIXTURE-BUILDING"] .item-edit-btn-v630').click();
   const dialog=page.locator('.sale-property-edit-v1'),price=dialog.locator('[data-sale-edit="salePrice"]');
   await expect(price).toHaveValue('270,000');await expect(dialog.locator('[data-sale-edit="investmentAmount"]')).toHaveValue('59,200');
   await price.fill('280,000');await expect(dialog.locator('[data-sale-money-preview="investmentAmount"]')).toHaveText('6억 9,200만원');
   await page.screenshot({path:info.outputPath('building-edit.png')});await dialog.locator('[data-sale-edit-save]').click();
-  await expect.poll(()=>writes.length).toBe(1);expect(writes[0].key.propertyId).toBe('FIXTURE-BUILDING');
+  await expect(dialog.locator('[data-sale-edit-status]')).toContainText('가상 저장 실패');
+  expect(writes).toHaveLength(2);expect(writes[0].requestId).toBeTruthy();
+  expect(writes[1]).toEqual(writes[0]);
+  expect(writes[0].key.propertyId).toBe('FIXTURE-BUILDING');
   expect(writes[0].saleEdit.patch).toMatchObject({salePrice:280000,totalDeposit:155800,loanAmount:55000,investmentAmount:69200});
   expect(writes[0].saleEdit.investmentCalculationV235).toMatchObject({salePrice:'280000',totalDeposit:'155800',loanAmount:'55000'});
   await expect(dialog).toBeVisible();await expect(price).toHaveValue('280,000');

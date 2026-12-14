@@ -427,7 +427,7 @@ async function setup(page,context,settings={}){
           const value={...spec,hideDone:view==='active',doneOnly:view==='completed'};
           const rows=runtime.query({...value,deferFinalize:true,ignoreMapBounds:true,includeUnlocated:true}).map(item=>({...item,queryGroupKeyV152:runtime.groupKey(item.propertyId),...runtime.visitFlags(item),queryMatchedOriginalCountV152:item.unifiedDisplayOriginalsV2.length}));
           const packet=queryWireV151(runtime.finalize(rows,{...value,individualQueryV152:true}),revision);fields=packet.fields;
-          contents.set(view==='active'?`api-cache/query-view-v310-${spec.mode}.json.navigation-v228.gz`:`api-cache/query-availability-v310-${spec.mode}-${view}.json.result-latest.gz`,gzipSync(JSON.stringify(packet)));
+          contents.set(view==='active'?`api-cache/query-view-v346-${spec.mode}.json.navigation-v228.gz`:`api-cache/query-availability-v346-${spec.mode}-${view}.json.result-latest.gz`,gzipSync(JSON.stringify(packet)));
         }
         const bundle=await availabilitySwitchV259({env:{MEDIA:{async get(key){return contents.has(key)?{body:new Response(contents.get(key)).body,customMetadata:{revision}}:null;}}},state:{revision},spec,fields,basis:url.searchParams.get('basis'),digest:url.searchParams.get('digest'),revision:async()=>revision});
         return route.fulfill({json:bundle});
@@ -2513,6 +2513,9 @@ for(const retained of [true,false])test('v226 unchanged navigation verifies befo
  const state=await setup(page,context,{navigationFirst:true,numericCatalog:true,deltaQueries:true});await state.load();await expect(page.locator('html')).toHaveAttribute('data-query-numeric-state-v177','ready');
  if(!retained)await page.evaluate(async()=>{const d=await new Promise(r=>{const q=indexedDB.open('js-query-scopes-v152',1);q.onsuccess=()=>r(q.result);});await new Promise(r=>{const t=d.transaction('views','readwrite');t.objectStore('views').delete(JSAuthenticatedAccountEmail+'|lease|numeric-v216');t.oncomplete=r;});d.close();});
  let deltas=0,full=0;await page.route('**/api/data**',route=>{const u=new URL(route.request().url());if(u.searchParams.get('action')==='listingQuery'){
+  // A pending availability probe can arrive during reload. It shares the
+  // endpoint but carries a digest and never returns the numeric catalog.
+  if(u.searchParams.get('availability')==='259'&&u.searchParams.get('basis')&&/^[a-f0-9]{64}$/.test(u.searchParams.get('digest')))return route.fallback();
   if(u.searchParams.has('since')){deltas++;return route.fulfill({json:{ok:true,version:160,queryDeltaV160:true,baseRevision:u.searchParams.get('since'),revision:u.searchParams.get('since'),unchanged:true}});}full++;
  }return route.fallback();});
  const release=state.holdCatalog();try{await state.reload();await page.evaluate(()=>{window.navRefreshV226=JSQueryListingsV152.load(true,false);});

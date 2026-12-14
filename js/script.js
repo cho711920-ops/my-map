@@ -1828,7 +1828,10 @@ function renderActiveFilterChipsV844() {
   var container = document.getElementById("activeFilterChipsV844");
   if (!container) return;
   var chips = getActiveFilterChipsV844();
-
+  var signature = JSON.stringify(chips.map(function(chip) { return [chip.key, chip.label]; }));
+  if (container.__chipSignatureV844 === signature && container.childElementCount === chips.length &&
+      container.hidden === (chips.length === 0)) return;
+  container.__chipSignatureV844 = signature;
   container.replaceChildren();
   container.hidden = chips.length === 0;
 
@@ -5474,10 +5477,13 @@ function extractListContactsV650(item, optionsV164) {
   return contacts.slice(0, 6);
 }
 
-function normalizeLinkedGongsilContactsV8(rawContacts) {
+function normalizeLinkedGongsilContactsV8(rawContacts, item) {
   var contacts = [];
   var seen = Object.create(null);
-  (Array.isArray(rawContacts) ? rawContacts : []).forEach(function(contact) {
+  // Remove retired tenant roles before deduplication so the same number can
+  // still be displayed when a separate owner record follows it.
+  var rows = Array.isArray(rawContacts) ? rawContacts : [];
+  (item ? filterRemovedTenantContactsV255(item, rows) : rows).forEach(function(contact) {
     var phone = normalizeListPhoneV650(contact && contact.phone);
     if (!phone || seen[phone.key]) return;
     seen[phone.key] = true;
@@ -5511,7 +5517,7 @@ function renderListContactPopupV8(item, primaryContacts, options) {
   options = options || {};
   var body = document.getElementById("listContactBodyV654");
   if (!body) return;
-  var linked = normalizeLinkedGongsilContactsV8(options.linkedContacts || []);
+  var linked = normalizeLinkedGongsilContactsV8(options.linkedContacts || [], item);
   var contacts = filterRemovedTenantContactsV255(item,mergePopupContactsV8(primaryContacts, linked));
   var contactGroupsV261=[{name:'임대인측',roles:['주','임','남','여','가']},{name:'관리',roles:['관']},{name:'세입자',roles:['세']},{name:'기타 연락처',roles:[]}];
   var groupedContactsV261=new Set();
@@ -5579,11 +5585,13 @@ function listContactAvailableV224(item) {
   if (item?.queryRowV152 && typeof item.displayValuePresence?.contactsV224 === 'boolean') {
     return item.displayValuePresence.contactsV224 || common;
   }
-  return extractListContactsV650(item,{withoutBuilding:true}).length > 0 || Number(item && item.gongsilContactCountV8) > 0 || common;
+  return extractListContactsV650(item,{withoutBuilding:true}).length > 0 || common ||
+    (item?.gongsilContactsLoadedV8 ? normalizeLinkedGongsilContactsV8(item.gongsilContactsV8, item).length > 0 :
+      !item?.legacyContactHintsV346 && Number(item && item.gongsilContactCountV8) > 0);
 }
 function refreshListContactPresenceV224(item) {
   var own = extractListContactsV650(item,{withoutBuilding:true}).length > 0 ||
-    filterRemovedTenantContactsV255(item,normalizeLinkedGongsilContactsV8(item.gongsilContactsV8)).length > 0;
+    normalizeLinkedGongsilContactsV8(item.gongsilContactsV8, item).length > 0;
   rememberListContactPresenceV224(item, own);
   var present = own || !!window.JSBuildingRegistryV164?.contactFor(item);
   document.querySelectorAll('#list .item[data-property-id]').forEach(function(card) {

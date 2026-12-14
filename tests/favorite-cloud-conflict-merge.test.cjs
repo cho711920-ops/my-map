@@ -61,7 +61,7 @@ function createApp(cloud, options = {}) {
   localValues.set(`js_favorite_lists_v6_migrated::${encodedEmail}`, "1");
   const localStorage = storage(localValues);
   const sessionStorage = storage(new Map());
-  const requests = [];
+  const requests = [], sessionReads = [];
   const activeTimers = new Set();
   function appSetTimeout(callback, delay) {
     const timer = setTimeout(() => {
@@ -87,9 +87,12 @@ function createApp(cloud, options = {}) {
   };
   const window = {
     addEventListener() {}, clearTimeout: appClearTimeout, document, innerWidth: 1280, localStorage, sessionStorage,
-    setTimeout: appSetTimeout, JSAuthenticatedAccountEmail: email,
+    setTimeout: appSetTimeout, JSAuthenticatedAccountEmail: options.noIdentity ? "" : email,
     fetch: async (url) => {
-      if (String(url) === "/api/session") return { ok: true, async json() { return { email }; } };
+      if (String(url) === "/api/session") {
+        sessionReads.push(url);
+        return { ok: true, async json() { return { email }; } };
+      }
       throw new Error(`unexpected fetch ${url}`);
     },
     history: { state: {}, replaceState(state) { this.state = state; } },
@@ -141,13 +144,22 @@ function createApp(cloud, options = {}) {
   }, { filename: "list-manager-v6.js" });
   return {
     localValues,
-    requests,
+    requests, sessionReads,
     window,
     destroy() {
       Array.from(activeTimers).forEach(appClearTimeout);
     }
   };
 }
+
+for (const noIdentity of [false, true]) test("favorite storage respects the authenticated boot account, fallback " + noIdentity, async t => {
+  const cloud = {favorite: {version: 0, data: []}, visit: {version: 0, data: []}};
+  const app = createApp(cloud, {noIdentity});
+  t.after(() => app.destroy());
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(app.window.JSListAccountEmail, "merge@example.test");
+  assert.equal(app.sessionReads.length, noIdentity ? 1 : 0);
+});
 
 test("favorite conflict reloads, three-way merges both devices, and retries with the new version", async () => {
   const baseFolder = {

@@ -40,7 +40,8 @@ assert.match(d1, /"deleteProperty", "enqueueMutation", "moveOriginalListing", "q
 assert.match(d1, /"saveGeocodeCache", "toggleDone", "updateProperty", "updatePropertyMemo"/);
 assert.match(d1, /async function updateMemo\(env, user, body\)/);
 assert.match(d1, /async function toggleDone\(env, user, body\)/);
-assert.match(d1, /async function updateProperty\(env, user, body\)/);
+assert.match(d1, /async function updateProperty\(env, user, body, completion = null\)/);
+assert.match(d1, /if \(action === "updateProperty"\) return updateProperty\(env, user, body\);/);
 assert.match(d1, /async function deleteProperty\(env, user, body\)/);
 assert.match(d1, /source:\s*"D1"/);
 assert.match(d1, /persisted:\s*true, queued:\s*false/);

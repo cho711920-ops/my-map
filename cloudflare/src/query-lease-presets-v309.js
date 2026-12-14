@@ -6,7 +6,7 @@ const leasePresetFiltersV309 = [
 ];
 const leasePresetSignatureV309 = filters => JSON.stringify(Object.entries(filters).filter(([name,value])=>value&&name!=='sortFilter')
   .sort(([first],[second])=>first.localeCompare(second)));
-const leasePresetsV309 = leasePresetFiltersV309.map(filters=>({filters,path:'api-cache/query-lease-presets-v309/'+
+const leasePresetsV309 = leasePresetFiltersV309.map(filters=>({filters,path:'api-cache/query-lease-presets-v346/'+
   Object.entries(filters).map(pair=>pair.join('-')).join('_')+'.json.gz'}));
 const leasePresetPathsV309 = new Map(leasePresetsV309.map(({filters,path})=>[leasePresetSignatureV309(filters),path]));
 

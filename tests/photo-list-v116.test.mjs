@@ -12,7 +12,12 @@ test('Gongsil photo-only read keeps explicit trusted photos and excludes profile
 test('photo-only endpoint remains protected by the same session gate',async()=>{const response=await worker.fetch(new Request('https://js-map.com/api/data?action=unifiedListingPhotos&propertyId=P1&originalId=A'),{SESSION_SECRET:'photo-only-local-test-secret-more-than-32-chars',ASSETS:{fetch:async()=>new Response('asset')}});assert.equal(response.status,401);});
 
 test('detail/photo transport failures leave safe actionable categories without photo URLs or private data',async()=>{
- const calls=[],original=console.error;console.error=(...args)=>calls.push(args);
+ const calls=[],original=console.error;
+ // Node 22 may emit its SQLite warning while the asynchronous worker is running.
+ console.error=(...args)=>{
+   if(args.length===1 && /^\(node:\d+\) ExperimentalWarning: SQLite/.test(args[0])) return original(...args);
+   calls.push(args);
+ };
  try{const env={SESSION_SECRET:'photo-log-test-secret-more-than-32-characters',ALLOWED_EMAILS:'fixture@example.test',DB:{prepare(sql){return {bind(){return this;},async first(){if(sql.includes('FROM allowed_users'))return null;throw Object.assign(new Error('D1_ERROR: Network connection lost private-contact-token'),{statusCode:503});}};}}};const token=await createSessionToken({email:'fixture@example.test'},env);
  for(const action of ['unifiedListingDetail','unifiedListingPhotos']){const response=await worker.fetch(new Request('https://js-map.com/api/data?action='+action+'&propertyId=P1&originalId=A',{headers:{cookie:SESSION_COOKIE+'='+token}}),env);assert.equal(response.status,503);}
  assert.deepEqual(calls.map(v=>v[1]),['unifiedListingDetail','unifiedListingPhotos'].map(action=>({action,statusCode:503,category:'d1_connection_lost'})));assert.doesNotMatch(JSON.stringify(calls),/private-contact|cookie|propertyId|originalId/);

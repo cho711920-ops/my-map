@@ -34,6 +34,7 @@
   };
   var reviewSearchTimer = 0;
   var reviewSearchRequestId = 0;
+  var collectionRequest = 0;
   var addressHolds = null;
   var addressHoldRequest = 0;
 
@@ -234,7 +235,9 @@
     var report = runs.find(function(run) {
       var day = new Date(Number(run.startedAt) + 9 * 3600000);
       return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === extraState.collectionDate;
-    }) || runs[0];
+    });
+    if (!report && runs.length) return '<article class="edge-automation-card"><header><h3>서버에 저장된 전체 실행</h3></header><p>' +
+      '최근 ' + runs.length + '회 실행 기록에 ' + escape(extraState.collectionDate) + '에 시작한 수집이 없습니다.</p></article>';
     if (!report) return '<article class="edge-automation-card"><header><h3>서버에 저장된 전체 실행</h3></header><p>' +
       escape(automation.message || '아직 보고서가 없습니다. 업데이트한 전용 수집기가 실행되면 진행·종료 기록을 서버로 전송합니다.') + '</p></article>';
     var counts = {completed: 0, deferred: 0, partial: 0, failed: 0, created: 0, newSourceAds: 0, newSourceAdsReported: !!(report.items && report.items.length)};
@@ -294,7 +297,8 @@
       var panel = document.getElementById("operationsAddressHolds");
       if (panel) panel.innerHTML = addressHoldsHtml();
     }
-    addressHolds = {group: group, loading: true, counts: addressHolds && addressHolds.counts};
+    addressHolds = {group: group, offset: offset, tradeType: tradeType, loading: true,
+      counts: addressHolds && addressHolds.tradeType === tradeType ? addressHolds.counts : null};
     paint();
     return apiGet("collectorAddressHolds", {group: group, offset: offset, tradeType: tradeType}).then(function(result) {
       if (request !== addressHoldRequest) return;
@@ -302,18 +306,20 @@
       paint();
     }).catch(function(error) {
       if (request !== addressHoldRequest) return;
-      addressHolds = {group: group, error: error.message};
+      addressHolds = {group: group, offset: offset, tradeType: tradeType, error: error.message};
       paint();
     });
   };
   function collectionDayHtml(data) {
     var summary = data.daySummary || {};
     var options = ['', '네이버', '당근', '공실박스'].map(function(source) { return '<option value="' + escape(source) + '"' + (extraState.collectionSource === source ? ' selected' : '') + '>' + escape(source || '모든 출처') + '</option>'; }).join('');
-    return '<section class="collection-day-summary"><div class="collection-toolbar"><div><strong>날짜·구별 수집 요약</strong><span>' + escape(summary.policy || '') + '</span></div>' +
+    var header = '<section class="collection-day-summary"><div class="collection-toolbar"><div><strong>날짜·구별 수집 요약</strong><span>' + escape(summary.policy || '') + '</span></div>' +
       '<div class="collection-filter-controls"><label>날짜 <input type="date" value="' + escape(extraState.collectionDate) + '" onchange="setCollectionReportFilter(\'date\',this.value)"></label>' +
       '<label>출처 <select onchange="setCollectionReportFilter(\'source\',this.value)">' + options + '</select></label>' +
-      '<label>거래 <select onchange="setCollectionReportFilter(\'trade\',this.value)">' + [['','전체'],['lease','임대'],['sale','매매']].map(function(entry) { return '<option value="' + entry[0] + '"' + (extraState.collectionTrade === entry[0] ? ' selected' : '') + '>' + entry[1] + '</option>'; }).join('') + '</select></label></div></div>' +
-      resultCells(summary.totals || {}) +
+      '<label>거래 <select onchange="setCollectionReportFilter(\'trade\',this.value)">' + [['','전체'],['lease','임대'],['sale','매매']].map(function(entry) { return '<option value="' + entry[0] + '"' + (extraState.collectionTrade === entry[0] ? ' selected' : '') + '>' + entry[1] + '</option>'; }).join('') + '</select></label></div></div>';
+    if (data.daySummary === null) return header + '<p role="status">' +
+      (extraState.collectionLoading ? '선택한 조건으로 조회 중입니다.' : '선택한 조건의 수집 요약을 불러오지 못했습니다.') + '</p></section>';
+    return header + resultCells(summary.totals || {}) +
       (summary.totals && summary.totals.unknownNewSourceAdsScopes ? '<p>신규광고 미기록 ' + number(summary.totals.unknownNewSourceAdsScopes) + '개 범위 · 기록된 범위의 신규광고 ' + number(summary.totals.newSourceAdsKnownTotal).toLocaleString('ko-KR') + '건은 부분합이며 전체 합계가 아닙니다.</p>' : '') +
       (summary.totals && summary.totals.unknownFound ? '<p>목록 수 미기록 ' + number(summary.totals.unknownFound) + '개 범위는 합계에서 제외했습니다.</p>' : '') +
       (data.historyTruncated ? '<p>조회 상한에 도달해 일부 이전 기록은 제외됐을 수 있습니다.</p>' : '') +
@@ -432,12 +438,13 @@
       '건 · 검증대기 ' + number(data.pendingReview).toLocaleString("ko-KR") + '건</span></div></div>' +
       '<div class="collection-table-wrap"><table class="collection-table"><thead><tr><th>완료시각</th><th>출처</th><th>범위</th><th>완전</th><th>발견</th><th>신규광고</th><th>신규통합매물</th><th>통합·갱신</th><th>검증</th><th>중복</th><th>실패</th><th>상태</th></tr></thead><tbody>' +
       (data.recent || []).map(function(row) {
+        var diagnostics = collectionDiagnosticsHtml(row);
         return '<tr><td>' + escape(formatAt(row.endedAt)) + '</td><td>' + escape(row.source) + '</td><td>' + escape(row.scope) +
           '</td><td class="' + (row.complete ? "ok" : "warn") + '">' + (row.complete ? "Y" : "N") +
           '</td><td>' + (row.found == null ? '미기록' : number(row.found)) + '</td><td>' + newSourceAdsText(row) + '</td><td>' + number(row.created) + '</td><td>' +
           (number(row.merged) + number(row.updated)) + '</td><td>' + number(row.review) + '</td><td>' +
           number(row.duplicate) + '</td><td>' + number(row.failed) + '</td><td>' + escape(row.status) + '</td></tr>' +
-          (number(row.failed) + number(row.requiredFieldRejected) > 0 ? '<tr><td colspan="12">' + collectionDiagnosticsHtml(row) + '</td></tr>' : '');
+          (diagnostics ? '<tr><td colspan="12">' + diagnostics + '</td></tr>' : '');
       }).join("") + '</tbody></table></div><div id="operationsQualitySummary"></div><div id="operationsRetentionSummary"></div></div>';
     renderOperationsQuality();
     renderOperationsRetention();
@@ -751,17 +758,38 @@
       '</div>';
   }
 
-  function loadCollection(force, silent) {
-    if (extraState.collectionLoading || (!force && extraState.collection)) return Promise.resolve(renderCollections());
+  function loadCollection(force, silent, changedFilter) {
+    if (!force && (extraState.collectionLoading || extraState.collection)) return Promise.resolve(renderCollections());
+    var request = ++collectionRequest;
     extraState.collectionLoading = true;
+    var holds;
+    if (addressHolds && (!changedFilter || changedFilter === 'trade') && !(silent && addressHolds.loading)) {
+      holds = window.loadCollectorAddressHolds(addressHolds.group, changedFilter === 'trade' ? 0 : addressHolds.offset);
+    }
+    if (changedFilter && extraState.collection) {
+      extraState.collection = Object.assign({}, extraState.collection, {daySummary: null});
+      if (changedFilter === 'date') extraState.collection.recent = [];
+      renderCollections();
+    }
     if (!silent) message("수집현황을 불러오는 중입니다…", "loading");
-    return Promise.all([apiGet("collectionStatus", {date: extraState.collectionDate, source: extraState.collectionSource, tradeType: extraState.collectionTrade}), requestEdgeAutomationState()]).then(function(results) {
+    var status = Promise.all([apiGet("collectionStatus", {date: extraState.collectionDate, source: extraState.collectionSource, tradeType: extraState.collectionTrade}), requestEdgeAutomationState()]).then(function(results) {
+      if (request !== collectionRequest) return;
+      if (!results[0].addressHoldsAvailable) {
+        ++addressHoldRequest;
+        addressHolds = null;
+      }
       extraState.collectionLoadedAt = Date.now();
       extraState.collection = results[0]; extraState.edgeAutomation = results[1]; renderCollections();
-      if (!silent) message("수집현황을 최신 상태로 불러왔습니다.", "success");
+      if (!silent) message("수집 요약을 최신 상태로 불러왔습니다.", "success");
       if (!silent) loadOperationsQuality();
-    }).catch(function(error) { message(error.message, "error"); })
-      .finally(function() { extraState.collectionLoading = false; });
+    }).catch(function(error) {
+      if (request === collectionRequest) message(error.message, "error");
+    }).finally(function() {
+      if (request !== collectionRequest) return;
+      extraState.collectionLoading = false;
+      if (extraState.collection && extraState.collection.daySummary === null) renderCollections();
+    });
+    return Promise.all([status, holds]);
   }
   function loadReviews(force, silent) {
     if (extraState.refreshing) return extraState.reviewPromise || Promise.resolve();
@@ -827,15 +855,12 @@
     else loadFreshReviews(false);
   };
 
-  window.refreshCollectionStatus = function() { extraState.collection = null; return loadCollection(true); };
+  window.refreshCollectionStatus = function() { return loadCollection(true); };
   window.setCollectionReportFilter = function(key, value) {
     if (key === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(value)) extraState.collectionDate = value;
     if (key === 'source') extraState.collectionSource = ['', '네이버', '당근', '공실박스'].indexOf(value) >= 0 ? value : '';
-    if (key === 'trade') {
-      extraState.collectionTrade = ['', 'lease', 'sale'].indexOf(value) >= 0 ? value : '';
-      if (addressHolds) window.loadCollectorAddressHolds(addressHolds.group, 0);
-    }
-    return loadCollection(true);
+    if (key === 'trade') extraState.collectionTrade = ['', 'lease', 'sale'].indexOf(value) >= 0 ? value : '';
+    return loadCollection(true, false, key);
   };
   window.refreshReviewWorkspace = function() { return loadFreshReviews(false); };
   window.mergeSingleCandidateReviews = function() {

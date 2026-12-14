@@ -140,7 +140,7 @@ function fixture(t) {
 test('real collection completion retains prepared catalogs and publishes only the exact missing master',async t=>{
  const f=fixture(t);for(const id of ['a','b','other'])f.seed(id);
  const objects=new Map(),deleted=[];let seq=0;
- const catalogs=['api-cache/d1-sheet-v133-critical.csv','api-cache/d1-sheet-lease-v133-critical.csv','api-cache/unified-listings-v28-photo-paths-v119.json','api-cache/unified-listings-lease-v123.json'];
+ const catalogs=['api-cache/d1-sheet-v133-critical.csv','api-cache/d1-sheet-lease-v133-critical.csv','api-cache/unified-listings-v28-photo-paths-v119-contacts-v346.json','api-cache/unified-listings-lease-v123-contacts-v346.json'];
  f.env.MEDIA={async get(key){const r=objects.get(key);return r?{...r,text:async()=>r.value}:null;},async put(key,value,options={}){const current=objects.get(key);if(options.onlyIf?.etagMatches&&current?.etag!==options.onlyIf.etagMatches||options.onlyIf?.etagDoesNotMatch==='*'&&current)return null;const row={value,...options,etag:String(++seq)};objects.set(key,row);return row;},async delete(keys){for(const key of Array.isArray(keys)?keys:[keys]){deleted.push(key);objects.delete(key);}}};
  for(const key of catalogs)await f.env.MEDIA.put(key,'COMPLETE-BEFORE');
  await f.env.MEDIA.put('api-cache/revision/listings.json',JSON.stringify({revision:'base',history:[{revision:'base',changeIds:['base'],fullReload:false}]}));
@@ -187,7 +187,7 @@ test('v210 repeated verification saves retain complete snapshots and the collect
  const f=fixture(t);for(let i=0;i<13;i++)f.seed('state'+i);
  Object.assign(f.env,{SESSION_SECRET:'synthetic-state-test-secret-longer-than32',ALLOWED_EMAILS:'state@example.invalid'});
  const objects=new Map(),deleted=[];let seq=0;f.env.MEDIA={async get(key){const o=objects.get(key);return o?{...o,text:async()=>o.value}:null;},async put(key,value,options={}){const old=objects.get(key);if(options.onlyIf?.etagMatches&&old?.etag!==options.onlyIf.etagMatches||options.onlyIf?.etagDoesNotMatch==='*'&&old)return null;const row={value,...options,etag:String(++seq)};objects.set(key,row);return row;},async delete(keys){for(const key of Array.isArray(keys)?keys:[keys]){deleted.push(key);objects.delete(key);}}};
- const keys=['api-cache/d1-sheet-v133-critical.csv','api-cache/d1-sheet-lease-v133-critical.csv','api-cache/unified-listings-v28-photo-paths-v119.json','api-cache/unified-listings-lease-v123.json'];
+ const keys=['api-cache/d1-sheet-v133-critical.csv','api-cache/d1-sheet-lease-v133-critical.csv','api-cache/unified-listings-v28-photo-paths-v119-contacts-v346.json','api-cache/unified-listings-lease-v123-contacts-v346.json'];
  for(const key of keys)await f.env.MEDIA.put(key,'COMPLETE');await f.env.MEDIA.put('api-cache/revision/listings.json',JSON.stringify({revision:'base',collectorRevisionV142:'collection-stays',history:[{revision:'base',changeIds:[],fullReload:false}]}));
  const token=await createSessionToken({email:'state@example.invalid',sub:'test',role:'owner'},f.env);
  for(let i=0;i<12;i++){

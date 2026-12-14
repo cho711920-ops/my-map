@@ -237,7 +237,18 @@ assert.match(scriptSource, /var ignoreMapBounds = !!\(options && options\.ignore
 assert.match(scriptSource, /var unrestrictedLocationV150 = ignoreMapBounds \|\| mobileGlobalKeywordSearch \|\|\s*\(todayGlobalScopeV150 && !polygonFilter && !radiusFilter\)/);
 assert.match(scriptSource, /var inMap = matchesLocationV150\(item\)/);
 assert.match(source, /var position = cluster\.displayLatlng \|\| cluster\.latlng/);
-assert.match(source, /position: position,/);
+assert.match(extractFunction("drawMapClustersOnlyV639"), /var position = cluster\.displayLatlng \|\| cluster\.latlng;[\s\S]*?overlay\.setPosition\(position\)/);
+// The shared Kakao plane projects each marker relative to the current map center.
+context.document = { createElement: () => ({style: {}}) };
+vm.runInContext(extractFunction("createClusterOverlayV322"), context);
+const marker = context.createClusterOverlayV322({
+  origin: new Point(150, 90),
+  projection: {containerPointFromCoords: coords => new Point(coords.getLng(), coords.getLat())}
+}, "");
+marker.setPosition(new LatLng(70, 175));
+assert.equal(marker.__clusterMarkerV321.style.transform, "translate(25px,-20px) translate(-50%,-50%)");
+marker.setPosition(new LatLng(105, 130));
+assert.equal(marker.__clusterMarkerV321.style.transform, "translate(-20px,15px) translate(-50%,-50%)");
 assert.match(css, /js-world-grid-clusters-v690[\s\S]*?admin-region-cluster-v655[\s\S]*?min-width: 68px/);
 assert.match(css, /js-world-grid-clusters-v690[\s\S]*?admin-region-cluster-v655[\s\S]*?background: rgba\(255, 255, 255, \.97\)/);
 assert.match(css, /js-world-grid-clusters-v690[\s\S]*?admin-region-cluster-v655 span b[\s\S]*?color: #0877dc/);

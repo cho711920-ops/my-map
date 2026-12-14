@@ -8,8 +8,8 @@ function context(){
   const state={epoch:'E1',revision:'R1'},window={JSAuthenticatedAccountEmail:'one@example.invalid',JSQueryListingsV152:{
     contactEpochV171:()=>state.epoch,contactRevisionV224:()=>state.revision,metadata:()=>{throw Error('Contact rendering must not enumerate masters');}}};
   const c=vm.createContext({window,document:{querySelectorAll:()=>[]},escapeHtml:v=>String(v),buildCardActionIconV662:()=>''});
-  vm.runInContext(source.slice(source.indexOf('var LIST_CONTACT_ROLE_META_V650'),source.indexOf('function normalizeLinkedGongsilContactsV8')),c);
-  vm.runInContext(source.slice(source.indexOf('var listContactPresenceV224'),source.indexOf('function applyLinkedContactResultV8')),c);
+  vm.runInContext(source.slice(source.indexOf('var LIST_CONTACT_ROLE_META_V650'),source.indexOf('function buildCardActionIconV662')),c);
+  vm.runInContext(source.slice(source.indexOf('var listContactPresenceV224'),source.indexOf('function prefetchListContactPopupV654')),c);
   return {c,state,window};
 }
 
@@ -40,6 +40,8 @@ test('contact presence survives unrelated global refresh but never crosses an ac
   const row={propertyId:'P1',sourceSnapshotKey:proof,source:'네이버',address:'동일 지번',queryRowV152:true};
   const full={...row,queryRowV152:false,memo:'임01011112222',landlordPhone:'',tenantPhone:''};
   assert.equal(c.listContactAvailableV224(full),true);
+  assert.equal(c.listContactAvailableV224(row),false,'Rendering an unverified row must not prime the cache');
+  c.refreshListContactPresenceV224(full);
   for(let i=0;i<8;i++)assert.equal(c.listContactAvailableV224({...row}),true);
   assert.equal(c.listContactAvailableV224({...row,propertyId:'P2'}),false);
   assert.equal(c.listContactAvailableV224({...row,sourceSnapshotKey:'sha256-v1:'+'b'.repeat(64)}),false);
@@ -47,14 +49,79 @@ test('contact presence survives unrelated global refresh but never crosses an ac
   state.revision='R1';state.epoch='E2';assert.equal(c.listContactAvailableV224(row),true);
   state.epoch='E1';window.JSAuthenticatedAccountEmail='two@example.invalid';assert.equal(c.listContactAvailableV224(row),false);
   window.JSAuthenticatedAccountEmail='one@example.invalid';
+  c.refreshListContactPresenceV224({...full,memo:''});
   assert.equal(c.listContactAvailableV224({...full,memo:''}),false,'A confirmed removal replaces positive presence');
   assert.equal(c.listContactAvailableV224(row),false);
   window.JSBuildingRegistryV164={contactFor:()=>({display:'010-7777-8888'})};
+  c.refreshListContactPresenceV224({...full,memo:''});
   assert.equal(c.listContactAvailableV224({...full,memo:''}),true);
   window.JSBuildingRegistryV164={contactFor:()=>null};
   assert.equal(c.listContactAvailableV224(row),false,'Removing a common setting cannot leave its old green cached');
-  assert.equal(c.listContactAvailableV224({...row,displayValuePresence:{contactsV224:true}}),true);
-  assert.equal(c.listContactAvailableV224({...row,displayValuePresence:{contactsV224:false}}),false,'Current verified absence replaces a positive hint');
+  const fresh={...row,sourceSnapshotKey:'sha256-v1:'+'b'.repeat(64),displayValuePresence:{contactsV224:true}};
+  assert.equal(c.listContactAvailableV224(fresh),true);
+  c.applyLinkedContactResultV8({...fresh,queryRowV152:false},{contacts:[]});
+  assert.equal(c.listContactAvailableV224(fresh),false,'Current verified absence replaces a positive hint');
+  assert.equal(c.listContactAvailableV224({...fresh,displayValuePresence:{contactsV224:false}}),false);
+});
+
+test('a pre-fix cache can restore the same cards and photos without replaying unverified green buttons',()=>{
+  const {c}=context(),startup=readFileSync(new URL('../js/query-startup-v152.js',import.meta.url),'utf8');
+  vm.runInContext(startup.slice(startup.indexOf('function migrateContactHintsV346'),startup.indexOf('async function cachedCatalogV216')),c);
+  const old={packet:{revision:'R1',fields:['propertyId','displayValuePresence','thumbnailV8','sourceSnapshotKey'],numericStoredV216:true,
+    rows:[['P1',{rent:true,contactsV224:true},'photo1','proof1'],['P2',{contactsV224:false},'photo2','proof2']]},
+    points:[{row:{property_id:'P1',source_snapshot_key:'proof1',contacts_json:'[{"role":"세","removedTenantV255":true}]'},
+      unified:{format:'compact-v2',fields:['contactCount'],groups:{P1:[[1]]}}},
+      {row:{property_id:'P2',source_snapshot_key:'proof2',contacts_json:'[]'}}]};
+  const fresh=structuredClone(old);fresh.contactHintsV346=true;
+  const before=structuredClone(fresh);
+  assert.deepEqual(c.migrateContactHintsV346(fresh),before);
+  assert.equal(c.migrateContactHintsV346(old),old);
+  assert.equal(old.packet.legacyContactHintsV346,true);
+  assert.equal(old.packet.numericStoredV216,false);
+  assert.deepEqual(old.packet.rows,[['P1',{rent:true},'photo1','proof1'],before.packet.rows[1]]);
+  assert.deepEqual([...old.points],[before.points[1]],'Only the affected pre-fix writable point must be rehydrated');
+  const master={propertyId:'P1',sourceSnapshotKey:'proof1',source:'공실박스',legacyContactHintsV346:true,gongsilContactCountV8:1};
+  assert.equal(c.listContactAvailableV224(master),false);
+  assert.equal(c.listContactAvailableV224({...master,contactListRaw:'[{"role":"임","phone":"01012345678"}]'}),true);
+});
+
+test('private detail cache rechecks old tenant removals even for an unchanged account and proof',async()=>{
+  const {c,window}=context(),startup=readFileSync(new URL('../js/query-startup-v152.js',import.meta.url),'utf8');
+  vm.runInContext(readFileSync(new URL('../js/query-collection-v152.js',import.meta.url),'utf8'),c);
+  const proof='sha256-v1:'+'a'.repeat(64),entry={account:'test@example.invalid',fence:'E1',proof};
+  const result={ok:true,requestedIds:['P'],missingIds:[],items:[{property_id:'P',source_snapshot_key:proof,contacts_json:'[]'}],
+    unified:{groups:{P:[{propertyId:'P',contactCount:1}]},sourceSnapshotKeys:{P:proof},sourceSnapshotPropertyIds:{P:'P'}}};
+  let saved={...entry,id:'P',result};
+  const store={get(){const read={result:saved};queueMicrotask(()=>read.onsuccess());return read;},
+    getAllKeys:()=>({}),put(value){saved=value;}};
+  Object.assign(c,{global:window,controller:{snapshot:()=>({fresh:true})},detailCurrentV232:()=>true,
+    db:async()=>({transaction:()=>({objectStore:()=>store})}),setTimeout(){}});
+  vm.runInContext(startup.slice(startup.indexOf('function migrateContactHintsV346'),startup.indexOf('async function cachedCatalogV216'))+
+    startup.slice(startup.indexOf('function detailKeyV232'),startup.indexOf('function recordLiveDetailV341')),c);
+  assert.equal(await c.savedDetailV232(entry,'P'),result);
+  result.items[0].contacts_json='[{"role":"세","removedTenantV255":true}]';
+  await assert.rejects(c.savedDetailV232(entry,'P'),/상세 저장 기준/);
+  const updated=structuredClone(result);updated.unified.groups.P[0].contactCount=0;
+  c.storeDetailV232(entry,'P',updated);
+  await Promise.resolve();
+  assert.equal(await c.savedDetailV232(entry,'P'),updated);
+  await assert.rejects(c.savedDetailV232({...entry,account:'other@example.invalid'},'P'),/상세 저장 기준/);
+  await assert.rejects(c.savedDetailV232({...entry,proof:'new'},'P'),/상세 저장 기준/);
+});
+
+test('a removed tenant linked before an owner with the same number cannot hide that owner',()=>{
+  const {c}=context(),phone='01012345678';
+  const item={source:'공실박스',propertyId:'P',sourceSnapshotKey:'proof',contactListRaw:
+    JSON.stringify([{phone,role:'세',removedTenantV255:true}])};
+  const row={...item,queryRowV152:true,displayValuePresence:{contactsV224:true}};
+  c.applyLinkedContactResultV8(item,{contacts:[{phone,role:'세입자'}]});
+  assert.equal(c.listContactAvailableV224(row),false);
+  c.applyLinkedContactResultV8(item,{contacts:[{phone,role:'세입자'},{phone,role:'임대인'}]});
+  assert.equal(c.listContactAvailableV224(row),true);
+  const body={};c.document.getElementById=()=>body;
+  c.renderListContactPopupV8(item,[],{linkedContacts:item.gongsilContactsV8});
+  assert.match(body.innerHTML,/href="tel:01012345678"/);
+  assert.match(body.innerHTML,/임대인측/);
 });
 
 test('v226 same-line phone-then-role labels match server extraction without borrowing a following line',()=>{

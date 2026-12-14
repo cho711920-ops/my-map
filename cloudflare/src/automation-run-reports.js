@@ -109,8 +109,7 @@ function reconcileReport(report, sessions) {
         session.finished > report.startedAt + maxRunMs ||
         (session.state !== "completed" && session.state !== "partial")) return item;
     if (session.state === "completed" && session.totals.completionValidated !== true) return item;
-    const totals = normalizeCollectionCounts(item.source === "naver"
-      ? {...session.totals, failureCount: count(session.totals.failed)} : session.totals);
+    const totals = normalizeCollectionCounts(session.totals, session.source);
     const counts = {...item.counts};
     for (const key of numericKeys) if (Object.hasOwn(totals, key)) counts[key] = count(totals[key]);
     counts.expected = totals.foundKnown ? totals.found : counts.expected;

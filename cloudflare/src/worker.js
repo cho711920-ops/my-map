@@ -55,9 +55,9 @@ const LEGACY_HOST = "www.js-map.com";
 // build lane. Its late completion must not replace this critical-lane result.
 const D1_SHEET_CACHE_KEY = "api-cache/d1-sheet-v133-critical.csv";
 const LEASE_SHEET_CACHE_KEY = "api-cache/d1-sheet-lease-v133-critical.csv";
-const LEASE_UNIFIED_CACHE_KEY = "api-cache/unified-listings-lease-v123.json";
+const LEASE_UNIFIED_CACHE_KEY = "api-cache/unified-listings-lease-v123-contacts-v346.json";
 const GEOCODE_CACHE_KEY = "api-cache/geocode-cache.json";
-const UNIFIED_LISTINGS_CACHE_KEY = "api-cache/unified-listings-v28-photo-paths-v119.json";
+const UNIFIED_LISTINGS_CACHE_KEY = "api-cache/unified-listings-v28-photo-paths-v119-contacts-v346.json";
 const OPERATIONS_DASHBOARD_CACHE_KEY = "api-cache/operations-dashboard-no-crm-v4-source-evidence.json";
 const OPERATIONS_DASHBOARD_MAX_CACHE_MS = 60_000;
 const LISTINGS_REVISION_KEY = "api-cache/revision/listings.json";

@@ -34,7 +34,7 @@
       });groups.set(pair[0],rows);
     });
     view.rows.forEach(function(row){if(!Number.isSafeInteger(row.queryMatchedOriginalCountV152)||row.queryMatchedOriginalCountV152<0||row.queryMatchedOriginalCountV152>1&&!groups.has(row.propertyId))throw Error('Missing numeric group');});
-    return {packet:packet,rows:view.rows,groups:groups,baseRows:catalog.marketV215==='lease'?baseRows:null,mode:catalog.marketV215||'building_sale'};
+    return {packet:packet,rows:view.rows,byId:view.byId,groups:groups,baseRows:catalog.marketV215==='lease'?baseRows:null,mode:catalog.marketV215||'building_sale'};
   }
   function number(value,fallback){var raw=String(value??'').trim();if(!raw)return fallback;var result=Number(raw.replace(/,/g,''));return Number.isFinite(result)?result:fallback;}
   function keywordMatcherV290(prepared,keyword,memos){
@@ -68,10 +68,16 @@
         if(matches(base))rows.push(currentValues.slice());
         return;
       }
-      var matched=(group||[base]).filter(matches);
-      if(!matched.length)return;
-      var row=Object.assign({},matched[0]);
-      if(group){row.queryMatchedOriginalCountV152=matched.length;row.unifiedOriginalCountV8=matched.length;row.sourceTypesV8=Array.from(new Set(matched.flatMap(function(value){return value.sourceTypesV8||[];})));}
+      var row=base;
+      if(!group){
+        if(!matches(base))return;
+      }else{
+        var matched=group.filter(matches);
+        if(!matched.length)return;
+        row=Object.assign({},matched[0]);
+        row.queryMatchedOriginalCountV152=matched.length;row.unifiedOriginalCountV8=matched.length;
+        row.sourceTypesV8=Array.from(new Set(matched.flatMap(function(value){return value.sourceTypesV8||[];})));
+      }
       rows.push(prepared.packet.fields.map(function(field){return row[field]??null;}));
     });
     // Default order is master registration time and sheet ordinal, unchanged

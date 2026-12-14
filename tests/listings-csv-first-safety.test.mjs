@@ -111,7 +111,7 @@ function harness(options = {}) {
   };
   context.window = context;
   vm.createContext(context);
-  for (const name of ['clean','parseCSVRecordsV655','itemKey']) vm.runInContext(fn(script,name),context);
+  for (const name of ['clean','parseCSVRecordsV655','itemKey','applyPassiveListingFilterV345']) vm.runInContext(fn(script,name),context);
   for (const name of ['listingChangeRowToItemV683','notifyListingsSnapshotV1','getItemsDataSignatureV638',
     'hydrateInitialFullListingsCacheItemsV1','showInitialFullListingsCacheV1','hasReadyCoordinateWithoutSharedCacheV8213',
     'matchingListingSnapshotRevisionV1','parseDirectSaleDetailsV1','scopedReadLocalValuesV1','captureScopedReadV1','ensureCompleteBaseV1','applyScopedListingsV1','applyOriginalsSnapshotV1',

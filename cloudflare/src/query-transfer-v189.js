@@ -23,7 +23,7 @@ async function storeCompressedV189(bucket,key,source,revision,originalKey){
   finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
 }
 export function queryViewKey(mode){
-  return 'api-cache/query-view-v310-'+mode+'.json';
+  return 'api-cache/query-view-v346-'+mode+'.json';
 }
 
 export function queryTransferKeyV189(mode){
