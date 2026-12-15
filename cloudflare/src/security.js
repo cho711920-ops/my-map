@@ -101,16 +101,23 @@ export async function verifyLocalPassword(password, account) {
   }
 }
 
+// A failed read cannot establish revocation. Only a completed negative lookup
+// should cause /api/session to clear an otherwise valid signed cookie.
+function accountLookupUnavailable() {
+  const publicMessage = "계정 정보를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.";
+  return Object.assign(new Error(publicMessage), { statusCode: 503, publicMessage });
+}
+
 async function localAccessProfile(username, env) {
   const normalized = normalizeLocalUsername(username);
-  if (!normalized || !env.DB || typeof env.DB.prepare !== "function") return null;
+  if (!normalized) return null;
   try {
     const row = await env.DB.prepare(`SELECT username, linked_email, display_name, role, active, password_salt,
       password_hash, password_iterations, session_version, failed_attempts, locked_until
       FROM local_accounts WHERE username=?1 LIMIT 1`).bind(normalized).first();
     return row || null;
   } catch {
-    return null;
+    throw accountLookupUnavailable();
   }
 }
 
@@ -223,28 +230,30 @@ export function bootstrapOwnerEmail(env) {
 export async function accessProfile(email, env) {
   const normalized = String(email || "").trim().toLowerCase();
   if (!normalized) return null;
-  const bootstrapOwner = bootstrapOwnerEmail(env);
-  if (env.DB && typeof env.DB.prepare === "function") {
+  // Only the bootstrap owner is authorized by configuration alone. For that
+  // identity D1 supplies a display name, never a role or activation decision.
+  const owner = normalized === bootstrapOwnerEmail(env)
+    ? { email: normalized, displayName: "", role: "owner" }
+    : null;
+  if (env.DB) {
+    let row;
     try {
-      const row = await env.DB.prepare(
+      row = await env.DB.prepare(
         "SELECT email, display_name, role, active FROM allowed_users WHERE email = ?1 LIMIT 1"
       ).bind(normalized).first();
-      if (row) {
-        if (normalized === bootstrapOwner) {
-          return {
-            email: normalized,
-            displayName: String(row.display_name || ""),
-            role: "owner"
-          };
-        }
-        if (Number(row.active) !== 1) return null;
-        return {
-          email: normalized,
-          displayName: String(row.display_name || ""),
-          role: String(row.role || "member")
-        };
-      }
-    } catch {}
+    } catch {
+      if (owner) return owner;
+      throw accountLookupUnavailable();
+    }
+    if (owner) return { ...owner, displayName: String(row?.display_name || "") };
+    if (row) {
+      if (Number(row.active) !== 1) return null;
+      return {
+        email: normalized,
+        displayName: String(row.display_name || ""),
+        role: String(row.role || "member")
+      };
+    }
   }
   const role = envAccessRole(normalized, env);
   return role ? { email: normalized, displayName: "", role } : null;

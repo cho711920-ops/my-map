@@ -133,6 +133,31 @@ test("caller cancellation is bounded but writes keep their existing mutation sem
 
 
 const pump=()=>new Promise(resolve=>setImmediate(resolve));
+test('only the first cold navigation releases a stalled header wait early for the normal retry',async()=>{
+  let calls=0, signal;
+  const h=harness((url,options)=>{calls++;signal=options.signal;return new Promise(()=>{});});
+  const params={navigation:'228',spec:'{"mode":"lease"}'};
+  const fail=assert.rejects(h.client.read('listingQuery',params,{openingNavigationV347:true}),{name:'TimeoutError',retryable:true});
+  await pump();
+  h.advance(3999);assert.equal(signal.aborted,false);
+  h.advance(1);assert.equal(signal.aborted,true);await fail;
+  assert.equal(calls,1,'no overlapping requests are started in data access');
+  for(const [query,options] of [[params,{}],[{...params,since:'revision'},{openingNavigationV347:true}],[{catalog:'232'},{openingNavigationV347:true}]]){
+    const retry=assert.rejects(h.client.read('listingQuery',query,options),{name:'TimeoutError'});
+    await pump();h.advance(4000);assert.equal(signal.aborted,false);
+    h.advance(11000);await retry;
+  }
+  assert.equal(h.timers.size,0);
+});
+test('the cold header deadline never cuts off a progressing response body',async()=>{
+  let body;
+  const h=harness(()=>Promise.resolve(new Response(new ReadableStream({start(c){body=c;}}))),{Response,TransformStream});
+  const read=h.client.read('listingQuery',{navigation:'228'},{openingNavigationV347:true});
+  await pump();h.advance(10000);
+  body.enqueue(new TextEncoder().encode('{"ok":true}'));body.close();
+  assert.equal((await read).ok,true);
+  assert.equal(h.timers.size,0);
+});
 test('large query keeps receiving past 15s but never publishes partial JSON',async()=>{
   let body,done=false;
   const h=harness(()=>Promise.resolve(new Response(new ReadableStream({start(c){body=c;}}))),{Response,TransformStream});

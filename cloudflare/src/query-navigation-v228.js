@@ -46,7 +46,12 @@ export async function preparedNavigationV228(options){
   // Fetch speculatively only on a cold miss. Never bypass the source check on
   // a memory hit, nor leave a speculative body open if that check fails.
   const cold=cached?.revision!==revision;
-  const [head,read]=await Promise.allSettled([bucket.head(key),cold?bucket.get(target):null]);
+  // If the hint raced a revision change or was unavailable, repeat the
+  // authoritative HEAD. An ETag match and the caller's final check still apply.
+  const sourceCheck=options.sourceHint
+    ?options.sourceHint.then(value=>value?.customMetadata?.revision===revision&&value.etag?value:bucket.head(key))
+    :bucket.head(key);
+  const [head,read]=await Promise.allSettled([sourceCheck,cold?bucket.get(target):null]);
   if(head.status==='rejected'){
     await read.value?.body?.cancel().catch(()=>{});
     throw head.reason;

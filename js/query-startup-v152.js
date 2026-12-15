@@ -341,7 +341,8 @@
     if(existingNavigationV228)return existingNavigationV228.promise;
     var navigationJobV228={mode:value.mode,account:account,fence:epoch,key:navigationKeyV228,controller:new AbortController()};navigationReadsV228.add(navigationJobV228);
     var options={cache:'no-store',priority:'high',signal:navigationJobV228.controller.signal};
-    if(opening===true&&params.navigation&&!saved)options.photoHintV347=function(bytes,revision){
+    options.openingNavigationV347=opening===true&&params.navigation==='228'&&!saved;
+    if(options.openingNavigationV347)options.photoHintV347=function(bytes,revision){
       if(options.signal.aborted||owner()!==account||storageEpoch()!==epoch||JSON.stringify(spec())!==signature)return;
       var hints=global.JSQueryCollectionV152.photoHintsV347(bytes,revision);
       if(hints.length)global.JSQueryThumbsV159?.early?.(hints);

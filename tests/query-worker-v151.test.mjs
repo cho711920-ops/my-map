@@ -55,6 +55,31 @@ test('an authoritative current prepared view needs no SQL/full snapshot download
   assert.equal(reads.length,2);assert.ok(reads.every(key=>!key.endsWith('.csv')&&!key.includes('unified-listings')));
   await assert.rejects(privateListingQueryV151(new Request('https://internal.invalid/',{method:'POST',body:JSON.stringify({revision:'old',spec:{}})}),env,{}),/변경/);
 });
+test('cold default navigation overlaps source metadata with revision lookup and still checks the final revision',async()=>{
+  for(const mode of ['lease','building_sale','land_sale']){
+    let unblock,heads=0,revisions=0;
+    const gate=new Promise(resolve=>{unblock=resolve;});
+    const env={DB:{},MEDIA:{
+      async head(name){heads++;assert.equal(name,'api-cache/query-view-v346-'+mode+'.json');return {etag:'a',customMetadata:{revision:'r'}};},
+      async get(name){
+        if(name.endsWith('/listings.json')){
+          revisions++;
+          if(revisions===1)await gate;
+          return {body:new Response(JSON.stringify({revision:revisions===1?'r':'changed'})).body};
+        }
+        return {body:new Response('unused').body,customMetadata:{revision:'r',sourceEtag:'a'}};
+      }
+    }};
+    const read=privateListingQueryV151(new Request('https://internal.invalid/',{method:'POST',body:JSON.stringify({
+      spec:{mode},resolveCurrentV160:true,navigationOnlyV217:true,compressedNavigationV228:true})}),env,{});
+    await new Promise(resolve=>setImmediate(resolve));
+    const overlap=heads===1&&revisions===1;
+    unblock();
+    await assert.rejects(read,{statusCode:409});
+    assert.ok(overlap);
+    assert.equal(heads,1);assert.equal(revisions,2);
+  }
+});
 test('v217 all markets serve a complete lightweight initial query through the real private handler without SQL or large filter data',async()=>{
   for(const mode of ['lease','building_sale','land_sale']){
     const key='api-cache/query-view-v346-'+mode+'.json',puts=[];

@@ -275,7 +275,7 @@
 
   // Bound the complete read, including its response body, not just the headers.
   // Mutations deliberately keep their existing reconciliation/retry semantics.
-  function boundedRead(url, options, consume, timeoutMs, key, progressive, rangeQuery) {
+  function boundedRead(url, options, consume, timeoutMs, key, progressive, rangeQuery, openingNavigation) {
     if (key && pendingReads[key]) return pendingReads[key].promise;
     var controller = typeof global.AbortController === "function" ? new global.AbortController() : null;
     var externalSignal = options && options.signal;
@@ -284,6 +284,10 @@
     var lastProgressAt = startedAt;
     var awaitingHeaders = true;
     var headerLimit = progressive === "query" ? timeoutMs : LARGE_READ_HEADERS_TIMEOUT;
+    // A fresh first view has no cards to use during a stalled connection.
+    // Hand off to the existing retry only if we still have no response.
+    // Body progress, explicit deadlines and all subsequent reads stay unchanged.
+    if (openingNavigation && progressive === "query" && controller) headerLimit = Math.min(4000, headerLimit);
     var maximumDuration = progressive === "query" ? LARGE_READ_TIMEOUT : LARGE_READ_MAX_DURATION;
     var diagnosticRoot = global.document && global.document.documentElement;
     var diagnosticPrefix = progressive === "query" ? "data-query-read-" : url === LISTINGS_API ? "data-listings-read-" : /^\/api\/data\?action=unifiedListings(?:&|$)/.test(url) ? "data-originals-stream-" : "";
@@ -441,7 +445,7 @@
     var startedAt = Date.now();
     // Query packets are validated whole, but a receiving body must not be
     // mistaken for a stalled request at the normal absolute 15s deadline.
-    // Keep the same 15s header/silence bound and the existing large-read 45s cap.
+    // Keep the 15s body silence bound and the existing large-read 45s cap.
     var progressive = !(Number(settings.timeoutMs) > 0) &&
       (action === "unifiedListings" ? true : action === "listingQuery" ? "query" : false);
     var rangeQuery=false;
@@ -494,7 +498,8 @@
         }
         return payload;
       });
-    }, timeoutMs, readKey(action, params, settings), progressive, rangeQuery);
+    }, timeoutMs, readKey(action, params, settings), progressive, rangeQuery,
+      settings.openingNavigationV347 === true && queryValues.navigation === "228" && !queryValues.since);
   }
 
   function settledWarmup(promise) {

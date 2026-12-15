@@ -428,7 +428,13 @@ export async function privateListingQueryV151(request,env,context) {
   if(request.method!=='POST')return Response.json({ok:false,message:'Method not allowed'},{status:405});
   if(!env.MEDIA||!env.DB)throw failure('조회 연결이 준비되지 않았습니다.',503);
   const text=await request.text();if(text.length>256*1024)throw failure('조회 조건이 너무 큽니다.',413);
-  const input=JSON.parse(text),spec=querySpecV151(input.spec),state=await revision(env);
+  const input=JSON.parse(text),spec=querySpecV151(input.spec);
+  // Overlap only metadata on the public bridge's unconditional first view.
+  // This promise belongs to this request. Nothing is shared across accounts.
+  const sourceHint=input.resolveCurrentV160===true&&input.navigationOnlyV217===true&&
+    input.compressedNavigationV228===true&&!Object.hasOwn(input,'since')&&defaultQueryV151(spec)
+    ?Promise.resolve().then(()=>env.MEDIA.head(queryViewKey(spec.mode))).catch(()=>null):null;
+  const state=await revision(env);
   if(numericInputsV176&&numericInputsV176.revision!==state.revision)numericInputsV176=null;
   const warm=request.headers.get('x-js-query-warm-v152')==='1';
   if(!(input.resolveCurrentV160===true&&input.revision===undefined)&&input.revision!==state.revision)throw failure('목록 기준이 변경되었습니다.');
@@ -543,7 +549,7 @@ export async function privateListingQueryV151(request,env,context) {
   if(input.navigationOnlyV217===true){
     if(!common||Object.hasOwn(input,'since')&&input.compressedNavigationV228!==true||warm&&input.compressedNavigationV228!==true)throw failure('초기 목록 조회 범위가 다릅니다.',400);
     const prepare=input.compressedNavigationV228===true?preparedNavigationV228:preparedNavigationV217;
-    const response=await prepare({env,key:cachedKey,revision:state.revision,headers:queryHeadersV152(state.revision),context:warm?null:context,
+    const response=await prepare({env,key:cachedKey,sourceHint,revision:state.revision,headers:queryHeadersV152(state.revision),context:warm?null:context,
       loadFull:()=>privateListingQueryV151(new Request('https://listing-query.internal/',{method:'POST',headers:{'x-js-query-cache-wait-v189':'1'},
         body:JSON.stringify({revision:state.revision,spec})}),env,context)});
     if((await revision(env)).revision!==state.revision){await response.body?.cancel();throw failure('초기 목록 조회 중 자료가 갱신되었습니다.');}
