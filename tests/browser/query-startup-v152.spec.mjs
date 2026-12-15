@@ -97,9 +97,25 @@ test('v299 an advertisement identity mismatch fails closed without a wrong photo
  await expect(page.locator('#heldListingSearchV299')).toContainText('원본 조회 범위를 확인하지 못했습니다');await expect(page.locator('.held-listing-card-v299')).toHaveCount(0);await expect(page.locator('.held-map-cluster-v299')).toHaveCount(0);expect(f.state.mutations).toEqual([]);
 });
 test('v299 a new collection revision rechecks the held advertisement instead of replaying old conditions',async({page,context})=>{
- const f=await heldUiV299(page,context);await searchHeldV299(page);await expect(page.locator('.held-listing-price-v299')).toContainText('120');const reads=f.reads.length;
+ const f=await heldUiV299(page,context);await searchHeldV299(page);await expect(page.locator('.held-listing-price-v299')).toContainText('120');
+ // The held card and normal query are independent. Finish the original
+ // request before changing its source, or the next non-forced load may
+ // legitimately share the previous in-flight request.
+ await f.state.load();const reads=f.reads.length;
  f.setRent(135);f.state.setRevision('collected-v299');await f.state.load();await page.evaluate(()=>applyFilter());
+ await expect(page.locator('html')).toHaveAttribute('data-query-revision-v152','collected-v299');
  await expect(page.locator('.held-listing-price-v299')).toContainText('135');expect(f.reads.length).toBeGreaterThan(reads);expect(f.state.mutations).toEqual([]);
+});
+
+test('v299 production revision polling refreshes a held price without a second search',async({page,context})=>{
+ const f=await heldUiV299(page,context);await searchHeldV299(page);
+ await expect(page.locator('.held-listing-price-v299')).toContainText('120');
+ await f.state.load();const reads=f.reads.length;
+ f.setRent(135);f.state.setRevision('auto-collected-v299');
+ await page.evaluate(()=>window.JSQueryListingsV152.poll());
+ await expect(page.locator('html')).toHaveAttribute('data-query-revision-v152','auto-collected-v299');
+ await expect(page.locator('.held-listing-price-v299')).toContainText('135');
+ expect(f.reads.length).toBeGreaterThan(reads);expect(f.state.mutations).toEqual([]);
 });
 
 async function clickSelectionExtraV242(page,button) {
