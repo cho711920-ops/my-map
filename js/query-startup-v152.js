@@ -312,7 +312,7 @@
     return targets;
   }
   function signalFavorites(){global.dispatchEvent(new CustomEvent('js-v6-list-store-change',{detail:{type:'favorite',source:'query-read-v152'}}));}
-  async function remoteQuery(value){
+  async function remoteQuery(value,opening){
     var started=global.performance?.now?.()||Date.now();
     document.documentElement.dataset.queryNetworkStateV154='reading';
     var account=owner(),epoch=storageEpoch(),signature=JSON.stringify(value),saved=null;
@@ -340,7 +340,13 @@
     var existingNavigationV228=Array.from(navigationReadsV228).find(function(job){return job.key===navigationKeyV228&&!job.controller.signal.aborted;});
     if(existingNavigationV228)return existingNavigationV228.promise;
     var navigationJobV228={mode:value.mode,account:account,fence:epoch,key:navigationKeyV228,controller:new AbortController()};navigationReadsV228.add(navigationJobV228);
-    navigationJobV228.promise=global.JSDataAccessV6.read('listingQuery',params,{cache:'no-store',priority:'high',signal:navigationJobV228.controller.signal}).then(async function(packet){
+    var options={cache:'no-store',priority:'high',signal:navigationJobV228.controller.signal};
+    if(opening===true&&params.navigation&&!saved)options.photoHintV347=function(bytes,revision){
+      if(options.signal.aborted||owner()!==account||storageEpoch()!==epoch||JSON.stringify(spec())!==signature)return;
+      var hints=global.JSQueryCollectionV152.photoHintsV347(bytes,revision);
+      if(hints.length)global.JSQueryThumbsV159?.early?.(hints);
+    };
+    navigationJobV228.promise=global.JSDataAccessV6.read('listingQuery',params,options).then(async function(packet){
       if(packet?.queryDeltaV160===true){
         try {packet=global.JSQueryCollectionV152.applyDeltaV160(saved.packet,packet);
           document.documentElement.dataset.queryTransferV160=packet.revision===saved.packet.revision?'unchanged':'delta';
@@ -1718,7 +1724,7 @@
     previewWarm=initialCacheWarm;
     initialCacheWarm.promise.catch(function(){});
     initialWarm={owner:owner(),epoch:storageEpoch(),signature:JSON.stringify(initialSpec),
-      promise:remoteQuery(initialSpec)};
+      promise:remoteQuery(initialSpec,true)};
     // A cold navigation can arrive while the SDK and card scripts are still
     // loading. This is only a bounded image hint. Never install a partial view,
     // and never render a card until the normal map/filter projection runs.

@@ -380,15 +380,27 @@
     return entry.promise;
   }
 
-  function jsonWithProgress(response, progress) {
+  function jsonWithProgress(response, progress, onPrefix) {
     if (!response.body || typeof response.body.getReader !== "function" ||
         typeof global.TransformStream !== "function" || typeof global.Response !== "function") return response.json();
     // Let the native JSON consumer retain its own bounded stream buffers;
     // observing bytes must not create another full text/byte copy of originals.
+    // At most 32 KiB once, only for an opted-in authenticated navigation.
+    // The normal consumer still owns the full unmodified response.
+    var prefix=null,used=0;
     var stream = response.body.pipeThrough(new global.TransformStream({
       transform: function(chunk, controller) {
         if (chunk.byteLength) progress(chunk.byteLength);
         controller.enqueue(chunk);
+        if(onPrefix&&chunk.byteLength){
+          try{
+            if(!prefix)prefix=new Uint8Array(32768);
+            var part=chunk.subarray(0,prefix.length-used);
+            prefix.set(part,used);used+=part.byteLength;
+            if(used===prefix.length)onPrefix(prefix);
+          }catch{onPrefix=null;}
+          if(!onPrefix||used===prefix.length){onPrefix=null;prefix=null;}
+        }
       }
     }));
     return new global.Response(stream).json();
@@ -443,7 +455,10 @@
       headers: settings.headers || undefined,
       signal: settings.signal || undefined
     }, function(response, signal, progress) {
-      return (progressive ? jsonWithProgress(response, progress) : response.json()).catch(function(error) {
+      var onPrefix=action==='listingQuery'&&queryValues.navigation==='228'&&!queryValues.since&&
+        typeof settings.photoHintV347==='function'&&response.ok&&response.headers.get('x-js-query-schema')==='readonly-v152'?
+        function(bytes){if(!signal?.aborted)settings.photoHintV347(bytes,response.headers.get('x-js-query-revision-v152'));}:null;
+      return (progressive ? jsonWithProgress(response, progress, onPrefix) : response.json()).catch(function(error) {
         if (!response.ok) return null;
         // HTTP 200 plus a broken/truncated body is a transport/format failure,
         // never a genuine HTTP_200 error. Preserve abort and network failures.

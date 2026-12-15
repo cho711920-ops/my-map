@@ -4,6 +4,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 export const RELEASE_ASSETS_V150 = Object.freeze([
+  'css/startup-v347-1.css','css/startup-v347-2.css',
   'js/building-registry-core-v164.js','js/building-registry-v164.js','js/auth-gate-v1.js','js/property-edit-v648.js','css/style.css',
   'js/mobile-app-v1.js','css/mobile-app-v1.css','js/script.js',
   'js/data-access-v6.js','js/initial-listings-cache-v1.js','js/map.js','js/unified-listings-v8.js','css/unified-listings-v8.css',

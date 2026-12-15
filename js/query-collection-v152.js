@@ -42,6 +42,29 @@
       seen.add(row.propertyId);
     }
   }
+  // Parse only the compact wire format and return *image descriptors*, never
+  // a packet or projection. Unknown ordering or a cut inside nested data
+  // simply skips this hint. decode() remains mandatory for publishing rows.
+  function photoHintsV347(bytes,revision){
+    if(!revision||revision==='0'||bytes?.byteLength!==32768)return [];
+    var text=new TextDecoder().decode(bytes),end=text.lastIndexOf('],[');
+    if(end<0)return [];
+    var hint;
+    try{hint=JSON.parse(text.slice(0,end+1)+']}');}catch{return [];}
+    if(hint?.ok!==true||hint.version!==152||hint.revision!==revision||hint.grouping!=='client-v152'||
+      hint.cardProjectionV157!==true||hint.completeQuery!==true||!Number.isSafeInteger(hint.total)||
+      hint.total>100000||!Array.isArray(hint.rows)||hint.rows.length<6||hint.rows.length>=hint.total||
+      !Array.isArray(hint.fields)||new Set(hint.fields).size!==hint.fields.length)return [];
+    var names=['propertyId','sourceSnapshotKey','querySelectedOriginalIdV152','thumbnailV8'];
+    var indexes=names.map(function(name){return hint.fields.indexOf(name);});
+    if(indexes.includes(-1))return [];
+    var seen=new Set();
+    return hint.rows.slice(0,6).map(function(values){
+      validateShape(values,hint);
+      var row=Object.fromEntries(names.map(function(name,i){return [name,values[indexes[i]]];}));
+      validateRow(row,seen);seen.add(row.propertyId);return row;
+    });
+  }
   function decode(packet){
     validateHeader(packet);
     var byId=new Map();
@@ -334,6 +357,6 @@
     }
     return result;
   }
-  global.JSQueryCollectionV152={create:create,decode:decode,validate:validate,combine:combine,applyDeltaV160:applyDeltaV160,
+  global.JSQueryCollectionV152={create:create,decode:decode,validate:validate,photoHintsV347:photoHintsV347,combine:combine,applyDeltaV160:applyDeltaV160,
     availabilityDigestV259:availabilityDigestV259,availabilityPacketsV259:availabilityPacketsV259};
 })(typeof window==='object'?window:globalThis);
