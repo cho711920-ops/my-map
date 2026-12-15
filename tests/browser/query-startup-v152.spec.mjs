@@ -3444,6 +3444,44 @@ test('v283 per-card state popup saves only its master, preserves a different sel
  await page.locator('.lease-popup-v283').getByRole('button',{name:'전화번호 확인필요',exact:true}).click();
  expect(state.mutations.length).toBe(writes);expect(state.masters[1]).toEqual(beforeOther);
 });
+test('blank other holds save in bulk and ask before clearing existing reasons',async({page,context,isMobile})=>{
+ const state=await setup(page,context,{deltaQueries:true});
+ const first=state.masters[0];
+ Object.assign(first,{state:'보류',holdReason:'other',holdNote:'기존 사유',holdNotePresent:true,
+  displayValuePresence:{...first.displayValuePresence,holdReason:'other',holdNotePresent:true}});
+ const before=structuredClone(state.masters);
+ await state.load();
+ await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});
+ if(isMobile)await page.locator('[data-mobile-view="list"]').click();
+ const dialog=page.locator('dialog.lease-popup-v283');
+ const choose=name=>dialog.getByRole('button',{name,exact:true}).click();
+ await expect(page.locator('#list [data-property-id="'+first.propertyId+'"] .lease-state-button-v283')).toHaveAttribute('title','보류 · 기타');
+ await page.locator('#listToolbar .list-master-select').click();
+ await page.locator('#selectionActionBar').getByRole('button',{name:'일괄',exact:true}).click();
+ await choose('보류');await choose('기타');
+ await dialog.getByRole('textbox').fill('  \n　');
+ for(const accept of [false,true]){
+  const confirmation=page.waitForEvent('dialog').then(async prompt=>{
+   const message=prompt.message();
+   if(accept)await prompt.accept();else await prompt.dismiss();
+   expect(message).toContain('사유 1건');
+  });
+  await Promise.all([choose('저장'),confirmation]);
+  if(!accept){expect(state.mutations).toEqual([]);await expect(dialog).toBeVisible();}
+ }
+ await expect(dialog).toHaveCount(0);
+ expect(state.mutations).toHaveLength(2);
+ for(const [index,item] of state.masters.entries()){
+  if(!['FIXTURE-LEASE-1','FIXTURE-LEASE-2'].includes(item.propertyId)){
+   expect(item).toEqual(before[index]);continue;
+  }
+  expect(state.mutations.find(write=>write.key.propertyId===item.propertyId)).toMatchObject({
+   holdReason:'other',holdNote:'',expectedHoldNote:index===0?'기존 사유':''});
+  expect(item).toMatchObject({state:'보류',holdReason:'other',holdNotePresent:false});
+  expect(item.memo).toBe(before[index].memo);
+ }
+});
+
 test('v337 held clusters stay off every wider zoom and restore their memo at exact-address zoom',async({page,context,isMobile})=>{
  const state=await setup(page,context,{deltaQueries:true});
  state.masters[1].address=state.masters[0].address;
@@ -3530,6 +3568,26 @@ test('v337 held clusters stay off every wider zoom and restore their memo at exa
  await expect(marker).toBeVisible();
  if(isMobile)await marker.tap();else await marker.click();
  await expect(dialog.getByText('사유 수정 완료',{exact:true})).toBeVisible();
+ await dialog.getByRole('button',{name:/사유 수정/}).click();
+ await editor.fill('');
+ await dialog.getByRole('button',{name:'저장',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+ expect(state.mutations.at(-1)).toMatchObject({key:{propertyId:id},holdReason:'other',holdNote:'',expectedHoldNote:'사유 수정 완료'});
+ const plain=page.locator('#map .circle-marker.verification-held-v160');
+ async function expectPlainHold(){
+  if(isMobile)await page.locator('[data-mobile-view="map"]').click();
+  await expect(marker).toHaveCount(0);
+  await expect(plain).toHaveText('2');
+  await expect(plain.locator('svg')).toHaveCount(0);
+ }
+ await expectPlainHold();
+ await state.reload();await enableMapMarkers();await state.load();
+ await expectPlainHold();
+ if(isMobile)await plain.tap();else await plain.click();
+ await expect(card).toBeVisible();
+ await expect(dialog).toHaveCount(0);
+ expect(state.masters[0].memo).toBe(beforeMemo);
+ expect(state.masters[1]).toEqual(beforeOther);
 });
 import {openDetailedFilters} from './open-detailed-filters.mjs';
 
@@ -3621,4 +3679,33 @@ test('clicking edit starts its exact read while the background inventory batch i
   } finally {
     blocked();
   }
+});
+
+for(const next of ['', '방문 전 확인'])test('other hold marker survives a cached reload while the query waits, note='+Boolean(next),async({page,context,isMobile})=>{
+ const state=await setup(page,context,{deltaQueries:true}),first=state.masters[0];
+ const previous=next?'':'이전 사유';
+ Object.assign(first,{state:'보류',holdReason:'other',holdNote:previous,holdNotePresent:!!previous,
+  displayValuePresence:{...first.displayValuePresence,holdReason:'other',holdNotePresent:!!previous}});
+ await state.load();
+ await page.evaluate(id=>JSQueryListingsV152.readMastersForBuildingV164([id]),first.propertyId);
+ if(isMobile)await page.locator('[data-mobile-view="list"]').click();
+ const button=page.locator('#list [data-property-id="'+first.propertyId+'"] .lease-state-button-v283');
+ const dialog=page.locator('dialog.lease-popup-v283');
+ const choose=name=>dialog.getByRole('button',{name,exact:true}).click();
+ await button.click();await choose('보류');await choose('기타');
+ const editor=dialog.getByRole('textbox');
+ await expect(editor).toHaveValue(previous);
+ const release=state.hold();
+ try{
+  await editor.fill(next);await choose('저장');
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(async()=>{
+   const db=await new Promise(resolve=>{const req=indexedDB.open('js-query-scopes-v152',1);req.onsuccess=()=>resolve(req.result);});
+   const value=await new Promise(resolve=>{const req=db.transaction('views').objectStore('views').get(JSAuthenticatedAccountEmail+'|lease');req.onsuccess=()=>resolve(req.result);});
+   db.close();return value?.packet.perPropertyOverridesV152;
+  })).toBe(true);
+  await state.reload();await page.evaluate(()=>{void loadSheet(false,false);});
+  await expect(button).toHaveAttribute('title','보류 · 기타');
+  expect(await page.evaluate(id=>clusterHoldPresentationV333(visibleListItems.filter(i=>i.propertyId===id)),first.propertyId)).toBe(next?'other':'');
+ }finally{release();}
 });

@@ -1863,9 +1863,9 @@ async function updateProperty(env, user, body, completion = null) {
   const beforeHoldNote = beforeHoldReason === "other" ? clean(before.hold_note) : "";
   if (Object.hasOwn(body, "holdNote")) {
     const note = typeof body.holdNote === "string" ? body.holdNote.trim() : "";
-    if (value.holdReason !== "other" || !note || note.length > 160 ||
+    if (value.holdReason !== "other" || typeof body.holdNote !== "string" || note.length > 160 ||
         typeof body.expectedHoldNote !== "string" || body.expectedHoldNote.length > 160) {
-      throw Object.assign(new Error("기타 사유를 1~160자로 입력해 주세요."), { statusCode: 400 });
+      throw Object.assign(new Error("기타 사유는 160자까지 입력하거나 비워 둘 수 있습니다."), { statusCode: 400 });
     }
     if (beforeHoldNote !== body.expectedHoldNote) throw propertyEditConflictV1();
     value.holdNote = note;

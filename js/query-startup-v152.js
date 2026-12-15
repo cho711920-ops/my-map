@@ -138,7 +138,7 @@
       var id=String(row.propertyId),beforeHoldReason=global.listingHoldReasonV327(row);
       var entry={id:id,account:account,proof:row.sourceSnapshotKey,before:row.state||'',state:next,pending:true,saved:false,
         beforeHoldReason:beforeHoldReason,holdReason:next==='보류'?(holdReason??beforeHoldReason):'',previous:stateChangesV225.get(id)};
-      entry.holdNotePresent=entry.holdReason==='other'&&(!!noteEdit||global.listingHoldNotePresentV333(row));
+      entry.holdNotePresent=entry.holdReason==='other'&&(noteEdit?!!noteEdit.text:global.listingHoldNotePresentV333(row));
       stateChangesV225.set(entry.id,entry);return entry;
     });
     paintMutationV225();
@@ -1626,6 +1626,11 @@
     var projected=global.JSUnifiedListingsV8?.filterItemForView(item,function(){return true;},'active');
     if(projected)projected=Object.assign({},projected,{queryGroupKeyV152:global.JSUnifiedListingsV8.queryGroupKeyV152(item),
       queryPendingVisitV152:global.isFieldVisitItem(item)===true,queryConfirmedVisitV152:global.isConfirmedVisitItem(item)===true});
+    // The compact query packet only carries hold markers in displayValuePresence.
+    if(projected&&Object.hasOwn(receipt.updated||{},'holdReason')){
+      projected.displayValuePresence=Object.assign({},projected.displayValuePresence,{
+        holdReason:global.listingHoldReasonV327(item),holdNotePresent:global.listingHoldNotePresentV333(item)});
+    }
     if(!receiptPatches.size&&!patchRunning)patchBaseline=before;
     receipt=mergeReceipts(receiptPatches.get(id)?.receipt,JSON.parse(JSON.stringify(receipt)));
     receiptPatches.set(id,{id:id,receipt:receipt,item:item,projected:projected});
@@ -1652,6 +1657,9 @@
               if(typeof receipt.memo==='string')updates.memo=receipt.memo;if(typeof receipt.state==='string')updates.state=receipt.state;
               (value.points||[]).forEach(function(saved){if(String(saved.row?.property_id||saved.row?.id)!==entry.id)return;
                 saved.row.savedReceiptV154=mergeReceipts(saved.row.savedReceiptV154,receipt);
+                delete saved.row.savedReceiptV154.updated.holdNote;
+                if(Object.hasOwn(updates,'holdReason'))saved.row.hold_reason=updates.holdReason;
+                if(Object.hasOwn(updates,'holdNotePresent'))saved.row.hold_note_present=updates.holdNotePresent?1:0;
                 Object.keys(fieldMap).forEach(function(key){if(Object.hasOwn(updates,key))saved.row[fieldMap[key]]=key==='saleDetails'?JSON.stringify(updates[key]):updates[key];});
                 var contacts=receipt.contacts||updates.contacts;if(Array.isArray(contacts))saved.row.contacts_json=JSON.stringify(contacts);
                 var compact=/^compact-v\d+$/.test(saved.unified.format||''),fields=saved.unified.fields||[];

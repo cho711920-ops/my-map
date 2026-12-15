@@ -2030,7 +2030,7 @@ async function markSelectedVerificationV160(state, onlyIds, holdReason, noteEdit
     var beforeHoldReason=listingHoldReasonV327(item),beforeNotePresent=listingHoldNotePresentV333(item);
     doneTogglePendingKeys[key]=true;item.state=state;
     item.holdReason=state==='보류'?(holdReason??beforeHoldReason):'';
-    item.holdNotePresent=item.holdReason==='other'&&(!!noteEdit||beforeNotePresent);
+    item.holdNotePresent=item.holdReason==='other'&&(noteEdit?!!noteEdit.text:beforeNotePresent);
     try {
       var receipt=await queueVerificationSaveV210(accountV160,{key:{propertyId:item.propertyId},originalValues:original,editedFields:['state'],updated:{state:state},
         ...(holdReason?{holdReason:holdReason,expectedHoldReason:beforeHoldReason}:{}),

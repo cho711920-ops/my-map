@@ -71,7 +71,9 @@ test("a hold note is private to exact point reads, rejects stale edits and clear
   original[12]="확인";
   const request={action:"updateProperty",key:{propertyId:"test-124"},originalValues:original,
     editedFields:["state"],updated:{state:"보류"},holdReason:"other",expectedHoldReason:""};
-  await assert.rejects(f.post({...request,holdNote:"  ",expectedHoldNote:""}),/1~160/);
+  for (const holdNote of [null, false, 0, {}, "가".repeat(161)]) {
+    await assert.rejects(f.post({...request,holdNote,expectedHoldNote:""}),/160/);
+  }
   const note='현장 재확인, "수요일"\n<p>출입문</p>';
   const saved=await f.post({...request,holdNote:note,expectedHoldNote:""});
   assert.equal(saved.updated.holdNote,note);
@@ -93,6 +95,30 @@ test("a hold note is private to exact point reads, rejects stale edits and clear
   assert.deepEqual(switched.changedFields,["hold_reason","hold_note"]);
   assert.deepEqual((await f.get(point)).items,[]);
   assert.equal(f.db.prepare("SELECT hold_note FROM listings WHERE id='b'").get().hold_note,"");
+});
+
+test("other holds accept blank notes and clearing one requires its current text", async t => {
+  const f=fixture(t),original=Array(13).fill(null);
+  original[12]="확인";
+  const request={action:"updateProperty",key:{propertyId:"test-124"},originalValues:original,
+    editedFields:["state"],updated:{state:"보류"},holdReason:"other",expectedHoldReason:""};
+  const first=await f.post({...request,holdNote:"  \n\t　",expectedHoldNote:""});
+  assert.deepEqual(first.changedFields,["status","hold_reason"]);
+  assert.equal(first.updated.holdNote,"");
+  assert.equal(first.updated.holdNotePresent,false);
+  original[12]="보류";
+  request.expectedHoldReason="other";
+  const note="현장 재확인";
+  await f.post({...request,holdNote:note,expectedHoldNote:""});
+  await assert.rejects(f.post({...request,holdNote:"",expectedHoldNote:""}),/다른 작업에서/);
+  await assert.rejects(f.post({...request,holdNote:""}),/160/);
+  const clear=await f.post({...request,holdNote:"",expectedHoldNote:note});
+  assert.deepEqual(clear.changedFields,["hold_note"]);
+  assert.equal(clear.updated.holdNotePresent,false);
+  assert.deepEqual({...f.db.prepare("SELECT status,hold_reason,hold_note,operating_memo FROM listings WHERE id='b'").get()},
+    {status:"보류",hold_reason:"other",hold_note:"",operating_memo:"다른 메모"});
+  assert.equal((await f.get({action:"listingChanges",ids:"test-124"})).items[0].hold_note_present,0);
+  assert.ok((await f.sheet()).split("\r\n").some(row=>row.includes("test-124")&&row.endsWith(",other,")));
 });
 
 test("a hold reason persists for one exact listing and is cleared when the listing leaves hold", async t => {

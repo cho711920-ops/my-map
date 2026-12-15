@@ -36,23 +36,25 @@
     }
     return notes;
   }
-  function noteEditor(dialog,container,initialText,saveNote,onCancel,onSaved){
+  function noteEditor(dialog,container,initialText,saveNote,onCancel,onSaved,bulkNotes){
     var form=document.createElement('form');
     form.className='hold-note-editor-v333';
     var label=document.createElement('label');label.textContent='기타 사유';
-    var input=document.createElement('textarea');input.rows=3;input.maxLength=160;input.required=true;
-    input.placeholder='보류 사유를 입력해 주세요';input.value=initialText;label.append(input);
+    var input=document.createElement('textarea');input.rows=3;input.maxLength=160;
+    input.placeholder='사유 입력(선택 · 비워도 저장)';input.value=initialText;label.append(input);
     var notice=document.createElement('p');notice.className='hold-note-message-v333';notice.setAttribute('role','status');
     var actions=document.createElement('div');actions.className='hold-note-actions-v333';
     var cancel=document.createElement('button');cancel.type='button';cancel.textContent='취소';
     var submit=document.createElement('button');submit.type='submit';submit.textContent='저장';
     actions.append(cancel,submit);form.append(label,notice,actions);container.replaceChildren(form);
-    input.addEventListener('input',function(){input.setCustomValidity('');notice.textContent='';});
+    input.addEventListener('input',function(){
+      notice.textContent=initialText&&!input.value.trim()?'저장하면 사유가 지워지고 보류 상태는 유지됩니다.':'';
+    });
     cancel.addEventListener('click',onCancel);
     form.addEventListener('submit',async function(event){
       event.preventDefault();
       var note=input.value.trim();
-      if(!note){input.setCustomValidity('보류 사유를 입력해 주세요.');input.reportValidity();return;}
+      if(!note&&bulkNotes&&!global.confirm('기존 보류 사유 '+bulkNotes+'건을 지우고 사유 없이 보류할까요?'))return;
       input.readOnly=true;submit.disabled=cancel.disabled=true;
       dialog.setAttribute('aria-busy','true');notice.textContent='저장 중';
       try{
@@ -99,10 +101,11 @@
           function openEditor(originals){
             if(!dialog.open||!choices.isConnected||account()!==who)return;
             var initial=subjects.length===1?originals.get(String(subjects[0].propertyId))||'':'';
+            var bulkNotes=subjects.length>1?Array.from(originals.values()).filter(function(text){return text.trim();}).length:0;
             noteEditor(dialog,choices,initial,function(note){
               if(account()!==who||!leaseMode())return false;
               return saveState('보류','other',{text:note,originals:originals});
-            },showHoldReasons,function(){dialog.close();});
+            },showHoldReasons,function(){dialog.close();},bulkNotes);
           }
           var prior=subjects.filter(function(item){return global.listingHoldReasonV327(item)==='other';})
             .map(function(item){return String(item.propertyId);});
@@ -176,7 +179,10 @@
           noteEditor(dialog,editor,note,function(next){
             if(account()!==who||!leaseMode()||!dialog.open)return false;
             return global.markSelectedVerificationV160('보류',[id],'other',{text:next,originals:new Map([[id,note]])});
-          },function(){render(notes);},function(next){notes.set(id,next);render(notes);});
+          },function(){render(notes);},function(next){
+            if(next)notes.set(id,next);else notes.delete(id);
+            if(notes.size)render(notes);else dialog.close();
+          });
         });
       });
     }
