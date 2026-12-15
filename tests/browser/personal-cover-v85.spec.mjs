@@ -177,11 +177,20 @@ test.describe('native screen sharing in an isolated browser',()=>{
   test('real current-tab capture confirms capture handle and excludes neighboring map',async({page,isMobile})=>{
     test.skip(isMobile,'Desktop native tab capture');await setup(page,false);await roadview(page);
     await page.evaluate(()=>{
-      const panel=document.querySelector('.naver-roadview-panorama-panel-v654');panel.style.background='#00aa00';panel.querySelectorAll('*').forEach(el=>el.style.visibility='hidden');
+      const panel=document.querySelector('.naver-roadview-panorama-panel-v654');panel.style.background='#00ff00';panel.querySelectorAll('*').forEach(el=>el.style.visibility='hidden');
       document.querySelector('.naver-roadview-map-panel-v654').style.background='#ff0000';
     });
     await page.locator('[data-cover-capture-v85]').click();await expect(page.locator('.cover-preview-v85 img')).toBeVisible({timeout:15000});
-    const center=await page.locator('.cover-preview-v85 img').evaluate(async img=>{await img.decode();const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const ctx=c.getContext('2d');ctx.drawImage(img,0,0);return Array.from(ctx.getImageData(c.width/2,c.height/2,1,1).data);});
-    expect(center[0]).toBeLessThan(15);expect(center[1]).toBeGreaterThan(150);expect(center[2]).toBeLessThan(15);
+    // Tab capture round-trips through a platform-dependent video color space.
+    // Use saturated reference colors and check the crop near all four corners too.
+    const pixels=await page.locator('.cover-preview-v85 img').evaluate(async img=>{
+      await img.decode();
+      const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;
+      const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
+      return [[.5,.5],[.1,.1],[.9,.1],[.1,.9],[.9,.9]].map(([x,y])=>Array.from(ctx.getImageData(c.width*x,c.height*y,1,1).data));
+    });
+    for(const pixel of pixels){
+      expect(pixel[0]).toBeLessThan(15);expect(pixel[1]).toBeGreaterThan(200);expect(pixel[2]).toBeLessThan(15);
+    }
   });
 });

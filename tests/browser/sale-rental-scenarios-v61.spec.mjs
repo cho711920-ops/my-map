@@ -31,6 +31,14 @@ test('full occupancy and floor conditions remain visible on list and detail with
     await page.setViewportSize({width,height:866});for(const id of ['JUNGRI','HONGDO'])expect(await card(id).evaluate(c=>c.scrollWidth<=c.clientWidth+1)).toBe(true);
   }
   if(!isMobile)await page.setViewportSize({width:1794,height:866});
+  // Verify both production drawers before switching this page to the retained dossier renderer.
+  for(const id of ['HONGDO','JUNGRI']){
+    await page.evaluate(id=>JSUnifiedListingsV8.open(id),id);
+    const compact=page.locator('#unifiedDetailDrawerV8[data-building-compact-v183]');
+    await expect(compact.locator('.building-money-grid-v183')).toBeVisible();
+    expect(await compact.evaluate(el=>el.__detailPresentationV2.propertyId)).toBe(id);
+    await page.evaluate(()=>JSUnifiedListingsV8.close());
+  }
   for(const id of ['JUNGRI','HONGDO']){
     await page.evaluate(id=>JSUnifiedListingsV8.open(id),id);
     if(id==='JUNGRI'){

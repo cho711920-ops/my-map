@@ -222,7 +222,10 @@ for (const device of rotationDevices) test(`${device.name}: actual rotation uses
     await search.fill("괴정");
     await search.press("Enter");
     await page.locator('[data-mobile-view="list"]').click();
-    await page.locator("#list .item .item-building-name").first().click();
+    // A long address can leave no room for the optional building name at 360px.
+    const firstPrice = page.locator("#list .item[data-property-id] .price-line").first();
+    await expect(firstPrice).toBeVisible();
+    await firstPrice.tap();
     await expect(page.locator("#unifiedDetailDrawerV8")).toHaveAttribute("aria-hidden", "false");
     const selected = await page.evaluate(() => window.selectedItemKey);
     const session = await context.newCDPSession(page);
