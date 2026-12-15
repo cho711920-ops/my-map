@@ -1719,6 +1719,20 @@
     initialCacheWarm.promise.catch(function(){});
     initialWarm={owner:owner(),epoch:storageEpoch(),signature:JSON.stringify(initialSpec),
       promise:remoteQuery(initialSpec)};
-    initialWarm.promise.catch(function(){});
+    // A cold navigation can arrive while the SDK and card scripts are still
+    // loading. This is only a bounded image hint. Never install a partial view,
+    // and never render a card until the normal map/filter projection runs.
+    var firstRead=initialWarm;
+    firstRead.promise.then(function(packet){
+      if(firstRead!==initialWarm||firstRead.owner!==owner()||firstRead.epoch!==storageEpoch()||
+          firstRead.signature!==JSON.stringify(spec())||!packet?.cardProjectionV157||packet.recentQueryBaseV154||
+          packet.perPropertyOverridesV152||!global.JSQueryThumbsV159?.early)return;
+      global.JSQueryCollectionV152.validate(packet);
+      var columns=['propertyId','sourceSnapshotKey','querySelectedOriginalIdV152','thumbnailV8'];
+      var indexes=columns.map(function(key){return packet.fields.indexOf(key);});
+      global.JSQueryThumbsV159.early(packet.rows.slice(0,6).map(function(values){
+        return Object.fromEntries(columns.map(function(key,i){return [key,values[indexes[i]]];}));
+      }));
+    }).catch(function(){/* The normal navigation handles errors and retries. */});
   }
 })(window);

@@ -35,7 +35,7 @@ function preloadPublicStartupV226() {
   // session is checked. No script execution, app DOM or private data access.
   const files=new Set(['query-collection-v152.js','query-preview-v154.js','data-access-v6.js','initial-listings-cache-v1.js',
     'query-thumbnails-v159.js','query-numeric-v177.js','phone-device-v1.js',
-    'style.css','unified-listings-v8.css','mobile-app-v1.css']);
+    'style.css','unified-listings-v8.css','mobile-app-v1.css','startup-v347-1.css','startup-v347-2.css']);
   for(const id of ['jsAuthenticatedHeadAssets','jsAuthenticatedBodyAssets']){
     const template=document.getElementById(id);if(!template?.content)continue;
     for(const node of template.content.querySelectorAll('script[src],link[rel="stylesheet"][href]')){
@@ -140,7 +140,7 @@ async function appendAuthenticatedHeadAssets(onQueryReady) {
         const generation=authFailureGenerationV149;
         if(window.JSQueryListingsEnabledV152===true)window.JSQueryPreviewV154?.restoreInitial?.(()=>generation===authFailureGenerationV149);
       }
-      if (/(?:^|\/)query-startup-v152\.js(?:\?|$)/.test(script.getAttribute("src") || "")) onQueryReady?.();
+      if (/(?:^|\/)query-startup-v152\.js(?:\?|$)/.test(script.getAttribute("src") || script.getAttribute("data-auth-bootstrap-v228") || "")) onQueryReady?.();
     }
   } finally {preloads.forEach(link=>link.remove());}
   template.remove();
@@ -156,13 +156,16 @@ function appendAuthenticatedApplication() {
 
 function loadScriptInOrder(sourceScript, target = document.body) {
   const source = sourceScript.getAttribute("src") || "";
-  // The build embeds only these two small public, proof-validating projection
-  // modules *inside the authenticated template*. Execute after approval at the
-  // same ordered boundary, without two extra network/cache-loader round trips.
-  if (!source && ["query-collection-v152.js", "query-preview-v154.js"].includes(sourceScript.getAttribute("data-auth-bootstrap-v228"))) {
+  // Only the exact public startup modules inside the authenticated template
+  // may run inline. A later SDK retry must not restart a pending listing read.
+  const embedded=sourceScript.getAttribute("data-auth-bootstrap-v228");
+  if (!source && ["query-collection-v152.js", "query-preview-v154.js", "data-access-v6.js",
+      "query-startup-v152.js", "query-thumbnails-v159.js"].includes(embedded)) {
+    if(authenticatedScriptLoads.has(embedded))return authenticatedScriptLoads.get(embedded);
     const script=document.createElement("script");script.dataset.jsAuthenticatedAsset="true";
     script.textContent=sourceScript.textContent;target.appendChild(script);
-    script.dataset.jsAuthenticatedAssetLoaded="true";return Promise.resolve(true);
+    script.dataset.jsAuthenticatedAssetLoaded="true";
+    const loaded=Promise.resolve(true);authenticatedScriptLoads.set(embedded,loaded);return loaded;
   }
   const key = new URL(source, document.baseURI).href;
   if (authenticatedScriptLoads.has(key)) return authenticatedScriptLoads.get(key);

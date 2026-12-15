@@ -1904,6 +1904,12 @@ function applyFilter() {
   var filtered = getFilteredItems();
   currentItems = filtered;
 
+  // Start the first visible thumbnails before constructing map overlays.
+  if (!window.jsFirstQueryPhotosV347 && filtered.length && window.JSQueryListingsV152?.active?.() &&
+      window.JSQueryThumbsV159?.early) {
+    window.jsFirstQueryPhotosV347 = true;
+    window.JSQueryThumbsV159.early(filtered);
+  }
   drawItems(filtered);
   renderActiveFilterChipsV844();
   if (window.JSTodayListingsV1) window.JSTodayListingsV1.render(filtered);

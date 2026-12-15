@@ -2,6 +2,23 @@ import {readQueryOriginalsV151,queryOriginalReducerV151} from './query-stream-v1
 
 const PART=5*1024*1024;
 function content(object){return object.httpMetadata?.contentEncoding==='gzip'?object.body.pipeThrough(new DecompressionStream('gzip')):object.body;}
+const changed=message=>Object.assign(new Error(message),{statusCode:409});
+function matchesIndex(index,indexEtag,sourceEtag,subsetHash){
+  return index?.body&&indexEtag&&index.etag===indexEtag&&index.customMetadata?.sourceEtag===sourceEtag&&
+    String(index.customMetadata?.subsetHash||'')===subsetHash;
+}
+
+// Builders for different markets can finish against the same index key.
+// Never pair the losing manifest with another writer's rows.
+async function preparedIndex(bucket,key,sourceEtag,subsetHash){
+  const saved=await bucket.get(key+'.meta'),meta=saved?.customMetadata;
+  if(!sourceEtag||!meta?.indexEtag||meta.sourceEtag!==sourceEtag||String(meta.subsetHash||'')!==subsetHash){
+    await saved?.body?.cancel();return null;
+  }
+  const metadata=await new Response(saved.body).json(),index=await bucket.get(key);
+  if(matchesIndex(index,meta.indexEtag,sourceEtag,subsetHash))return {metadata,stream:index.body};
+  await index?.body?.cancel();return null;
+}
 
 // Derive a bounded photo-free index from the published snapshot, without
 // another D1/source scan. Both ETags bind its identity manifest to its rows.
@@ -12,25 +29,25 @@ export async function querySourceV152(bucket,scope,sourceKey,source,firstThumbna
     await saved?.body?.cancel();
     const metadata=await readQueryOriginalsV151(content(source),{onGroup:()=>null});
     const current=await bucket.get(sourceKey);
-    if(current?.etag!==source.etag){await current?.body?.cancel();throw new Error('검색 자료가 갱신되었습니다.');}
-    await bucket.put(manifestKey,JSON.stringify(metadata),{customMetadata:{sourceEtag:source.etag},httpMetadata:{contentType:'application/json; charset=utf-8'}});
+    if(current?.etag!==source.etag){await current?.body?.cancel();throw changed('검색 자료가 갱신되었습니다.');}
+    try{
+      await bucket.put(manifestKey,JSON.stringify(metadata),{customMetadata:{sourceEtag:source.etag},httpMetadata:{contentType:'application/json; charset=utf-8'}});
+    }catch(error){
+      // A competing build may have published the same manifest already.
+      const published=await bucket.head(manifestKey).catch(()=>null);
+      if(published?.customMetadata?.sourceEtag!==source.etag){await current.body.cancel();throw error;}
+    }
     return {metadata,stream:content(current)};
   }
   const key=includeIds?'api-cache/query-numeric-v176-building_sale.json':'api-cache/query-original-index-v175-'+scope+'.json',metaKey=key+'.meta';
   const subsetHash=includeIds?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode([...includeIds].sort().join('\n')))),byte=>byte.toString(16).padStart(2,'0')).join(''):'';
-  const saved=await bucket.get(metaKey);
-  if(saved?.customMetadata?.sourceEtag===source.etag&&String(saved.customMetadata?.subsetHash||'')===subsetHash){
-    const metadata=await new Response(saved.body).json(),index=await bucket.get(key);
-    if(index?.etag===saved.customMetadata.indexEtag&&index.customMetadata?.sourceEtag===source.etag&&String(index.customMetadata?.subsetHash||'')===subsetHash){
-      await source.body.cancel();return {metadata,stream:index.body};
-    }
-    await index?.body?.cancel();
-  }else await saved?.body?.cancel();
+  const prepared=await preparedIndex(bucket,key,source.etag,subsetHash);
+  if(prepared){await source.body.cancel();return prepared;}
   let parentMetadata=null;
   if(includeIds){const full=await querySourceV152(bucket,scope,sourceKey,source,firstThumbnail);parentMetadata=full.metadata;source={body:full.stream,etag:source.etag};}
   const upload=await bucket.createMultipartUpload(key,{httpMetadata:{contentType:'application/json; charset=utf-8'},customMetadata:{sourceEtag:source.etag,subsetHash}});
   const encoder=new TextEncoder(),reduce=queryOriginalReducerV151(firstThumbnail),parts=[];
-  let chunks=[],size=0,first=true,header=false,fields=null;
+  let chunks=[],size=0,first=true,header=false,fields=null,publishing=false,committed=false;
   function emit(value){const bytes=encoder.encode(value);chunks.push(bytes);size+=bytes.length;}
   async function flush(final=false){
     if(size<PART&&!final)return;
@@ -62,12 +79,23 @@ export async function querySourceV152(bucket,scope,sourceKey,source,firstThumbna
     for(const name of ['sourceSearchIds','sourceSnapshotKeys','sourceSnapshotPropertyIds'])emit(','+JSON.stringify(name)+':'+JSON.stringify(metadata[name]||{}));
     emit('}');await flush(true);
     const current=await bucket.head(sourceKey);
-    if(current?.etag!==source.etag)throw new Error('검색 자료 준비 중 원본 파일이 갱신되었습니다.');
+    if(current?.etag!==source.etag)throw changed('검색 자료 준비 중 원본 파일이 갱신되었습니다.');
+    publishing=true;
     const completed=await upload.complete(parts);
-    await bucket.put(metaKey,JSON.stringify(metadata),{httpMetadata:{contentType:'application/json; charset=utf-8'},
-      customMetadata:{sourceEtag:source.etag,indexEtag:completed.etag,subsetHash}});
+    committed=true;
     const index=await bucket.get(key);
-    if(index?.etag!==completed.etag){await index?.body?.cancel();throw new Error('검색 자료가 동시에 교체되었습니다.');}
+    if(!matchesIndex(index,completed.etag,source.etag,subsetHash)){await index?.body?.cancel();throw changed('검색 자료가 동시에 교체되었습니다.');}
+    try{
+      await bucket.put(metaKey,JSON.stringify(metadata),{httpMetadata:{contentType:'application/json; charset=utf-8'},
+        customMetadata:{sourceEtag:source.etag,indexEtag:completed.etag,subsetHash}});
+    }catch(error){await index.body.cancel();throw error;}
     return {metadata,stream:index.body};
-  }catch(error){await upload.abort().catch(()=>{});throw error;}
+  }catch(error){
+    if(!committed)await upload.abort().catch(()=>{});
+    if(publishing){
+      const winner=await preparedIndex(bucket,key,source.etag,subsetHash);
+      if(winner)return winner;
+    }
+    throw error;
+  }
 }

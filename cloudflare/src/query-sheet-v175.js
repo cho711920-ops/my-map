@@ -54,6 +54,9 @@ export async function preparedQuerySheetV175(bucket,key,source,helper,includeIds
       if(bytes.length){chunks=[bytes];size=bytes.length;}
     }
     try{for(;;){const {value,done}=await reader.read();if(done)break;chunks.push(value);size+=value.length;if(size>=5*1024*1024)await flush();}await flush(true);}
+    // Stop compression on a rejected part. Releasing the reader alone leaves
+    // the next writer.write waiting forever on a stream nobody will drain.
+    catch(error){await reader.cancel(error).catch(()=>{});throw error;}
     finally{reader.releaseLock();}
   })();
   uploadTask.catch(()=>{});
@@ -62,7 +65,7 @@ export async function preparedQuerySheetV175(bucket,key,source,helper,includeIds
     for(const item of items){text+=JSON.stringify(item.queryCsvFieldsV175)+'\n';if(text.length>=32768){await writer.write(encoder.encode(text));text='';}}
     if(text)await writer.write(encoder.encode(text));
     await writer.close();await uploadTask;
-    if((await bucket.head(key))?.etag!==source.etag)throw new Error('Master sheet changed during read preparation');
+    if((await bucket.head(key))?.etag!==source.etag)throw Object.assign(new Error('Master sheet changed during read preparation'),{statusCode:409});
     await upload.complete(parts);
     return includeIds?items.filter(item=>includeIds.has(item.propertyId)):items;
   }catch(error){await writer.abort(error).catch(()=>{});await uploadTask.catch(()=>{});await upload.abort().catch(()=>{});throw error;}

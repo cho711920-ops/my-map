@@ -2,6 +2,7 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { resolve, relative, sep } from "node:path";
 import { transform } from "esbuild";
+import { bundleStartupStylesV347 } from "./startup-styles-v347.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const output = resolve(root, ".cloudflare-assets");
@@ -60,19 +61,24 @@ export function versionHtmlAssets(html, digests) {
   return { content, publicUrls: [...publicUrls].sort() };
 }
 
+// Ship the authenticated read path in the inert head template. On a cold
+// visit this avoids two sequential downloads after session verification.
+const startupModules = new Set(['js/query-collection-v152.js','js/query-preview-v154.js',
+  'js/data-access-v6.js','js/query-startup-v152.js','js/query-thumbnails-v159.js']);
 export function inlineStartupProjectionV228(html, sources) {
   let projected=html.replace(/(<template id="jsAuthenticatedHeadAssets">)([\s\S]*?)(<\/template>)/, (_whole,open,body,close) =>
     open+body.replace(/<script src="([^\"]+)"\s*><\/script>/g,(original,src)=>{
       const path=new URL(src.replaceAll('&amp;','&'),'https://js-map.invalid/').pathname.slice(1);
-      if(!['js/query-collection-v152.js','js/query-preview-v154.js'].includes(path)||!sources.has(path))return original;
-      return '<script data-auth-bootstrap-v228="'+path.split('/').pop()+'">'+sources.get(path).replace(/<\/script/gi,'<\\/script')+'</script>';
+      if(!startupModules.has(path)||!sources.has(path))return original;
+      const metadata=path==='js/query-startup-v152.js'?'<link rel="js-feature" href="'+src+'">':'';
+      return metadata+'<script data-auth-bootstrap-v228="'+path.split('/').pop()+'">'+sources.get(path).replace(/<\/script/gi,'<\\/script')+'</script>';
     })+close);
   // Embedded code has no corresponding network load. Do not download a second
   // copy through a stale preload while the tiny live identity request waits.
   projected=projected.replace(/<link\b[^>]*\brel="preload"[^>]*>/g,tag=>{
     const value=tag.match(/\bhref="([^"]+)"/)?.[1];if(!value)return tag;
     const path=new URL(value.replaceAll('&amp;','&'),'https://js-map.invalid/').pathname.slice(1);
-    return ['js/query-collection-v152.js','js/query-preview-v154.js'].includes(path)&&sources.has(path)?
+    return startupModules.has(path)&&sources.has(path)?
       '<link rel="js-feature" href="'+value+'">':tag;
   });
   // This stylesheet otherwise blocks the deferred auth module even when its
@@ -125,10 +131,11 @@ export async function buildCloudflareAssets() {
   }));
 
   const versionedUrls = new Set();
-  const startupProjection=new Map(await Promise.all(['css/auth-gate-v1.css','js/auth-gate-v1.js','js/query-collection-v152.js','js/query-preview-v154.js'].map(async path=>[path,await readFile(resolve(output,path),'utf8')])));
+  const startupProjection=new Map(await Promise.all(['css/auth-gate-v1.css','js/auth-gate-v1.js',...startupModules].map(async path=>[path,await readFile(resolve(output,path),'utf8')])));
   await Promise.all(paths.filter((path) => path.endsWith(".html")).map(async (path) => {
     const html = await readFile(resolve(output, path), "utf8");
-    const versioned = versionHtmlAssets(html, digests);
+    const prepared=path==='index.html'?await bundleStartupStylesV347(html,output,digests):html;
+    const versioned = versionHtmlAssets(prepared, digests);
     const content=path==='index.html'?inlineStartupProjectionV228(versioned.content,startupProjection):versioned.content;
     await writeFile(resolve(output, path), content);
     digests.set(path, assetDigest(content));
