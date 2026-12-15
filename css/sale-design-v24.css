@@ -210,3 +210,29 @@ html:is([data-listing-trade-mode="building_sale"],[data-listing-trade-mode="land
 /* Selling subject beside the building address; no extra data requests. */
 .listing-building-card-v5 .item-address-room-v650 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .listing-building-card-v5 .building-sale-target-v203 { display: inline-block; max-width: 100%; padding: 2px 6px; border: 1px solid #cddde9; border-radius: 4px; background: #eef5fa; color: #245370; font-size: 12px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+
+/* Keep simple desktop building cards compact without cropping longer rows or
+   reducing the thumbnail and action targets. Rich cards still grow with content. */
+@media (min-width: 1024px) and (pointer: fine) {
+  html:not([data-sale-table-v10]) #sidebar #list .item.listing-building-card-v5 .item-head-select-v650 {
+    height: 26px !important; min-height: 26px !important;
+  }
+  html:not([data-sale-table-v10]) #sidebar #list .item.listing-building-card-v5:not(:has(> .sale-card-facts-v2)) {
+    padding-block: 4px !important;
+  }
+  html:not([data-sale-table-v10]) #sidebar #list .item.listing-building-card-v5 .sale-card-heading-v5 {
+    margin-bottom: 2px;
+  }
+  html:not([data-sale-table-v10]) #sidebar #list .item.listing-building-card-v5 .item-compact-main-v650 {
+    row-gap: 1px !important;
+  }
+  html:not([data-sale-table-v10]) #sidebar #list .item.listing-building-card-v5 .item-compact-head-v650 {
+    min-height: 22px !important; height: auto !important;
+  }
+  html:not([data-sale-table-v10]) #sidebar #list .item.listing-building-card-v5 .sale-list-metrics-v16 {
+    padding-top: 0;
+  }
+  html:not([data-sale-table-v10]) #sidebar #list .item.listing-building-card-v5 > .item-compact-actions-v650 {
+    padding-top: 2px !important; margin-top: 2px !important;
+  }
+}

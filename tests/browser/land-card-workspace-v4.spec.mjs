@@ -55,7 +55,9 @@ test('land list does not invent area, unit price, road or shape when absent',asy
   await expect(card.locator('.sale-list-missing-v16')).toHaveText('면적 정보 미제공');
   await expect(card.locator('.sale-list-metrics-v16')).toHaveCount(0);
   await expect(card).not.toContainText(/0평|0만원|100평/);
-  await expect(card.locator('.sale-card-facts-v2')).toHaveCount(0);
+  const facts=card.locator('[data-land-facts-v93]');
+  await expect(facts.locator('dt')).toHaveText(['용도지역','도로접면','현재 이용','토지 형상']);
+  await expect(facts.locator('.unavailable dd')).toHaveText(Array(4).fill('원본 미제공'));
   await expect(card).not.toContainText(/층수|301호|준공/);
   await page.screenshot({path:info.outputPath('land-list-missing-v4.png')});
 });

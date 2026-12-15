@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {exerciseBuildingDossier} from './sale-dossier-component.mjs';
 function landData(pnu){return {ok:true,action:'saleParcelFacts',pnu,address:'대전광역시 유성구 장대동 4-4',landUse:'대',areaM2:1243,price:{available:true,wonPerM2:986600,baseYear:2026,baseMonth:1},regulations:[{key:'planning',label:'국토계획법에 따른 지역·지구',available:true,complete:true,items:[{label:'제3종일반주거지역'},{label:'지구단위계획구역(검수용 가상 지정)'},{label:'중로1류(폭 20m~25m)(저촉)'}]},{key:'other',label:'다른 법령에 따른 지역·지구',available:true,complete:true,items:[{label:'교육환경보호구역(검수용 가상 지정)'}]},{key:'additional',label:'그 밖의 확인사항',available:true,complete:true,items:[]}],complete:true,source:'토지이음 공개 열람 · 검수용 가상 자료',fetchedAt:new Date().toISOString()};}
 test.beforeEach(async({page,context})=>{
   await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
@@ -11,7 +12,7 @@ test.beforeEach(async({page,context})=>{
   page.__landRequests=[];
   await page.route('**/api/data?*',async route=>{const u=new URL(route.request().url());if(u.searchParams.get('action')!=='saleParcelFacts')return route.continue();page.__landRequests.push(u);return route.fulfill({json:landData(u.searchParams.get('pnu'))});});
 });
-async function open(page,isMobile,value){await page.locator(isMobile?'#jsMobileTradeModeV1':'#listingTradeModeSelectV1').selectOption(value);if(isMobile)await page.locator('[data-mobile-view="list"]').click();await page.locator('#list .item-building-name').click();return page.locator('#unifiedDetailDrawerV8');}
+async function open(page,isMobile,value){await page.locator(isMobile?'#jsMobileTradeModeV1':'#listingTradeModeSelectV1').selectOption(value);if(isMobile)await page.locator('[data-mobile-view="list"]').click();await page.locator('#list .item-building-name').click();return value==='building_sale'?exerciseBuildingDossier(page):page.locator('#unifiedDetailDrawerV8');}
 const building={mainUse:'제2종근린생활시설',structure:'철근콘크리트구조',approvalDate:'20020304',siteArea:330,buildingArea:160,totalArea:650,floorArea:600,buildingCoverageRatio:48.48,floorAreaRatio:181.82,indoorSelfParking:4,outdoorSelfParking:2,indoorMechanicalParking:0,outdoorMechanicalParking:0,passengerElevators:1,emergencyElevators:0,lotAddress:'대전 서구 괴정동 3-3'};
 async function leaseMarkup(page){return page.locator('#list .item').first().evaluate(e=>{const clone=e.cloneNode(true);clone.removeAttribute('data-building-badge-retries');for(const node of [clone,...clone.querySelectorAll('*')]){const attrs=[...node.attributes].map(a=>[a.name,a.value]).sort(([a],[b])=>a.localeCompare(b));for(const a of [...node.attributes])node.removeAttribute(a.name);for(const [k,v] of attrs)node.setAttribute(k,v);}return clone.outerHTML;});}
 test('building public facts load on click, show source and preserve the lease UI',async({page,isMobile},info)=>{

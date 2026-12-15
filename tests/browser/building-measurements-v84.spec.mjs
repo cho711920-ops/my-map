@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {exerciseBuildingDossier} from './sale-dossier-component.mjs';
 
 test.beforeEach(async({page,context})=>{
   await context.route('**/*',async route=>{
@@ -22,7 +23,7 @@ test.beforeEach(async({page,context})=>{
 async function open(page,isMobile,mode='building_sale'){
   await page.locator(isMobile?'#jsMobileTradeModeV1':'#listingTradeModeSelectV1').selectOption(mode);
   if(isMobile)await page.locator('[data-mobile-view="list"]').click();
-  await page.locator('#list .item-building-name').first().click();return page.locator('#unifiedDetailDrawerV8');
+  await page.locator('#list .item-building-name').first().click();return mode==='building_sale'?exerciseBuildingDossier(page):page.locator('#unifiedDetailDrawerV8');
 }
 
 test('all five building measurements appear in primary detail without public API requests or data writes',async({page,isMobile},info)=>{

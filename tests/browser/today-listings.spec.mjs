@@ -149,12 +149,26 @@ function safe(h) {expect(h.errors).toEqual([]);expect(h.writes).toEqual([]);expe
 
 test.afterEach(async ({page},testInfo)=>{testInfo.dataCleanup?.();});
 
+// A background refresh keeps the confirmed list until CSV and originals match.
+// Intentionally leave that promise pending while exercising the independent Today read.
+async function stallFullPair(page) {
+  await page.evaluate(()=>{ window.__pendingPair=loadSheet(true,true); });
+  await expect(page.locator('html')).toHaveAttribute('data-listings-pair-staged-v126','pending');
+  expect(await page.evaluate(()=>isLoadingSheet)).toBe(true);
+}
+async function finishFullPair(page,h) {
+  const ids=await cardIds(page);
+  h.state.fullGate.resolve();
+  await page.evaluate(()=>window.__pendingPair);
+  expect(await cardIds(page)).toEqual(ids);
+  expect(await page.evaluate(()=>isLoadingSheet)).toBe(false);
+}
 test("Today queries only its real scoped URL and shows outside/unlocated new cards despite a stalled full original read",async({page,context,isMobile},testInfo)=>{
   const h=await setup(page,context,isMobile,testInfo);
   expect(await cardIds(page)).toHaveLength(2);
   h.state.blockFull=true;
   h.state.sheet=sheet([row("YESTERDAY",{first_collected_at:new Date(Date.parse(rangeStart)-3600000).toISOString()})],"OLD-BASE");
-  await page.evaluate(()=>loadSheet(true,true));
+  await stallFullPair(page);
   h.state.revision="TODAY-1";
   await today(page);await ready(page);
   expect(await cardIds(page)).toEqual(expect.arrayContaining(["NEW-NEAR","NEW-OUTSIDE","NEW-UNLOCATED"]));
@@ -169,6 +183,8 @@ test("Today queries only its real scoped URL and shows outside/unlocated new car
   await expect(page.locator('#list .unified-thumb-v8 img')).toHaveCount(3);
   await mkdir("outputs/today-property-policy-20261015",{recursive:true});
   await page.screenshot({path:"outputs/today-property-policy-20261015/today-"+testInfo.project.name+".png"});
+  await finishFullPair(page,h);
+  expect(h.calls).toHaveLength(1);
   safe(h);
 });
 
@@ -245,11 +261,16 @@ test("a later complete CSV introduces the next new ID while Today stays enabled 
   await today(page);await ready(page);
   h.state.rows=[...h.state.rows,row("NEXT-COLLECTION")];h.state.revision="TODAY-2";
   h.state.sheet=sheet(h.state.rows,"TODAY-2");h.state.blockFull=true;
-  await page.evaluate(()=>loadSheet(true,true));
+  h.state.hold=deferred();
+  await stallFullPair(page);
+  await expect.poll(()=>h.calls.length).toBe(2);
+  expect(await cardIds(page)).not.toContain("NEXT-COLLECTION");
+  h.state.hold.resolve();
   await ready(page);
   expect(await cardIds(page)).toEqual(expect.arrayContaining(["NEXT-COLLECTION"]));
   await expect(page.locator("#list .item")).toHaveCount(4);
   await expect(page.locator("#todayListingStatusV1")).toHaveCount(0);
+  await finishFullPair(page,h);
   expect(h.calls).toHaveLength(2);
   safe(h);
 });

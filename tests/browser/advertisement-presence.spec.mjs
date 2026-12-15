@@ -185,14 +185,14 @@ function recoveryRows(items) {
     deposit:value.deposit,monthly_rent:value.rent,maintenance_fee:value.fee,premium:value.premium,area_m2:value.area,
     operating_memo:value.memo,status:value.state,first_collected_at:value.regDate,main_source:value.source,
     property_id:value.propertyId,building_year:value.buildingYear,latitude:value.latitude,longitude:value.longitude,
-    trade_type:value.tradeType,source_snapshot_key:value.sourceSnapshotKey}));
+    trade_type:value.tradeType,source_snapshot_key:value.sourceSnapshotKey,source_availability_v129:value.sourceAvailabilityV129}));
 }
 function recoverySheet(items, revision) {
   const fields=["title","address","room","listing_type","deposit","monthly_rent","maintenance_fee","premium","area_m2",
     "landlord_phone","tenant_phone","operating_memo","status","first_collected_at","main_source","property_id",
     "source_url","contacts_json","building_year","building_elevators","building_approval_date","building_info_checked_at",
     "building_info_status","registration_at","last_collected_at","latitude","longitude","building_elevator_capacity",
-    "trade_type","sale_category","sale_price","sale_details_json","source_snapshot_key"];
+    "trade_type","sale_category","sale_price","sale_details_json","source_snapshot_key","source_availability_v129"];
   const rows=recoveryRows(items);
   return {revision,body:[fields,...rows.map(value=>fields.map(field=>value[field]??""))]
     .map(values=>values.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(",")).join("\r\n")};
@@ -222,7 +222,10 @@ async function failedFullMetadataFixture(page, context, isMobile, holdRecovery) 
   const active=item("ACTIVE-WITH-PHOTO");
   const candidates=[item(mixedId),item(endedId)];
   const items=[...manual,active,...candidates];
-  items.forEach((master,index)=>{master.sourceSnapshotKey=proofKey(index+1000);});
+  items.forEach((master,index)=>{
+    master.sourceSnapshotKey=proofKey(index+1000);
+    master.sourceAvailabilityV129=candidates.includes(master)?"unavailable":"active";
+  });
   const groups=Object.fromEntries(items.map(master=>[master.propertyId,[{
     ...master,originalId:master.propertyId+"-source",providerSourceId:"qa-"+master.propertyId,
     buildingName:master.name,active:candidates.includes(master)?0:1,sourceUnavailable:candidates.includes(master),
@@ -277,7 +280,7 @@ test("failed original metadata automatically recovers all candidates and photos 
   try {
     await result.start();
     await expect(page.locator("#list")).toHaveAttribute("data-total-count","52");
-    await expect.poll(()=>result.state.reads.length).toBe(2);
+    await expect.poll(()=>result.state.reads.filter(read=>read.action==="listingOriginals").length).toBe(1);
     result.state.available=true;result.state.release();
     await expect.poll(()=>page.evaluate(()=>JSUnifiedListingsV8.getOriginalMetadataStatus().status)).toBe("ready");
     await expect.poll(()=>page.evaluate(()=>JSUnifiedListingsV8.candidateSummary())).toMatchObject({
@@ -291,8 +294,9 @@ test("failed original metadata automatically recovers all candidates and photos 
     await menu(page,"#doneOnlyBtn");await menu(page,"#hideDoneBtn");
     await expect(card(page,"ACTIVE-WITH-PHOTO").locator(".unified-thumb-v8 img")).toHaveCount(1);
     await expect(card(page,"ACTIVE-WITH-PHOTO")).not.toContainText("사진 불러오는 중");
-    expect(result.state.reads.map(read=>read.action)).toEqual(["unifiedListings","listingOriginals","listingOriginals"]);
-    expect(result.state.reads.slice(1).map(read=>read.ids.length)).toEqual([50,5]);
+    // A transient full-read failure retries once before scoped recovery.
+    expect(result.state.reads.map(read=>read.action)).toEqual(["unifiedListings","unifiedListings","listingOriginals","listingOriginals"]);
+    expect(result.state.reads.slice(2).map(read=>read.ids.length)).toEqual([50,5]);
     expect(result.state.sheetReads).toBe(1);
     expect(await page.evaluate(()=>JSV6ListStore.load("favorite").some(folder=>folder.id==="fixture-favorites"))).toBe(true);
     expect(await page.evaluate(id=>allItems.find(value=>value.propertyId===id).memo,mixedId)).toContain("사용자 검수 메모");
@@ -303,7 +307,7 @@ test("failed original metadata automatically recovers all candidates and photos 
 test("persistent original failures keep their state without a status strip and bounded recovery restores candidate-only cards",async({page,context,isMobile})=>{
   const result=await failedFullMetadataFixture(page,context,isMobile,false);
   await result.start();
-  await expect.poll(()=>result.state.reads.length).toBe(2);
+  await expect.poll(()=>result.state.reads.filter(read=>read.action==="listingOriginals").length).toBe(1);
   await expect(page.locator("#unifiedOriginalLoadStatusV1")).toHaveCount(0);
   expect(await page.evaluate(()=>JSUnifiedListingsV8.getOriginalMetadataStatus().status)).toBe("stale");
   await expect(page.locator("#list")).toHaveAttribute("data-total-count","52");
@@ -314,8 +318,8 @@ test("persistent original failures keep their state without a status strip and b
   await expect(page.locator("#list")).toHaveAttribute("data-total-count","54");
   await expect(card(page,endedId).locator(".unified-thumb-v8 img")).toHaveCount(1);
   await expect(page.locator("#unifiedOriginalLoadStatusV1")).toHaveCount(0);
-  expect(result.state.reads.map(read=>read.action)).toEqual(["unifiedListings","listingOriginals","listingOriginals","listingOriginals"]);
-  expect(result.state.reads.slice(2).map(read=>read.ids.length)).toEqual([50,5]);
+  expect(result.state.reads.map(read=>read.action)).toEqual(["unifiedListings","unifiedListings","listingOriginals","listingOriginals","listingOriginals"]);
+  expect(result.state.reads.slice(2).map(read=>read.ids.length)).toEqual([50,50,5]);
   expect(result.state.sheetReads).toBe(1);
   safe(result);
 });
@@ -323,7 +327,7 @@ test("persistent original failures keep their state without a status strip and b
 test("normal list automatically recovers the visible new property's photo and link before an unrelated 250-row CSV prefix",async({page,context,isMobile})=>{
   const result=await setup(page,context,isMobile);
   const target=item("VISIBLE-AFTER-CSV-PREFIX",{name:"뷰포트 우선 검수 대상",sourceSnapshotKey:proofKey(2000),
-    sourceLink:"http://127.0.0.1/original/visible-priority"});
+    sourceAvailabilityV129:"active",sourceLink:"http://127.0.0.1/original/visible-priority"});
   const prefix=Array.from({length:250},(_,index)=>item("UNRELATED-PREFIX-"+index,{sourceSnapshotKey:proofKey(index+3000)}));
   const reads=[],releases=[];
   await page.route("**/api/data**",async route=>{
@@ -352,7 +356,10 @@ test("normal list automatically recovers the visible new property's photo and li
     },{prefix,target});
     await expect(card(page,target.propertyId)).toHaveCount(1);
     await expect(card(page,target.propertyId).locator(".unified-thumb-v8")).toContainText("사진 불러오기 지연");
-    await expect.poll(()=>reads).toEqual([[target.propertyId]]);
+    // Rendered cards take priority; remaining slots admit unverified ads in the same viewport.
+    await expect.poll(()=>reads[0]?.[0]).toBe(target.propertyId);
+    const priorityIds=[target.propertyId,...prefix.map(value=>value.propertyId)];
+    expect(reads).toEqual([priorityIds.slice(0,50)]);
     releases[0]();
     await expect(card(page,target.propertyId).locator(".unified-thumb-v8 img")).toHaveCount(1);
     await expect(card(page,target.propertyId).locator(".item-source-link-btn")).toHaveText("링크");
@@ -360,7 +367,10 @@ test("normal list automatically recovers the visible new property's photo and li
     expect(await page.evaluate(id=>({memo:allItems.find(master=>master.propertyId===id).memo,
       ready:JSUnifiedListingsV8.getOriginalMetadataStatus(id).ready}),target.propertyId))
       .toEqual({memo:target.memo,ready:true});
-    expect(reads).toEqual([[target.propertyId]]);
+    // After release the background worker may already be reading the next page.
+    // It must never repeat the target, skip ahead, or exceed 50 IDs per read.
+    expect(reads.flat().filter(id=>id===target.propertyId)).toHaveLength(1);
+    reads.forEach((ids,index)=>expect(ids).toEqual(priorityIds.slice(index*50,(index+1)*50)));
     safe(result);
   } finally {releases.forEach(release=>release());}
 });
@@ -563,7 +573,7 @@ test("mixed originals show nine live ads and restore only the reappearing candid
   await expect(page.locator("#mapListingCountValueV825")).toHaveText("1개");
   await expect(card(page,mixedId).locator(".unified-expand-btn-v8")).toHaveText("동일매물 9개");
   expect(await page.evaluate(id=>JSUnifiedListingsV8.allOriginals(id).length,mixedId)).toBe(10);
-  await menu(page,"#hideDoneBtn");
+  await menu(page,"#doneAllBtnV261");
   expect(await ids(page)).toEqual(expect.arrayContaining([mixedId,endedId]));
   expect(await mapIds(page)).toEqual([mixedId,endedId]);
   await expect(page.locator("#mapListingCountValueV825")).toHaveText("2개");

@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {exerciseBuildingDossier} from './sale-dossier-component.mjs';
 const history=Array.from({length:10},(_,i)=>2017+i).filter(y=>y!==2024).map(y=>({baseYear:y,baseMonth:1,wonPerM2:y===2026?986600:y===2025?969900:500000+(y-2017)*30000}));
 history.unshift({baseYear:1990,baseMonth:1,wonPerM2:200000});history.splice(history.length-1,0,{baseYear:2025,baseMonth:7,wonPerM2:980000});
 test.beforeEach(async({page,context})=>{
@@ -17,7 +18,7 @@ test.beforeEach(async({page,context})=>{
   await page.goto('/');await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');
   await page.evaluate(()=>{window.JSParcelExternalLinksV1.resolve=async address=>({address,pnu:address.includes('장대동')?'3020010700100040004':'3017010800100030003',links:{eum:'https://www.eum.go.kr',valuemap:'https://www.valueupmap.com'}});});
 });
-async function open(page,isMobile,market){await page.locator(isMobile?'#jsMobileTradeModeV1':'#listingTradeModeSelectV1').selectOption(market);if(isMobile)await page.locator('[data-mobile-view="list"]').click();await page.locator('#list .item-building-name').first().click();return page.locator('#unifiedDetailDrawerV8');}
+async function open(page,isMobile,market){await page.locator(isMobile?'#jsMobileTradeModeV1':'#listingTradeModeSelectV1').selectOption(market);if(isMobile)await page.locator('[data-mobile-view="list"]').click();await page.locator('#list .item-building-name').first().click();return market==='building_sale'?exerciseBuildingDossier(page):page.locator('#unifiedDetailDrawerV8');}
 for(const market of ['building_sale','land_sale'])test(market+' shows real dated points, hover/touch details and controls without extra requests',async({page,isMobile},info)=>{
   const drawer=await open(page,isMobile,market);expect(page.__historyCalls).toBe(0);const original=await page.evaluate(()=>JSON.stringify(allItems));
   const panel=drawer.locator('[data-sale-section="publicland"]');await panel.locator('[data-public-load]').click();const chart=panel.locator('.land-price-history-v39');

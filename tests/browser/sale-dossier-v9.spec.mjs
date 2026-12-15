@@ -1,15 +1,17 @@
 import {test,expect} from '@playwright/test';
+import {exerciseBuildingDossier} from './sale-dossier-component.mjs';
 test.beforeEach(async({page,context})=>{
   await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
   await page.goto('/');await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');
 });
 async function mode(page,isMobile,value){await page.locator(isMobile?'#jsMobileTradeModeV1':'#listingTradeModeSelectV1').selectOption(value);if(isMobile)await page.locator('[data-mobile-view="list"]').click();}
-async function open(page,isMobile,value='building_sale'){await mode(page,isMobile,value);await page.locator('#list .item-building-name').first().click();return page.locator('#unifiedDetailDrawerV8');}
+async function open(page,isMobile,value='building_sale'){await mode(page,isMobile,value);await page.locator('#list .item-building-name').first().click();return value==='building_sale'?exerciseBuildingDossier(page):page.locator('#unifiedDetailDrawerV8');}
 test('sale summary preserves exact conditions and navigation stays visible while reading',async({page,isMobile},info)=>{
   const drawer=await open(page,isMobile),summary=drawer.locator('.sale-fixed-summary-v9');
   await expect(summary).toContainText('5억원');await expect(summary).toContainText('괴정동 3-3');
   await drawer.locator('.unified-detail-body-v8').evaluate(el=>el.scrollTop=el.scrollHeight);
-  await expect(drawer.locator('.sale-detail-pager-v12')).toBeInViewport();
+  await expect(drawer.locator('.sale-detail-pager-v12')).toHaveCount(0);
+  await expect(drawer.getByRole('button',{name:'상세매물보기 닫기',exact:true})).toBeInViewport();
   await summary.scrollIntoViewIfNeeded();
   const buttons=summary.locator('[data-sale-unit]');const a=await buttons.nth(0).boundingBox(),b=await buttons.nth(1).boundingBox();expect(Math.abs(a.y-b.y)).toBeLessThan(2);expect(a.height).toBeLessThan(35);
   await page.screenshot({path:info.outputPath('sale-fixed-summary.png')});

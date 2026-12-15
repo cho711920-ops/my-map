@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {exerciseBuildingDossier} from './sale-dossier-component.mjs';
 test.beforeEach(async({page,context})=>{
   await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
   await page.goto('/');await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');
@@ -20,7 +21,11 @@ for(const market of ['building_sale','land_sale'])test(market+' card-only list r
   await page.locator('#list .action-select-check').first().check();await expect(page.locator('#list .action-select-check').first()).toBeChecked();
   await page.evaluate(()=>selectSortOption('salePriceLow'));await expect(page.locator('#list .item').first()).toHaveAttribute('data-property-id','SALE-V10-0');
   await page.evaluate(()=>selectSortOption('salePriceHigh'));await expect(page.locator('#list .item').first()).toHaveAttribute('data-property-id','SALE-V10-179');
-  await page.evaluate(()=>{const scroll=getListingScrollContainerV2();scroll.scrollTop=5000;scroll.dispatchEvent(new Event('scroll'));});
+  await page.evaluate(()=>{
+    const scroll=getListingScrollContainerV2();
+    scroll.scrollTop=Math.floor((scroll.scrollHeight-scroll.clientHeight)/2);
+    scroll.dispatchEvent(new Event('scroll'));
+  });
   await expect.poll(()=>page.locator('#list .item').first().getAttribute('data-list-index-v1')).not.toBe('0');
   await page.locator('#list .item-building-name').first().click();await expect(page.locator('#unifiedDetailDrawerV8')).toHaveAttribute('aria-hidden','false');await page.getByRole('button',{name:'상세매물보기 닫기',exact:true}).click();
   await page.setViewportSize({width:720,height:800});await expect(page.locator('html')).not.toHaveAttribute('data-sale-table-v10');await page.setViewportSize({width:1280,height:800});await expect(page.locator('html')).not.toHaveAttribute('data-sale-table-v10');
@@ -53,14 +58,14 @@ test('cashflows update from worksheet inputs and clear an invalid calculation in
 });
 test('selected building highlights follow explicit building choice and retain zero parking',async({page,isMobile},info)=>{
   await page.evaluate(()=>{JSParcelExternalLinksV1.resolve=async address=>({address,pnu:'3017010800100030003'});window.JSBuildingRegisterReadOnlyV6={load:async()=>({ok:true,queriedAt:'2026-10-18T18:05:00Z',buildings:[{mainUse:'업무시설',approvalDate:'20200101',indoorSelfParking:0,outdoorSelfParking:0,indoorMechanicalParking:5,outdoorMechanicalParking:0,passengerElevators:1,emergencyElevators:0},{mainUse:'창고',approvalDate:'19990101'}]})};});
-  const drawer=await open(page,isMobile);await expect(drawer.locator('.sale-building-highlights-v10')).toHaveCount(0);await drawer.locator('[data-sale-section="register"] [data-public-load]').click();await drawer.getByLabel('건물 제원 건물 선택',{exact:true}).selectOption('0');
+  const drawer=await open(page,isMobile);await exerciseBuildingDossier(page);await expect(drawer.locator('.sale-building-highlights-v10')).toHaveCount(0);await drawer.locator('[data-sale-section="register"] [data-public-load]').click();await drawer.getByLabel('건물 제원 건물 선택',{exact:true}).selectOption('0');
   await expect(drawer.locator('.sale-building-highlights-v10')).toContainText('0대');await expect(drawer.locator('.sale-building-highlights-v10')).toContainText('5대');await expect(drawer.locator('.sale-public-source-v6')).toContainText('2026.10.19 03:05 KST');
   await drawer.getByLabel('건물 제원 건물 선택',{exact:true}).selectOption('1');await expect(drawer.locator('.sale-building-highlights-v10')).toContainText('창고');await expect(drawer.locator('.sale-building-highlights-v10')).not.toContainText('5대');
   await page.screenshot({path:info.outputPath('building-highlights.png')});
 });
 test('exact source quotes jump into escaped original text and secondary tools remain reachable',async({page,isMobile},info)=>{
   await page.route('**/api/data?*',async route=>{if(new URL(route.request().url()).searchParams.get('action')!=='unifiedListingDetail')return route.continue();const response=await route.fetch(),data=await response.json();data.originals[0].saleDetails={...data.originals[0].saleDetails,descriptionText:'안내 <img src=x onerror=alert(1)>\n월세 200만원\n끝',descriptionEvidence:{'월 임대수입':'월세 200만원','다른 원본':'월세 999만원'}};await route.fulfill({response,json:data});});
-  const drawer=await open(page,isMobile);await expect(drawer.locator('.sale-original-evidence-v10 button')).toHaveCount(1);await drawer.getByRole('button',{name:'월 임대수입 · 원문 근거',exact:true}).click();await expect(drawer.locator('.listing-sale-description-v1 mark')).toHaveText('월세 200만원');await expect(drawer.locator('.listing-sale-description-v1 img')).toHaveCount(0);await expect(drawer.locator('.listing-sale-description-v1')).toContainText('<img src=x');
+  const drawer=await open(page,isMobile);await exerciseBuildingDossier(page);await expect(drawer.locator('.sale-original-evidence-v10 button')).toHaveCount(1);await drawer.getByRole('button',{name:'월 임대수입 · 원문 근거',exact:true}).click();await expect(drawer.locator('.listing-sale-description-v1 mark')).toHaveText('월세 200만원');await expect(drawer.locator('.listing-sale-description-v1 img')).toHaveCount(0);await expect(drawer.locator('.listing-sale-description-v1')).toContainText('<img src=x');
   await drawer.locator('.sale-secondary-tools-v10>summary').click();await expect(drawer.locator('[data-sale-action="lookup"]')).toBeVisible();await expect(drawer.locator('.sale-asking-history-v9')).toBeVisible();
   await page.screenshot({path:info.outputPath('original-evidence.png')});
 });

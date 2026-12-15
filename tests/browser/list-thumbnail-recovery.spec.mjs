@@ -122,7 +122,7 @@ test("exhausted image recovery retains the source and shows load failure without
   const state = await installFixture(page, context, {direct: false, proxy: false});
   await openList(page, isMobile, state);
   const image = thumbnail(page).locator("img");
-  await expect(thumbnail(page)).toHaveText("사진 불러오기 실패");
+  await expect(thumbnail(page).locator("[data-thumbnail-error-v8144]")).toHaveText("사진 불러오기 실패");
   await expect(image).toHaveCount(1);
   await expect(image).toBeHidden();
   await expect(image).toHaveAttribute("data-thumbnail-source-v8144", firstPhoto);
@@ -130,7 +130,7 @@ test("exhausted image recovery retains the source and shows load failure without
   expect(state.requests.proxy[firstPhoto]).toBe(1);
   const before = structuredClone(state.requests);
   await image.evaluate(node => { node.dispatchEvent(new Event("error")); node.dispatchEvent(new Event("error")); });
-  await expect(thumbnail(page)).toHaveText("사진 불러오기 실패");
+  await expect(thumbnail(page).locator("[data-thumbnail-error-v8144]")).toHaveText("사진 불러오기 실패");
   expect(state.requests).toEqual(before);
   await expect(thumbnail(page, secondId)).toHaveText("사진 없음");
   await page.screenshot({path: testInfo.outputPath("thumbnail-failure-versus-missing.png")});
@@ -139,8 +139,8 @@ test("exhausted image recovery retains the source and shows load failure without
 test("successful detail image repairs only the matching failed thumbnail in place and preserves list state", async ({page, context, isMobile}, testInfo) => {
   const state = await installFixture(page, context, {photos: {[firstId]: [firstPhoto], [secondId]: [secondPhoto]}, direct: false, proxy: false});
   await openList(page, isMobile, state);
-  await expect(thumbnail(page)).toHaveText("사진 불러오기 실패");
-  await expect(thumbnail(page, secondId)).toHaveText("사진 불러오기 실패");
+  await expect(thumbnail(page).locator("[data-thumbnail-error-v8144]")).toHaveText("사진 불러오기 실패");
+  await expect(thumbnail(page, secondId).locator("[data-thumbnail-error-v8144]")).toHaveText("사진 불러오기 실패");
   if (!isMobile) await card(page, secondId).locator(".action-select-check").check();
   const before = await preserveListState(page);
   let releaseImage;
@@ -158,7 +158,7 @@ test("successful detail image repairs only the matching failed thumbnail in plac
   await expect.poll(() => thumbnail(page).locator("img").evaluate(node => node.style.display !== "none" && node.complete && node.naturalWidth > 0)).toBe(true);
   await expect(thumbnail(page)).toHaveClass(/has-photo/);
   await expect(thumbnail(page)).not.toContainText(/사진 없음|불러오기 실패/);
-  await expect(thumbnail(page, secondId)).toHaveText("사진 불러오기 실패");
+  await expect(thumbnail(page, secondId).locator("[data-thumbnail-error-v8144]")).toHaveText("사진 불러오기 실패");
   expect(await preserveListState(page)).toEqual(before);
   expect(await page.evaluate(() => window.__thumbnailOriginalCards.every((node, index) => node === document.querySelectorAll("#list .item")[index]))).toBe(true);
   const requestCounts = structuredClone(state.requests);
@@ -171,7 +171,7 @@ test("a seven-photo detail never substitutes another gallery image for the faile
   const images = [firstPhoto, ...[3, 4, 5, 6, 7, 8].map(photo)];
   const state = await installFixture(page, context, {photos: {[firstId]: images}, direct: false, proxy: source => source !== firstPhoto});
   await openList(page, isMobile, state);
-  await expect(thumbnail(page)).toHaveText("사진 불러오기 실패");
+  await expect(thumbnail(page).locator("[data-thumbnail-error-v8144]")).toHaveText("사진 불러오기 실패");
   await card(page).locator(".item-building-name").click();
   const detail = page.locator(".unified-detail-hero-v8 img");
   // A failed selection remains at its exact index with a retry, rather than
@@ -182,7 +182,7 @@ test("a seven-photo detail never substitutes another gallery image for the faile
   await imageReady(detail);
   await expect(page.locator(".unified-detail-photo-count-v8")).toHaveText("2 / 7");
   await expect(detail).toHaveAttribute("data-detail-source-v8144", images[1]);
-  await expect(thumbnail(page)).toHaveText("사진 불러오기 실패");
+  await expect(thumbnail(page).locator("[data-thumbnail-error-v8144]")).toHaveText("사진 불러오기 실패");
   await expect(thumbnail(page).locator("img")).toHaveAttribute("data-thumbnail-source-v8144", firstPhoto);
   state.direct = source => source === firstPhoto;
   await page.getByRole("button", {name: "이전 사진", exact: true}).click();

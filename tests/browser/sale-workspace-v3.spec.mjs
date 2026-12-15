@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {exerciseBuildingDossier} from './sale-dossier-component.mjs';
 async function openMapTypesV243(page,isMobile) {
   await page.locator(isMobile?'#saleMapViewsPhoneBtnV45':'#saleMapViewsBtnV45').click();
 }
@@ -61,7 +62,7 @@ test('land dossier uses navigable condition tables and a separate asset summary'
   await mode(page,isMobile,'land_sale');await page.locator('#list .item-building-name').click();
   const drawer=page.locator('#unifiedDetailDrawerV8'),body=drawer.locator('.unified-detail-body-v8');
   await expect(drawer.locator('.sale-dossier-nav-v3')).toHaveCount(1);
-  await expect(drawer.locator('.sale-land-metrics-v3')).toContainText('제2종일반주거지역');
+  await expect(drawer.locator('[data-land-basics-v93]')).toContainText('제2종일반주거지역');
   await expect(drawer.locator('.sale-photo-slot-v3')).toBeVisible();
   await expect(drawer.locator('.sale-photo-slot-v3')).toContainText('등록된 사진 없음');
   await drawer.screenshot({path:info.outputPath('land-dossier-summary.png'),animations:'disabled'});
@@ -134,6 +135,7 @@ test('sale photo navigation keeps the same gallery and counter after dossier mou
     await route.fulfill({response,json:data});
   });
   await mode(page,isMobile,'building_sale');await page.locator('#list .item-building-name').click();
+  await exerciseBuildingDossier(page);
   const drawer=page.locator('#unifiedDetailDrawerV8'),counter=drawer.locator('.unified-detail-photo-count-v8');
   await expect(drawer.locator('.sale-photo-slot-v3 .unified-detail-gallery-v8')).toHaveCount(1);
   await drawer.locator('[data-sale-section-target="photos"]').click();

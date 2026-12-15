@@ -165,9 +165,12 @@ test("phone favorites restores keyboard focus after Escape", async ({page, isMob
 
 test("desktop to mobile resizing preserves the visible keyword and market", async ({page, isMobile}) => {
   test.skip(isMobile, "Starts from the desktop layout");
+  // Changing markets intentionally resets filters. Enter the keyword in the
+  // target market so the resize is the only operation under test.
+  await page.locator("#listingTradeModeSelectV1").selectOption("building_sale");
   await page.locator("#keyword").fill("괴정");
   await page.locator("#keyword").press("Enter");
-  await page.locator("#listingTradeModeSelectV1").selectOption("building_sale");
+  await expect(page.locator("#keyword")).toHaveValue("괴정");
   await page.setViewportSize({width: 390, height: 844});
   await expect(page.locator("#jsMobileKeywordV1")).toHaveValue("괴정");
   await expect(page.locator("#jsMobileTradeModeV1")).toHaveValue("building_sale");

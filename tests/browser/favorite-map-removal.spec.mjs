@@ -91,7 +91,10 @@ test("map view keeps row checkboxes beside removal and cancel leaves folder, sel
     await expect(row(page).locator(".action-select-check")).toBeVisible();
     const checkboxBox = await row(page).locator(".action-select-check").boundingBox();
     const removalBox = await row(page).locator(".favorite-map-remove-v1").boundingBox();
-    expect(checkboxBox.x + checkboxBox.width).toBeLessThan(removalBox.x);
+    // In the compact lease layout these controls are stacked in one column.
+    expect(checkboxBox.y + checkboxBox.height).toBeLessThan(removalBox.y);
+    expect(checkboxBox.x).toBeGreaterThanOrEqual(removalBox.x);
+    expect(checkboxBox.x + checkboxBox.width).toBeLessThanOrEqual(removalBox.x + removalBox.width);
   }
   const button = row(page).locator(".item-compact-head-v650 .favorite-map-remove-v1");
   await expect(button).toBeVisible();
@@ -217,9 +220,9 @@ test("desktop folder map checkboxes still complete a field visit without removin
   await page.route("**/api/data", async route => {
     const request = route.request();
     const payload = request.method() === "POST" ? request.postDataJSON() : null;
-    if (payload?.action !== "toggleDone") return route.fallback();
+    if (payload?.action !== "updateProperty") return route.fallback();
     mutations.push(payload);
-    return route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({ok: true, persisted: true})});
+    return route.fulfill({json: {ok: true, persisted: true, queued: false, propertyId: payload.key.propertyId, updated: payload.updated}});
   });
   await page.evaluate(() => {
     window.allItems.find(item => item.propertyId === "FIXTURE-LEASE-1").memo = "(임장가자) / 방문 확인 테스트";
@@ -238,27 +241,29 @@ test("desktop folder map checkboxes still complete a field visit without removin
   await expect.poll(() => page.evaluate(() => window.selectedPrintKeys.length)).toBe(0);
   await row(page).locator(".action-select-check").check();
   await expect(page.locator("#selectionActionCount")).toHaveText("1건 선택");
-  await expect(page.locator("#selectionActionBar .selection-visit-btn")).toBeVisible();
+  await expect(page.locator("#selectionActionBar .selection-visit-btn")).toBeHidden();
+  const bulk = page.locator("#selectionActionBar .selection-bulk-btn");
+  await expect(bulk).toBeVisible();
   await expect(page.locator('#unifiedDetailDrawerV8[aria-hidden="false"]')).toHaveCount(0);
   // Cancelling removal must not discard the separately selected visit target.
   await confirmRemoval(page, row(page).locator(".favorite-map-remove-v1"), false);
   await expect(row(page).locator(".action-select-check")).toBeChecked();
   await expect.poll(() => page.evaluate(() => window.selectedPrintKeys.length)).toBe(1);
   await page.screenshot({path: testInfo.outputPath("favorite-map-checkbox-visit-ready-desktop.png")});
-  const dialogEvent = page.waitForEvent("dialog");
-  const click = page.locator("#selectionActionBar .selection-visit-btn").click();
-  const dialog = await dialogEvent;
-  expect(dialog.type()).toBe("confirm");
-  expect(dialog.message()).toBe("임장을 완료할까요?");
-  await dialog.accept();
-  await click;
+  await bulk.click();
+  const dialog = page.getByRole("dialog", {name: "선택 매물 일괄 처리"});
+  await expect(dialog).toContainText("처리 대상 1개 매물");
+  await dialog.getByRole("button", {name: "임장완료", exact: true}).click();
+  await expect(dialog).toBeHidden();
   await expect.poll(() => mutations.length).toBe(1);
   expect(mutations[0]).toMatchObject({
-    action: "toggleDone", key: {propertyId: "FIXTURE-LEASE-1"},
-    state: "active", memo: "(확인매물) / 방문 확인 테스트"
+    action: "updateProperty", key: {propertyId: "FIXTURE-LEASE-1"},
+    editedFields: ["state"], updated: {state: "확인"}
   });
-  await expect(page.locator("#status")).toHaveText("임장 처리 1개 저장 요청 완료");
-  await expect.poll(() => page.evaluate(() => window.allItems.find(item => item.propertyId === "FIXTURE-LEASE-1").memo)).toBe("(확인매물) / 방문 확인 테스트");
+  await expect.poll(() => page.evaluate(() => {
+    const {state, memo} = window.allItems.find(item => item.propertyId === "FIXTURE-LEASE-1");
+    return {state, memo};
+  })).toEqual({state: "확인", memo: "(임장가자) / 방문 확인 테스트"});
   await expect.poll(() => page.evaluate(() => window.selectedPrintKeys)).toEqual([]);
   await expect(page.locator("#selectionActionBar")).toBeHidden();
   await expectFolderMode(page, 2);

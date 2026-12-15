@@ -6,7 +6,8 @@ const ast=ts.createSourceFile('map.js',source,ts.ScriptTarget.Latest,true);
 const names=new Set(['getAddressAdminRegionV655','getAdministrativeClusterModeV655','createAdministrativeClustersV655',
   'createClustersForCurrentZoomV655','getPremiumClusterSizeClassV635','buildClusterOverlayContentV655',
   'isAdministrativeClusterSelectedV1','setAdministrativeListSelectionV6570','getAdministrativeListItemsV6570',
-  'getAdministrativeListStatusV6570','openAdministrativeClusterV655']);
+  'getAdministrativeListStatusV6570','openAdministrativeClusterV655','clusterHoldPresentationV333',
+  'holdClusterIconV333','openClusterHoldNotesV333']);
 const runtime=ast.statements.filter(n=>ts.isFunctionDeclaration(n)&&names.has(n.name?.text)).map(n=>n.getText(ast)).join('\n');
 
 test('a road-only ad remains visible, resolves to its legal dong and survives selection/filter refresh with its original identity',async({page,context,isMobile})=>{

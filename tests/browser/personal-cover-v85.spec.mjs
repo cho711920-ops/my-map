@@ -1,5 +1,9 @@
 import {test,expect} from '@playwright/test';
-test.use({launchOptions:{args:['--auto-accept-this-tab-capture','--allow-http-screen-capture','--enable-usermedia-screen-capturing']}});
+// The default chromium-headless-shell lacks the native current-tab picker.
+test.use({
+  channel:process.env.JS_BROWSER_CHANNEL || 'chromium',
+  launchOptions:{args:['--auto-accept-this-tab-capture','--allow-http-screen-capture','--enable-usermedia-screen-capturing']}
+});
 
 async function setup(page,mockCapture=true){
   const state={covers:new Map(),images:new Map(),writes:[],fail:false,lost:false,indexReads:0};

@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {exerciseBuildingDossier} from './sale-dossier-component.mjs';
 test.beforeEach(async({page,context})=>{
   await context.route('**/*',async route=>{
     const url=new URL(route.request().url());if(url.hostname!=='127.0.0.1')return route.abort();
@@ -18,7 +19,7 @@ test.beforeEach(async({page,context})=>{
     window.JSBuildingRegisterReadOnlyV6={cached:()=>null,load:async()=>{window.__registerCalls++;if(window.__registerPhase==='fail')throw Error('검수용 조회 실패');return {ok:true,source:'국토교통부 건축물대장',fetchedAt:'2026-10-20T04:00:00Z',buildings:window.__registerPhase==='multiple'?[building,{...building,managementKey:'test-two',buildingName:'별동',totalArea:330.5785}]:[building]};}};
   });
 });
-async function open(page,isMobile,mode){await page.locator(isMobile?'#jsMobileTradeModeV1':'#listingTradeModeSelectV1').selectOption(mode);if(isMobile)await page.locator('[data-mobile-view="list"]').click();await page.locator('#list .item-building-name').first().click();return page.locator('#unifiedDetailDrawerV8');}
+async function open(page,isMobile,mode){await page.locator(isMobile?'#jsMobileTradeModeV1':'#listingTradeModeSelectV1').selectOption(mode);if(isMobile)await page.locator('[data-mobile-view="list"]').click();await page.locator('#list .item-building-name').first().click();return mode==='building_sale'?exerciseBuildingDossier(page):page.locator('#unifiedDetailDrawerV8');}
 test('missing ad areas calculate immediately after official lookup and are removed on failed refresh or address change',async({page,isMobile},info)=>{
   const drawer=await open(page,isMobile,'building_sale'),calc=drawer.locator('[data-sale-calculations-v38]'),panel=drawer.locator('[data-sale-section="register"]');
   const before=await page.evaluate(()=>JSON.stringify(allItems));expect(await page.evaluate(()=>__registerCalls)).toBe(0);
@@ -47,6 +48,7 @@ test('land official area fills the price denominator and building sales also exp
   await drawer.locator('.sale-area-lookup-v38').click();await expect(calc).toContainText('토지 평당가 · 공부면적 기준');await expect(calc).toContainText('300만원/평');await expect(drawer.locator('.sale-public-land-price-v7')).toContainText('1,000,000');
   await drawer.getByRole('button',{name:'상세매물보기 닫기',exact:true}).click();
   await page.locator(isMobile?'#jsMobileTradeModeV1':'#listingTradeModeSelectV1').selectOption('building_sale');if(isMobile)await page.locator('[data-mobile-view="list"]').click();await page.locator('#list .item-building-name').first().click();
+  await exerciseBuildingDossier(page);
   const land=drawer.locator('[data-sale-section="publicland"]');await expect(land.locator('[data-public-load]')).toHaveCount(1);
   await expect(land).toContainText('개별공시지가');expect(await page.evaluate(()=>__registerCalls)).toBe(0);
   await drawer.locator('.sale-area-lookup-v38').click();await expect(drawer.locator('[data-sale-calculations-v38]')).toContainText('500만원/평');

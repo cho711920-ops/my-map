@@ -107,7 +107,7 @@ const portraitDevices = [
 ];
 
 for (const device of portraitDevices) {
-  test(`${device.name} portrait: three useful tabs, usable search and no horizontal overflow`, async ({browser, baseURL}, testInfo) => {
+  test(`${device.name} portrait: four useful tabs, usable search and no horizontal overflow`, async ({browser, baseURL}, testInfo) => {
     const width = device.options.viewport.width;
     const context = await contextFor(browser, device.options);
     try {
@@ -118,8 +118,8 @@ for (const device of portraitDevices) {
       await expect(page.locator("html")).toHaveClass(/js-phone-app-v2/);
       expect(await page.evaluate(() => ({phone: JSPhoneDeviceV1.isPhone(), handheld: JSPhoneDeviceV1.isHandheld(), mobile: JSPhoneDeviceV1.isMobileLayout()})))
         .toEqual({phone: device.phone, handheld: true, mobile: true});
-      await expect(page.locator(".jsm-bottom-nav-v1 button:visible")).toHaveText(["지도", "매물", "찜"]);
-      for (const value of ["visit", "customers", "more"]) await expect(page.locator(`[data-mobile-view="${value}"]`)).toBeHidden();
+      await expect(page.locator(".jsm-bottom-nav-v1 button:visible")).toHaveText(["지도", "매물", "찜", "더보기"]);
+      for (const value of ["visit", "customers"]) await expect(page.locator(`[data-mobile-view="${value}"]`)).toBeHidden();
       await expect(page.locator(".jsm-quick-add-v1")).toBeHidden();
       await expect(page.locator(".desktop-operations-action")).toBeHidden();
       await expect(page.locator("#jsPhonePortraitGuardV2")).toBeHidden();
@@ -313,7 +313,9 @@ for (const device of rotationDevices) test(`${device.name}: landscape search and
     await page.locator("#keyword").fill("괴정");
     await page.locator("#keyword").press("Enter");
     await expect(page.locator("#list .item")).toHaveCount(1);
-    await page.locator("#detailBtn").click();
+    await page.addScriptTag({url: '/js/map-quick-tools-v657.js'});
+    await page.locator("#mapMoreBtnV249").tap();
+    await page.locator("#mapQuickPopoverMoreV249 #detailBtn").tap();
     await expect(page.locator("#v6DetailSheetPortal")).toHaveClass(/open/);
     await expect(page.locator("html")).toHaveAttribute("data-v6-detail-mode", "tablet");
     await expect(page.locator("#v6DetailSheet_minRent")).toBeVisible();

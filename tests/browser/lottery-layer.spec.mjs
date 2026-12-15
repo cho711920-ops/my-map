@@ -76,8 +76,8 @@ async function setup(page) {
   return lazyRequests;
 }
 
-function control(page, isMobile) {
-  return page.locator(isMobile ? '#mapLotteryPhoneBtnV1' : '#mapLotteryBtnV1');
+function control(page) {
+  return page.locator('#mapLotteryBtnV1');
 }
 
 async function clickToggle(page, isMobile) {
@@ -88,9 +88,10 @@ test('lottery follows parking and only queries after toggle, with bounded pins a
   const lazyRequests = await setup(page);
   const button = control(page,isMobile);
   if (isMobile) {
-    const parking = await page.locator('#mapParkingPhoneBtnV1').boundingBox();
+    await expect(page.locator('#mapLotteryPhoneBtnV1')).toBeHidden();
+    const parking = await page.locator('#mapParkingBtnV1').boundingBox();
     const lottery = await button.boundingBox();
-    const location = await page.locator('#mapCurrentLocationPhoneBtnV96').boundingBox();
+    const location = await page.locator('#mapCurrentLocationBtnV96').boundingBox();
     expect(parking.y + parking.height).toBeLessThan(lottery.y);
     expect(lottery.y + lottery.height).toBeLessThan(location.y);
   } else {

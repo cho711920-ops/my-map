@@ -1,4 +1,5 @@
 import {test, expect} from "@playwright/test";
+import {exerciseBuildingDossier} from './sale-dossier-component.mjs';
 
 test.beforeEach(async ({page, context}) => {
   await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
@@ -127,6 +128,11 @@ for (const width of [null, 320, 375]) {
     await drawer.evaluate(async element => {
       await Promise.all(element.getAnimations().map(animation => animation.finished.catch(() => {})));
     });
+    const area = drawer.locator('.building-areas-v183');
+    await expect(area.locator('dt')).toHaveText(['대지','연면적','건축면적','전용면적']);
+    await expect(area.locator('dd')).toHaveText([/67\.61평/,/134\.41평/,/40\.55평/,/134\.41평/]);
+    expect(await area.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await exerciseBuildingDossier(page);
     await expectReadableBuildingFacts(drawer.locator("[data-building-basics-v84]"));
     // The primary panel separates whole-building measurements; the original
     // exclusive area remains in the advertisement's detailed area information.
@@ -174,6 +180,10 @@ for (const sample of cases) {
     await expect(drawer.locator(".building-sale-info-v1, .building-sale-scope-v1, .building-sale-floor-v1")).toHaveCount(0);
     await expect(drawer.locator(".unified-detail-source-address-v827 > strong")).toHaveText(scenario.address);
     await expect(drawer.locator(".listing-sale-details-v1 dt").filter({hasText: hiddenLabels})).toHaveCount(0);
+    const compactArea = drawer.locator('.building-areas-v183');
+    if (sample.expectedAreas[0] === '면적 정보 미확인') await expect(compactArea).toContainText('광고 면적 미제공');
+    else for (const text of sample.expectedAreas) await expect(compactArea).toContainText(text);
+    await exerciseBuildingDossier(page);
     const detailArea = drawer.locator("[data-building-basics-v84]");
     await expect(detailArea).toHaveCount(1);
     await expect(detailArea).toBeVisible();

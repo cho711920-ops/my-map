@@ -36,7 +36,10 @@ for(const market of ['building_sale','land_sale'])test(market+' uses one source-
     await expect(card('ZERO')).toContainText('0만원');await expect(card('ZERO')).toContainText('0.00%');
   }else{
     await expect(card('LAND').locator('[data-sale-metric-v16="토지면적"]')).toHaveCount(1);await expect(card('LAND')).toContainText('8m 도로');await expect(card('LAND')).toContainText('제2종일반주거지역');await expect(card('LAND')).toContainText('장방형');
-    await expect(card('LAND').getByText('지목: 대',{exact:true})).toHaveCount(1);await expect(card('LAND')).not.toContainText('연면적');await expect(card('LAND')).not.toContainText('월 임대수입');await expect(card('LAND-EMPTY').locator('.sale-card-facts-v2')).toHaveCount(0);
+    await expect(card('LAND').getByText('지목: 대',{exact:true})).toHaveCount(1);await expect(card('LAND')).not.toContainText('연면적');await expect(card('LAND')).not.toContainText('월 임대수입');const missing=card('LAND-EMPTY').getByLabel('광고 토지 기본정보');
+    await expect(missing.locator('dt')).toHaveText(['용도지역','도로접면','현재 이용','토지 형상']);
+    await expect(missing.locator('dd')).toHaveText(Array(4).fill('원본 미제공'));
+    await expect(card('LAND-EMPTY').locator('.sale-list-missing-v16')).toHaveText('면적 정보 미제공');
   }
   await page.screenshot({path:info.outputPath(market+'-unified-cards.png'),animations:'disabled'});
   const first=page.locator('#list .listing-sale-card-v1').first();await first.locator('.action-select-check').check();

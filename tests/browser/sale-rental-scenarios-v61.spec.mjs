@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {exerciseBuildingDossier} from './sale-dossier-component.mjs';
 import {withSaleFinancialDisplay} from '../../cloudflare/src/sale-financial-display.js';
 import {compactSaleSummary} from '../../cloudflare/src/d1-api.js';
 const cases=[
@@ -32,6 +33,13 @@ test('full occupancy and floor conditions remain visible on list and detail with
   if(!isMobile)await page.setViewportSize({width:1794,height:866});
   for(const id of ['JUNGRI','HONGDO']){
     await page.evaluate(id=>JSUnifiedListingsV8.open(id),id);
+    if(id==='JUNGRI'){
+      const grid=page.locator('#unifiedDetailDrawerV8 .building-money-grid-v183');
+      await expect(grid).toContainText('산정 불가');
+      await expect(grid).not.toContainText('760만원');
+      await expect(page.locator('#unifiedDetailBodyV8')).toContainText('예상·만실·인상 금액: 기존 임대조건 계산 미적용');
+      await exerciseBuildingDossier(page);
+    }
     const detail=page.locator('#unifiedDetailBodyV8');
     if(id==='JUNGRI')for(const v of ['만실 기준 월 임대수입','760만원','현재 임대 합계가 확인되지 않았습니다'])await expect(detail).toContainText(v);
     else {

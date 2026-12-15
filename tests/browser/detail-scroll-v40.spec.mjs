@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {exerciseBuildingDossier} from './sale-dossier-component.mjs';
 
 test.beforeEach(async({page,context})=>{
   await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
@@ -10,6 +11,7 @@ async function open(page,isMobile,market){
   if(isMobile)await page.locator('[data-mobile-view="list"]').click();
   await page.locator('#list .item-building-name').first().click();
   await expect(page.locator('#unifiedDetailDrawerV8')).toHaveAttribute('aria-hidden','false');
+  if(market==='building_sale')await exerciseBuildingDossier(page);
 }
 async function addHistory(page){await page.evaluate(()=>{
   const panel=document.querySelector('[data-sale-section="publicland"]');
@@ -97,6 +99,7 @@ for(const market of ['building_sale','land_sale'])test(market+' navigation stays
   await page.evaluate(()=>JSUnifiedListingsV8.open('FIXTURE-LEASE-1'));
   await expect(page.locator('.sale-dossier-nav-v3')).toHaveCount(0);
   await page.evaluate(()=>JSUnifiedListingsV8.open('FIXTURE-BUILDING'));
+  if(market==='land_sale')await exerciseBuildingDossier(page);
   await expect(page.locator('.sale-dossier-nav-v3')).toHaveCount(1);
   await expect(page.locator('#unifiedDetailBodyV8')).toHaveJSProperty('scrollTop',0);
 });

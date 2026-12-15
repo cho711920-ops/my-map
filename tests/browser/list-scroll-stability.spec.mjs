@@ -66,7 +66,7 @@ for(const market of ['lease','building_sale','land_sale'])test(market+' selected
     const filters=await page.locator('#listToolbar').boundingBox(),actions=await bar.boundingBox(),bounds=await scroller.boundingBox();
     expect(actions.y).toBeGreaterThanOrEqual(filters.y+filters.height-1);
     expect(actions.y+actions.height).toBeLessThan(bounds.y+bounds.height);
-    for(const label of ['찜하기','계약완료','임장완료','선택병합'])await expect(bar.getByRole('button',{name:label,exact:true})).toBeInViewport({ratio:1});
+    for(const label of ['찜하기','계약완료',market==='lease'?'일괄':'임장완료','선택병합'])await expect(bar.getByRole('button',{name:label,exact:true})).toBeInViewport({ratio:1});
     await expect(page.locator('#saleListLayoutV8')).toHaveCount(0);
   }
   expect(await page.evaluate(()=>selectedPrintKeys)).toEqual(keys);

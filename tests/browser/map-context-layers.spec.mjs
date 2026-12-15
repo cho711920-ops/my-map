@@ -80,24 +80,21 @@ test('context layers are opt-in and own their pins and selected-school geometry'
   });
   await page.addScriptTag({url: '/js/map-quick-tools-v657.js'});
   await page.addScriptTag({url: '/js/map-parking-v1.js'});
-  const menu = page.locator(isMobile ? '.map-context-phone' : '.map-quick-layer-tools');
-  const open = page.locator('.map-context-phone summary');
+  const menu = page.locator('.map-quick-layer-tools');
   async function toggle(layer) {
-    const control = menu.locator('[data-context-layer="' + layer + '"]');
-    if (isMobile && !await control.isVisible()) await open.click();
-    await control.click();
+    await menu.locator('[data-context-layer="' + layer + '"]').click();
   }
   expect(requests).toEqual([]);
+  const school = menu.locator('#mapLotteryBtnV1 + [data-context-layer="school"]');
+  await expect(school).toBeVisible();
   if (isMobile) {
-    const lottery = await page.locator('#mapLotteryPhoneBtnV1').boundingBox();
-    const location = await page.locator('#mapCurrentLocationPhoneBtnV96').boundingBox();
-    const context = await open.boundingBox();
-    expect(lottery.y + lottery.height).toBeLessThan(location.y);
-    expect(location.y + location.height).toBeLessThan(context.y);
-    await open.click();
-    await expect(menu.locator('#mapLotteryMenuPhoneBtnV1 + [data-context-layer="school"]')).toBeVisible();
+    await expect(page.locator('.map-context-phone summary')).toBeHidden();
+    const lottery = await page.locator('#mapLotteryBtnV1').boundingBox();
+    const location = await page.locator('#mapCurrentLocationBtnV96').boundingBox();
+    const context = await school.boundingBox();
+    expect(lottery.y + lottery.height).toBeLessThan(context.y);
+    expect(context.y + context.height).toBeLessThan(location.y);
   } else {
-    await expect(menu.locator('#mapLotteryBtnV1 + [data-context-layer="school"]')).toBeVisible();
     await menu.locator('#mapLotteryBtnV1').hover();
   }
 
@@ -113,8 +110,11 @@ test('context layers are opt-in and own their pins and selected-school geometry'
     expect(titleBox.x).toBeGreaterThan(iconBox.x + iconBox.width);
   }
 
-  await expect.poll(() => requests).toEqual(['module']);
+  // Hover preloads the module on desktop. Touch starts loading on the first tap.
+  if (isMobile) expect(requests).toEqual([]);
+  else await expect.poll(() => requests).toEqual(['module']);
   await toggle('school');
+  await expect.poll(() => requests).toEqual(['module']);
   await expect(menu.locator('[data-context-layer="school"]')).toHaveAttribute('aria-busy', 'true');
   expect(requests).toEqual(['module']);
   releaseModule();

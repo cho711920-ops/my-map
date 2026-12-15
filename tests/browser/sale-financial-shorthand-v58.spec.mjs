@@ -36,7 +36,8 @@ test('stale master plus fresh compact originals show Galma shorthand on list, de
   if(!isMobile)await page.setViewportSize({width:1794,height:866});
   await card.locator('.item-building-name').click();
   const detail=page.locator('#unifiedDetailDrawerV8');
-  for(const value of ['5,000','253','원문 생략 · 만원 기준'])await expect(detail).toContainText(value);
+  for(const value of ['5,000만원','253만원','4.05%'])await expect(detail.locator('.building-money-grid-v183')).toContainText(value);
+  for(const label of ['보증금','월 임대수입'])await expect(detail).toContainText(label+': 원문 단위 생략 · 만원 기준으로 해석');
   for(const value of ['5,000만원','253만원','원문 생략 · 만원 기준'])await expect(card).toContainText(value);
   await expect(detail.locator('.sale-review-gaps-v2')).toHaveCount(0);
   await page.screenshot({path:info.outputPath('galma-shorthand-detail.png'),animations:'disabled'});

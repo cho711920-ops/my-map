@@ -62,7 +62,7 @@ html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v2
   font-size:var(--lease-address-size)!important;
 }
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-address-line-v283 > .item-building-name {
-  flex:0 4 auto!important; min-width:2em; max-width:100%;
+  flex:0 4 auto!important; min-width:0!important; max-width:100%;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap!important;
   font-weight:650!important; line-height:1.375!important;
 }

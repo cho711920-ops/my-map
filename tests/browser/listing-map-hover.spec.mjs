@@ -46,7 +46,10 @@ async function state(page){return page.evaluate(()=>({
 
 test('desktop hover reuses one exact-location overlay and preserves selection, viewport, list, filters and data',async({page,context,isMobile},info)=>{
   test.skip(isMobile,'Real mouse hover is desktop-only');
-  const h=await prepare(page,context), before=await state(page), requests=h.requests.length;
+  const h=await prepare(page,context);
+  // Rendering the building-sale card schedules a badge read, independently of hover.
+  await expect.poll(()=>h.requests.filter(r=>r.path==='/api/listing-attachments'&&r.method==='GET').length).toBe(1);
+  const before=await state(page), requests=h.requests.length;
   const first=page.locator('#list .item').nth(0),second=page.locator('#list .item').nth(1);
   await first.locator('.item-building-name').hover();
   await expect(page.locator('.js-listing-hover-pin-v1')).toHaveCount(1);

@@ -6,10 +6,11 @@ const row=(i)=>['연결 검수상가 '+i,'대전 서구 괴정동 '+i+'-1','1층
 const csv=[fields,row(1),row(2)].map(r=>r.join(',')).join('\n');
 
 async function setup(page,{mode='transient',preserve=false}={}) {
-  const stats={requests:0,writes:0,mode};
+  const stats={requests:0,writes:0,mode,snapshots:[]};
   await page.context().route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
   await page.route('**/api/sheet',route=>{
     stats.requests++;
+    stats.snapshots.push(route.request().headers()['x-js-snapshot-mode']);
     if(stats.mode==='auth')return route.fulfill({status:401,json:{ok:false,message:'세션 만료'}});
     if(stats.mode==='failure'||stats.mode==='transient'&&stats.requests===1)return route.fulfill({status:503,json:{ok:false,message:'일시적인 통신 오류'}});
     return route.fulfill({headers:{'x-js-listings-revision':'fixture-v65'},contentType:'text/csv',
@@ -50,13 +51,19 @@ test('persistent failures stay visible with a bounded retry and a working manual
   await expect.poll(()=>stats.requests).toBe(2);
   await expect(page.locator('#jsListingsLoadStatusV65')).toContainText('다시 시도');
   await expect(page.locator('#mapListingCountValueV825')).toHaveText('확인 필요');
+  // A 503 triggers one transport retry per manifest. Wait for the single
+  // automatic load retry to finish before trying to trigger another one.
+  await expect.poll(()=>stats.requests).toBe(4);
+  await expect.poll(()=>page.evaluate(()=>jsListingsLoadStateV65.phase)).toBe('error');
+  expect(await page.evaluate(()=>jsListingsLoadStateV65.autoRetries)).toBe(1);
   await page.evaluate(()=>{window.dispatchEvent(new Event('online'));document.dispatchEvent(new Event('visibilitychange'));refreshListingsWhenChangedV682();});
-  await page.waitForTimeout(200);expect(stats.requests).toBe(2);
+  await page.waitForTimeout(200);expect(stats.requests).toBe(4);
+  expect(stats.snapshots).toEqual(Array(4).fill('manifest-v128'));
   const panel=await page.locator('#jsListingsLoadStatusV65').boundingBox();expect(panel.x).toBeGreaterThanOrEqual(0);
   expect(panel.x+panel.width).toBeLessThanOrEqual(page.viewportSize().width+1);
   stats.mode='success';await page.getByRole('button',{name:'다시 불러오기',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>visibleListItems.length)).toBe(2);
-  await expect(page.locator('#jsListingsLoadStatusV65')).toHaveCount(0);expect(stats.requests).toBe(3);expect(stats.writes).toBe(0);
+  await expect(page.locator('#jsListingsLoadStatusV65')).toHaveCount(0);expect(stats.requests).toBe(5);expect(stats.writes).toBe(0);
 });
 
 test('expired reads await reauthentication and recover only the read after login',async({page})=>{
@@ -77,8 +84,10 @@ test('failed refresh preserves existing cards, selection and memo drafts without
     window.__v65Card=document.querySelector('#list .item');__v65Load();return visibleListItems.map(i=>i.propertyId);
   });
   await expect(page.locator('#jsListingsLoadStatusV65')).toHaveCount(0);
-  expect(await page.evaluate(()=>jsListingsLoadStateV65.phase)).toBe('error');
-  await page.waitForTimeout(2200);expect(stats.requests).toBe(1);
+  await expect.poll(()=>page.evaluate(()=>jsListingsLoadStateV65.phase)).toBe('error');
+  await page.waitForTimeout(2200);expect(stats.requests).toBe(2);
+  expect(stats.snapshots).toEqual(Array(2).fill('manifest-v128'));
+  expect(await page.evaluate(()=>jsListingsLoadStateV65.autoRetries)).toBe(0);
   expect(await page.evaluate(()=>visibleListItems.map(i=>i.propertyId))).toEqual(before);
   expect(await page.evaluate(()=>({selected:selectedPrintKeys,draft:memoDraftValuesV655['fixture-lease-1'],same:__v65Card===document.querySelector('#list .item')})))
     .toEqual({selected:['fixture-lease-1'],draft:'저장 전 메모',same:true});
@@ -101,7 +110,8 @@ test('silent refresh failures retain diagnostic state until an unchanged revisio
     __v65Load();return visibleListItems.map(item=>item.propertyId);
   });
   await expect(page.locator('#jsListingsLoadStatusV65')).toHaveCount(0);
-  expect(await page.evaluate(()=>jsListingsLoadStateV65.phase)).toBe('error');
+  await expect.poll(()=>page.evaluate(()=>jsListingsLoadStateV65.phase)).toBe('error');
+  expect(stats.requests).toBe(2);
   // The failure remains diagnostic state while the usable list stays unobscured.
   await page.evaluate(()=>refreshListingsWhenChangedV682());
   await expect(page.locator('#jsListingsLoadStatusV65')).toHaveCount(0);
@@ -109,11 +119,12 @@ test('silent refresh failures retain diagnostic state until an unchanged revisio
   revisionMode='changed';await page.evaluate(()=>refreshListingsWhenChangedV682());
   await expect(page.locator('#jsListingsLoadStatusV65')).toHaveCount(0);
   expect(await page.evaluate(()=>jsListingsLoadStateV65.phase)).toBe('error');
-  expect(stats.requests).toBe(2);
+  expect(stats.requests).toBe(4);
+  expect(stats.snapshots).toEqual(Array(4).fill('manifest-v128'));
   revisionMode='unchanged';await page.evaluate(()=>refreshListingsWhenChangedV682());
   await expect(page.locator('#jsListingsLoadStatusV65')).toHaveCount(0);
   expect(await page.evaluate(()=>jsListingsLoadStateV65.phase)).toBe('ready');
-  expect(stats.requests).toBe(2);expect(stats.writes).toBe(0);
+  expect(stats.requests).toBe(4);expect(stats.writes).toBe(0);
   expect(await page.evaluate(()=>visibleListItems.map(item=>item.propertyId))).toEqual(before);
   expect(await page.evaluate(()=>({same:__v111Card===document.querySelector('#list .item'),
     selected:selectedPrintKeys,draft:memoDraftValuesV655['fixture-lease-1']})))

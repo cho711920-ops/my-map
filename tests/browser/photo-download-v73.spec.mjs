@@ -35,6 +35,11 @@ async function fixture(page, context, {market = 'lease', propertyId = id, incomp
       if (url.searchParams.get('url') === source(state.failIndex)) return route.fulfill({status: 404, body: 'missing'});
       return route.fulfill({contentType: "image/png", body: png});
     }
+    if (url.pathname === "/api/data" && url.searchParams.get("action") === "unifiedListingPhotos") {
+      // The automatic small photo-list read must not hydrate the thumbnail before
+      // the ZIP action exercises its own full-detail recovery.
+      return route.fulfill({json: {ok: true, propertyId, originalId: url.searchParams.get("originalId"), images: [source(0)]}});
+    }
     if (url.pathname === "/api/data" && ["unifiedListings", "unifiedListingDetail"].includes(url.searchParams.get("action"))) {
       const response = await route.fetch(), data = await response.json();
       const detail = url.searchParams.get('action') === 'unifiedListingDetail';
@@ -52,7 +57,12 @@ async function fixture(page, context, {market = 'lease', propertyId = id, incomp
     await page.locator((await page.locator('#jsMobileTradeModeV1').isVisible()) ? '#jsMobileTradeModeV1' : '#listingTradeModeSelectV1').selectOption(market);
   }
   await page.evaluate(id => window.JSUnifiedListingsV8.open(id), propertyId);
-  await expect(page.locator(".unified-detail-photo-count-v8")).toHaveText("1 / 10");
+  if (incomplete) {
+    const gallery = page.locator(".unified-detail-gallery-v8");
+    await expect(gallery).toHaveAttribute("data-photo-list-error-v116", "PHOTO_LIST_FAILED");
+    await expect(gallery.locator(".unified-detail-photo-count-v8")).toContainText("사진 목록 조회 실패");
+    expect(await gallery.evaluate(el => [el._imagesV8.length, el._photoCountV8])).toEqual([1, 10]);
+  } else await expect(page.locator(".unified-detail-photo-count-v8")).toHaveText("1 / 10");
   return state;
 }
 

@@ -247,7 +247,7 @@
           state.pending = null;
           state.controller = null;
           ensureCompleteBase();
-          var followup = state.dirty && state.phase === "ready" && !coalesced;
+          var followup = state.dirty && state.dirty !== state.revision && state.phase === "ready" && !coalesced;
           state.dirty = false;
           if (followup) setTimeout(function() { if (current(token, market) && !state.pending) refresh(true, true); }, 0);
         }
@@ -266,19 +266,26 @@
     if (typeof global.clearMapListSelectionForNavigationV6571 === "function") global.clearMapListSelectionForNavigationV6571();
     refresh(true);
   }
+  function onPendingSnapshot(revision) {
+    // A staged pair isn't a committed snapshot. Never publish its rows or
+    // restart a paged read. Only recheck an already visible Today result.
+    if (!active() || state.phase !== "ready" || state.pending || !revision || revision === "0" ||
+        revision === state.revision || state.market !== mode() || state.account !== account()) return;
+    refresh(true);
+  }
   function onSnapshot(event) {
     if (!active()) return;
     var revisionChanged = !event.detail || event.detail.revision !== state.revision;
     // Global updates do not invalidate verified per-property pages. Finish the
     // bounded request, then coalesce this burst into at most one follow-up.
-    if (state.pending && revisionChanged) state.dirty = true;
+    if (state.pending && revisionChanged) state.dirty = event.detail && event.detail.revision || true;
     // Repeated collection or a new ad on a known property cannot establish a
     // newly observed property. Retain the verified gate until Today rechecks it.
     if (!state.pending && revisionChanged) { refresh(true); return; }
     render();
   }
   global.JSTodayListingsV1 = {
-    onPeriodChanged: onPeriodChanged, refresh: refresh, render: render,
+    onPeriodChanged: onPeriodChanged, onPendingSnapshot: onPendingSnapshot, refresh: refresh, render: render,
     matches: function(item) {
       if (expiredDay() || state.account !== account()) return false;
       return state.ids && state.market === mode() ? state.ids.has(String(item.propertyId || ""))

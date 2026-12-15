@@ -1,10 +1,11 @@
 import {test,expect} from '@playwright/test';
+import {exerciseBuildingDossier} from './sale-dossier-component.mjs';
 test.beforeEach(async({page,context})=>{
   await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
   await page.goto('/');await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');
 });
 async function mode(page,isMobile,value){await page.locator(isMobile?'#jsMobileTradeModeV1':'#listingTradeModeSelectV1').selectOption(value);if(isMobile)await page.locator('[data-mobile-view="list"]').click();}
-async function open(page,isMobile,value){await mode(page,isMobile,value);await page.locator('#list .item-building-name').first().click();return page.locator('#unifiedDetailDrawerV8');}
+async function open(page,isMobile,value){await mode(page,isMobile,value);await page.locator('#list .item-building-name').first().click();return value==='building_sale'?exerciseBuildingDossier(page):page.locator('#unifiedDetailDrawerV8');}
 async function seed(page,market){await page.evaluate(market=>{
   const base=window.allItems.find(i=>i.propertyId===(market==='land_sale'?'FIXTURE-LAND':'FIXTURE-BUILDING'));
   const items=Array.from({length:180},(_,i)=>({...base,key:'density-'+i,propertyId:'DENSITY-'+i,name:'매매 검수 '+i,originalId:'ORIGINAL-'+i,
@@ -56,7 +57,11 @@ test('grouped detail navigation has at most five groups and leaves lease detail 
   await dialog.locator('[data-scenario-interest]').fill('2');await expect(dialog.locator('[data-calc="interest"]')).toHaveValue('4');
   if(isMobile){await page.setViewportSize({width:320,height:720});expect(await dialog.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);}
   await dialog.locator('[data-sale-close]').click();await drawer.getByRole('button',{name:'상세매물보기 닫기',exact:true}).click();
-  await mode(page,isMobile,'lease');await page.locator('#list .item-building-name').first().click();
+  await mode(page,isMobile,'lease');
+  // At 320px the name can collapse. The visible price opens the same listing.
+  await page.locator('#list .item-compact-price-v650').first().click();
+  await expect(drawer).toHaveAttribute('aria-hidden','false');
+  await expect(drawer.locator('.wide-detail-condition-v35 h3')).toHaveText('임대조건');
   await expect(drawer.locator('.sale-dossier-nav-v3')).toHaveCount(0);await expect(drawer.locator('[data-sale-action="report"]')).toHaveCount(0);
 });
 async function mockLand(page){

@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {exerciseBuildingDossier} from './sale-dossier-component.mjs';
 test.beforeEach(async({page,context})=>{
   await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
   await page.goto('/');await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');
@@ -42,9 +43,9 @@ test('building composition follows exact selected building and hides percentages
   let calls=0,partial=false;
   await page.evaluate(()=>{JSParcelExternalLinksV1.resolve=async address=>({address,pnu:'3017010800100030003',links:{}});});
   await page.route('**/api/data?*',route=>{if(new URL(route.request().url()).searchParams.get('action')!=='buildingRegister')return route.continue();calls++;return route.fulfill({json:{ok:true,partial,queriedAt:'2026-10-19T00:00:00Z',parcel:{sigunguCd:'30170',bjdongCd:'10800',platGbCd:'0',bun:'0003',ji:'0003'},buildings:[{managementKey:'A',buildingName:'본동',floors:[{managementKey:'A',floorNo:1,mainUse:'근린생활시설',area:150},{managementKey:'A',floorNo:2,mainUse:'주택',area:50},{managementKey:'B',floorNo:9,mainUse:'다른동',area:900}]},{managementKey:'B',buildingName:'별동',floors:[{managementKey:'B',floorNo:1,mainUse:'창고',area:80}]}]}});});
-  const drawer=await open(page,isMobile);expect(calls).toBe(0);await drawer.locator('[data-floors-load]').click();const section=drawer.locator('.sale-floors-v9');await section.locator('select').selectOption('0');
+  const drawer=await open(page,isMobile);await exerciseBuildingDossier(page);expect(calls).toBe(0);await drawer.locator('[data-floors-load]').click();const section=drawer.locator('.sale-floors-v9');await section.locator('select').selectOption('0');
   const composition=section.locator('.sale-use-composition-v12');await expect(composition).toContainText('75%');await expect(composition).toContainText('25%');await expect(composition).not.toContainText('다른동');
-  await composition.scrollIntoViewIfNeeded();await expect(drawer.locator('#unifiedDetailTitleV8')).toBeInViewport();await expect(drawer.locator('.sale-detail-pager-v12')).toBeInViewport();expect(await drawer.evaluate(el=>el.querySelector('.unified-detail-body-v8').getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom+1)).toBe(true);await page.screenshot({path:info.outputPath('building-use-composition.png')});await section.locator('select').selectOption('1');await expect(composition).toContainText('100%');await expect(composition).not.toContainText('주택');
+  await composition.scrollIntoViewIfNeeded();await expect(drawer.locator('#unifiedDetailTitleV8')).toBeInViewport();await expect(drawer.locator('.sale-detail-pager-v12')).toHaveCount(0);await expect(drawer.getByRole('button',{name:'상세매물보기 닫기',exact:true})).toBeInViewport();expect(await drawer.evaluate(el=>el.querySelector('.unified-detail-body-v8').getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom+1)).toBe(true);await page.screenshot({path:info.outputPath('building-use-composition.png')});await section.locator('select').selectOption('1');await expect(composition).toContainText('100%');await expect(composition).not.toContainText('주택');
   partial=true;await section.locator('[data-floors-load]').click();await section.locator('select').selectOption('0');await expect(composition).toContainText('전체 비율은 표시하지');await expect(composition.locator('.sale-area-track-v12')).toHaveCount(0);expect(calls).toBe(2);
 });
 test('parcel composition responds to entered areas, missing areas and deletion without saving or changing ad areas',async({page,isMobile},info)=>{
@@ -62,12 +63,26 @@ async function seedNavigation(page,market,count){
   },{market,count});
   await page.route('**/api/data?*',async route=>{const u=new URL(route.request().url());if(u.searchParams.get('action')!=='unifiedListingDetail')return route.continue();const originals=await page.evaluate(id=>__flowGroups[id]||[],u.searchParams.get('propertyId'));return route.fulfill({json:{ok:true,originals}});});
 }
-test('next detail keeps the exact source original selected by the active filter and makes no write requests',async({page,isMobile})=>{
-  await seedNavigation(page,'building_sale',2);
+for(const market of ['building_sale','land_sale'])test(market+' next detail keeps the exact source original selected by the active filter and makes no write requests',async({page,isMobile})=>{
+  await seedNavigation(page,market,2);
   await page.evaluate(()=>{for(const originals of Object.values(__flowGroups)){if(originals[0].tradeType!=='sale')continue;originals.push({...originals[0],originalId:originals[0].originalId+'-ALT',source:'당근',salePrice:75000});}JSUnifiedListingsV8.attach(allItems,{ok:true,groups:__flowGroups});});
   let writes=0;page.on('request',request=>{if(request.method()==='POST'&&request.url().includes('/api/data'))writes++;});
-  await mode(page,isMobile,'building_sale');await page.evaluate(()=>{document.getElementById('sourceFilter').value='당근';applyFilter();});await page.locator('#list .item-building-name').first().click();
-  const drawer=page.locator('#unifiedDetailDrawerV8');await expect(drawer.locator('.sale-fixed-summary-v9')).toContainText('당근');await drawer.locator('[data-sale-step="1"]').click();await expect(drawer.locator('.sale-fixed-summary-v9')).toContainText('7억5,000만원');await expect(drawer.locator('.sale-fixed-summary-v9')).toContainText('당근');
+  await mode(page,isMobile,market);await page.evaluate(()=>{document.getElementById('sourceFilter').value='danggeun';applyFilter();});await page.locator('#list .item-building-name').first().click();
+  const drawer=page.locator('#unifiedDetailDrawerV8');
+  await expect.poll(()=>drawer.evaluate(el=>el.__detailPresentationV2.originalId)).toBe('FLOW-0-O-ALT');
+  if(market==='building_sale'){
+    await expect(drawer.locator('.sale-detail-pager-v12')).toHaveCount(0);
+    await expect(drawer).toContainText('당근');
+    await drawer.getByRole('button',{name:'상세매물보기 닫기',exact:true}).click();
+    await page.locator('#list [data-property-id="FLOW-1"] .item-building-name').click();
+    await expect(drawer.locator('.sale-overview-price-v2')).toContainText('7억5,000만원');
+    await expect(drawer).toContainText('당근');
+  }else{
+    await expect(drawer.locator('.sale-fixed-summary-v9')).toContainText('당근');
+    await drawer.locator('[data-sale-step="1"]').click();
+    await expect(drawer.locator('.sale-fixed-summary-v9')).toContainText('7억5,000만원');
+    await expect(drawer.locator('.sale-fixed-summary-v9')).toContainText('당근');
+  }
   expect(await drawer.evaluate(el=>el.__detailPresentationV2.originalId)).toBe('FLOW-1-O-ALT');expect(writes).toBe(0);
 });
 for(const market of ['building_sale','land_sale'])test(market+' detail navigation uses the full filtered virtual list and preserves scroll and selections',async({page,isMobile},info)=>{
@@ -75,12 +90,41 @@ for(const market of ['building_sale','land_sale'])test(market+' detail navigatio
   await page.evaluate(()=>{const s=getListingScrollContainerV2();s.scrollTop=10000;s.dispatchEvent(new Event('scroll'));});
   await expect.poll(()=>page.locator('#list .item').first().getAttribute('data-list-index-v1')).not.toBe('0');
   const snapshot=await page.evaluate(()=>({top:getListingScrollContainerV2().scrollTop,selected:JSON.stringify(selectedPrintKeys),data:JSON.stringify(allItems)}));
-  await page.evaluate(()=>JSUnifiedListingsV8.open('FLOW-100','FLOW-100-O'));const drawer=page.locator('#unifiedDetailDrawerV8'),pager=drawer.locator('.sale-detail-pager-v12');await expect(pager).toContainText('101 / 150');
-  await pager.locator('[data-sale-step="1"]').click();await expect(pager).toContainText('102 / 150');await expect(drawer.locator('#unifiedDetailTitleV8')).toContainText('검토 후보 101');await pager.locator('[data-sale-step="-1"]').click();await expect(pager).toContainText('101 / 150');
+  await page.evaluate(()=>JSUnifiedListingsV8.open('FLOW-100','FLOW-100-O'));
+  const drawer=page.locator('#unifiedDetailDrawerV8'),pager=drawer.locator('.sale-detail-pager-v12');
+  if(market==='building_sale'){
+    // The compact building drawer has no pager. Traverse the same filtered list via its actual open action.
+    await expect(pager).toHaveCount(0);
+    await expect(drawer.locator('#unifiedDetailTitleV8')).toContainText('검토 후보 100');
+    for (const index of [101,100]) {
+      await page.evaluate(index=>JSUnifiedListingsV8.open(visibleListItems[index].propertyId),index);
+      await expect(drawer.locator('.building-money-grid-v183')).toBeVisible();
+      await expect(drawer.locator('#unifiedDetailTitleV8')).toContainText('검토 후보 '+index);
+      expect(await page.evaluate(()=>visibleListItems.length)).toBe(150);
+    }
+  }else{
+    await expect(pager).toContainText('101 / 150');
+    await expect(pager).toBeInViewport();
+    await pager.locator('[data-sale-step="1"]').click();await expect(pager).toContainText('102 / 150');await expect(drawer.locator('#unifiedDetailTitleV8')).toContainText('검토 후보 101');await pager.locator('[data-sale-step="-1"]').click();await expect(pager).toContainText('101 / 150');
+  }
   expect(Math.abs(await page.evaluate(()=>getListingScrollContainerV2().scrollTop)-snapshot.top)).toBeLessThan(3);
-  await page.evaluate(()=>{document.getElementById('minDeposit').value='39900';document.getElementById('maxDeposit').value='40000';selectSortOption('salePriceHigh');});await expect(pager).toContainText('1 / 2');await expect(pager.locator('[data-sale-step="-1"]')).toBeDisabled();await pager.locator('[data-sale-step="1"]').click();await expect(drawer.locator('#unifiedDetailTitleV8')).toContainText('검토 후보 99');await expect(pager.locator('[data-sale-step="1"]')).toBeDisabled();
+  await page.evaluate(()=>{document.getElementById('minDeposit').value='39900';document.getElementById('maxDeposit').value='40000';selectSortOption('salePriceHigh');});
+  if(market==='building_sale'){
+    await expect.poll(()=>page.evaluate(()=>visibleListItems.map(item=>item.propertyId))).toEqual(['FLOW-100','FLOW-99']);
+    await drawer.getByRole('button',{name:'상세매물보기 닫기',exact:true}).click();
+    await page.locator('#list [data-property-id="FLOW-99"] .item-building-name').click();
+    await expect(drawer.locator('#unifiedDetailTitleV8')).toContainText('검토 후보 99');
+    await expect(pager).toHaveCount(0);
+  }else{
+    await expect(pager).toContainText('1 / 2');await expect(pager.locator('[data-sale-step="-1"]')).toBeDisabled();await pager.locator('[data-sale-step="1"]').click();await expect(drawer.locator('#unifiedDetailTitleV8')).toContainText('검토 후보 99');await expect(pager.locator('[data-sale-step="1"]')).toBeDisabled();
+  }
   await page.screenshot({path:info.outputPath(market+'-detail-navigation.png')});
-  await page.evaluate(()=>{document.getElementById('minDeposit').value='99999999';document.getElementById('maxDeposit').value='';applyFilter();});await expect(pager).toContainText('현재 목록 밖');await expect(pager.locator('button:disabled')).toHaveCount(2);
+  await page.evaluate(()=>{document.getElementById('minDeposit').value='99999999';document.getElementById('maxDeposit').value='';applyFilter();});
+  await expect.poll(()=>page.evaluate(()=>visibleListItems.length)).toBe(0);
+  if(market==='land_sale'){
+    await expect(pager).toContainText('현재 목록 밖');
+    await expect(pager.locator('button:disabled')).toHaveCount(2);
+  }else await expect(pager).toHaveCount(0);
   expect(await page.evaluate(()=>JSON.stringify(allItems))).toBe(snapshot.data);expect(await page.evaluate(()=>JSON.stringify(selectedPrintKeys))).toBe(snapshot.selected);
   await drawer.getByRole('button',{name:'상세매물보기 닫기',exact:true}).click();await page.evaluate(()=>{document.getElementById('minDeposit').value='';applyFilter();});await mode(page,isMobile,'lease');await page.locator('#list .item-building-name').first().click();await expect(drawer.locator('.sale-detail-pager-v12')).toHaveCount(0);
 });

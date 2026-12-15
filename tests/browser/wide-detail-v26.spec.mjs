@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {exerciseBuildingDossier} from './sale-dossier-component.mjs';
 import {execFileSync} from 'node:child_process';
 const sizes=[[900,1500],[1600,900],[2000,600],[1200,900]];
 function svg(index){const [w,h]=sizes[index];return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#dfd9cb"/><path d="M0 0H${w}V${h}H0Z" fill="none" stroke="#147e88" stroke-width="40"/><path d="M0 0 ${w} ${h}M${w} 0 0 ${h}" stroke="#af9d88" stroke-width="10"/><text x="${w/2}" y="${h/2}" text-anchor="middle" font-size="70">${w} × ${h}</text></svg>`;}
@@ -91,11 +92,24 @@ for(const market of ['lease','building_sale','land_sale'])test(market+' wide det
   expect(await page.evaluate(id=>JSUnifiedListingsV8.isOpenForProperty(id),id)).toBe(true);expect(errors).toEqual([]);expect(writes).toBe(0);
 });
 for(const market of ['lease','building_sale','land_sale'])test(market+' opens each detail from the top instead of inheriting the previous reading position',async({page,isMobile})=>{
+  // The short lease fixture fits a full phone screen. Use a real scrollable description
+  // so both the cold and warm opens must reset a non-zero reading position.
+  if (market==='lease') await page.route('**/api/data?*',async route=>{
+    if(new URL(route.request().url()).searchParams.get('action')!=='unifiedListingDetail')return route.fallback();
+    const response=await route.fetch(),data=await response.json();
+    for(const original of data.originals)Object.assign(original,{
+      images:sizes.map((_,i)=>'/wide-photo-'+i+'.svg'),photoCount:sizes.length,
+      memo:Array.from({length:24},(_,i)=>'임대 상세 안내 '+(i+1)).join('\n')
+    });
+    await route.fulfill({response,json:data});
+  });
   await mode(page,isMobile,market);
   const first=page.locator('#list .item').first(),id=await first.getAttribute('data-property-id');
   await page.evaluate(id=>JSUnifiedListingsV8.open(id),id);
   const drawer=page.locator('#unifiedDetailDrawerV8'),body=drawer.locator('#unifiedDetailBodyV8');
   await expect.poll(()=>body.evaluate(el=>el.scrollTop)).toBe(0);
+  if (market==='lease') await expect(body.locator('.unified-detail-memo-v8')).toContainText('임대 상세 안내 24');
+  await expect.poll(()=>body.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeGreaterThan(80);
   for(const closeFirst of [true,false]){
     await body.evaluate(el=>{el.scrollTop=Math.min(350,el.scrollHeight-el.clientHeight);});
     expect(await body.evaluate(el=>el.scrollTop)).toBeGreaterThan(80);
@@ -136,6 +150,7 @@ for(const market of ['building_sale','land_sale'])test(market+' section menu sta
   if(!isMobile)await page.setViewportSize({width:1794,height:865});
   await mode(page,isMobile,market);
   await page.locator('#list .item-building-name').first().click();
+  if(market==='building_sale')await exerciseBuildingDossier(page);
   const drawer=page.locator('#unifiedDetailDrawerV8'),body=drawer.locator('#unifiedDetailBodyV8'),nav=drawer.locator('.sale-dossier-nav-v3');
   const initial=await nav.boundingBox();
   for(const offset of [0,100,400,900]){
@@ -204,6 +219,7 @@ for(const market of ['building_sale','land_sale'])test(market+' separates ad fac
   await mode(page,isMobile,market);
   const before=await page.evaluate(()=>JSON.stringify(allItems));
   await page.locator('#list .item-building-name').first().click();
+  if(market==='building_sale')await exerciseBuildingDossier(page);
   const d=page.locator('#unifiedDetailDrawerV8'),body=d.locator('#unifiedDetailBodyV8');
   const ad=body.locator('[data-sale-evidence-v36="advertisement"]'),official=body.locator('.sale-evidence-public-v36'),calc=body.locator('.sale-evidence-calculation-v36');
   await expect(d.locator('.wide-detail-primary-v26 .sale-evidence-heading-v36 h3')).toHaveText('광고 조건');

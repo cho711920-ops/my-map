@@ -7,7 +7,8 @@ const ast = ts.createSourceFile('map.js', source, ts.ScriptTarget.Latest, true);
 const functions = new Set(['getPremiumClusterSizeClassV635', 'buildClusterOverlayContentV655', 'openCluster',
   'openAdministrativeClusterV655', 'redrawSelectedMarkers', 'isAdministrativeClusterSelectedV1',
   'setAdministrativeListSelectionV6570', 'clearAdministrativeListSelectionV6570', 'getAdministrativeListStatusV6570', 'getFieldVisitClusterClassV684',
-  'setClusterOverlayZIndexV321', 'updateClusterOverlayContentV308']);
+  'setClusterOverlayZIndexV321', 'updateClusterOverlayContentV308', 'clusterHoldPresentationV333',
+  'holdClusterIconV333', 'openClusterHoldNotesV333']);
 const runtime = ast.statements.filter(n => ts.isFunctionDeclaration(n) && functions.has(n.name?.text)).map(n => n.getText(ast)).join('\n');
 const listControls = ['#typeFilter', '#brokerageFeeFilter', '#sortDropdownBtn'];
 
@@ -280,7 +281,7 @@ test('phone-number states remain green/gray while ordinary action colors and sel
   await expect(buttons.nth(1)).toHaveClass(/no-contacts/);
   await expect(buttons.nth(1)).toHaveCSS('background-color', 'rgb(229, 231, 235)');
   await expect(buttons.nth(1).locator('.item-action-text-v280')).toHaveCSS('color', 'rgb(135, 147, 162)');
-  await expect(page.locator('#list .item-edit-btn-v630').first()).toHaveCSS('background-color', 'rgb(248, 250, 252)');
+  await expect(page.locator('#list .item-edit-btn-v630').first()).toHaveCSS('background-color', 'rgb(234, 240, 246)');
   await page.locator('#list .item').first().evaluate(el => el.classList.add('selected'));
   await expect(page.locator('#list .item').first()).toHaveCSS('box-shadow', 'rgb(5, 104, 232) 3px 0px 0px 0px inset');
   await page.screenshot({path: info.outputPath(isMobile ? 'phone-list.png' : 'desktop-contact-states.png')});

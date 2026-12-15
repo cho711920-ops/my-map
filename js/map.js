@@ -2735,6 +2735,12 @@ function loadSheet(isAuto, forceRefresh, originalsRecoveryAttempt, expectedRevis
         var stagedBaseSignatureV126 = getItemsDataSignatureV638(allItems);
         if (jsInitialFullListingsCacheHitV1) jsInitialFullListingsCacheSignatureV1 = stagedBaseSignatureV126;
         document.documentElement.setAttribute("data-listings-pair-staged-v126", "pending");
+        // A changed CSV is only a hint. Today can check its independently
+        // verified subset while the full pair still awaits original metadata.
+        if (isAuto && !unifiedResult && window.JSTodayListingsV1 &&
+            typeof window.JSTodayListingsV1.onPendingSnapshot === "function") {
+          window.JSTodayListingsV1.onPendingSnapshot(snapshot.revision);
+        }
         var stagedOriginalsV126 = await unifiedRequest;
         if (loadGenerationV1 !== jsListingsLoadGenerationV1) return false;
         if (stagedBaseSignatureV126 !== getItemsDataSignatureV638(allItems) ||

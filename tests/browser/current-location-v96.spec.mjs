@@ -170,7 +170,7 @@ test('location follows the map layers and precedes More in the vertical tools', 
   const h = await prepare(page, context);
   if(isMobile)await page.setViewportSize({width:844,height:390});
   const location = page.locator('#mapCurrentLocationBtnV96');
-  await expect(page.locator('.map-quick-layer-tools + .map-quick-location-gap-v243 + #mapCurrentLocationBtnV96 + .map-more-wrap-v249 > #mapMoreBtnV249')).toHaveCount(1);
+  await expect(page.locator('.map-quick-layer-tools + .map-quick-location-gap-v243 + #mapCurrentLocationBtnV96 + #mapOfficeV313 + .map-more-wrap-v249 > #mapMoreBtnV249')).toHaveCount(1);
   await expect(location).toBeVisible();await location.scrollIntoViewIfNeeded();await expect(location).toBeInViewport();
   const [last,layer] = await Promise.all([location.boundingBox(),page.locator('.map-quick-layer-tools > :last-child').boundingBox()]);
   expect(last.y).toBeGreaterThanOrEqual(layer.y+layer.height);

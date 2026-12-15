@@ -50,7 +50,8 @@ test('roadview and navigation buttons move highlight before their own handler ru
   await expect(page.locator('#unifiedDetailDrawerV8')).not.toHaveClass(/open/);
   await page.evaluate(()=>{showList(visibleListItems);window.openKakaoNavigation=key=>{window.__navigationSelected=selectedListCardIdV845;};});
   await expect(card(page,'FIXTURE-LEASE-2')).toHaveClass(/\bselected\b/);
-  await card(page,'FIXTURE-LEASE-1').getByRole('button',{name:'카카오내비',exact:true}).click();
+  await card(page,'FIXTURE-LEASE-1').locator('.item-building-name').click();
+  await page.locator('#unifiedDetailDrawerV8').getByRole('button',{name:'내비',exact:true}).click();
   expect(await page.evaluate(()=>__navigationSelected)).toBe('property:FIXTURE-LEASE-1');
   await expect(card(page,'FIXTURE-LEASE-2')).not.toHaveClass(/\bselected\b/);
 });
