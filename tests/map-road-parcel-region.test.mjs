@@ -107,11 +107,16 @@ test('road-only ads stay as spatial clusters, then join the legal dong and its s
   const item={propertyId:'road-1',address:road},known={propertyId:'known-1',address:'대전 대덕구 목상동 99'};
   const groups=[{address:road,latlng:new LatLng(36.4,127.4),items:[item]},
     {address:known.address,latlng:new LatLng(36.41,127.41),items:[known]}],before=JSON.stringify(groups);
+  const read=h.api.read;
+  let lookups=0;
+  h.api.read=address=>{if(address===road)lookups++;return read(address);};
   const initial=h.ctx.createClustersForCurrentZoomV655(groups);
+  assert.equal(lookups,1,'a road group needs one region lookup per render');
   assert.deepEqual(Array.from(initial,c=>c.regionLabel||'numeric'),['목상동','numeric']);
   assert.equal(initial.reduce((n,c)=>n+c.items.length,0),2);
   h.reads[0].done([row()],'OK');h.tick(600);
   const resolved=h.ctx.createClustersForCurrentZoomV655(groups);
+  assert.equal(lookups,2,'the next draw must read the newly resolved parcel');
   assert.equal(resolved.length,1);assert.equal(resolved[0].regionLabel,'목상동');assert.equal(resolved[0].items.length,2);
   h.ctx.jsAdministrativeListSelectionV6570={mode:'neighborhood',regionLabel:'목상동',districtLabel:'대덕구'};
   assert.equal(h.ctx.getAdministrativeListItemsV6570([item,known]).length,2);

@@ -2851,25 +2851,18 @@ function showList(items, queryListSettingsV156) {
     }
   }
   resetUnifiedDuplicateShimmerObserverV812();
-  var previousSignature = (visibleListItems || []).map(function(item) {
-    return actionSelectionKeyV660(item);
-  }).join("||");
-
-  var nextSignature = (items || []).map(function(item) {
-    return actionSelectionKeyV660(item);
-  }).join("||");
 
   /*
    * 사용자가 보고 있는 리스트 구성이 바뀌면 체크를 자동 해제합니다.
    * 단, 자동업데이트가 같은 화면을 복원하는 동안에는 유지합니다.
    */
   if (
-    previousSignature &&
-    previousSignature !== nextSignature &&
+    (visibleListItems || []).length &&
+    !sameMembers &&
     !preserveActionSelectionDuringRender
   ) {
     selectedPrintKeys = [];
-  } else if (preserveActionSelectionDuringRender && previousSignature !== nextSignature) {
+  } else if (preserveActionSelectionDuringRender && !sameMembers) {
     // Preserve the checked property across row renumbering without leaving
     // stale checked counts for removed rows or selecting an ambiguous sibling.
     remapPassiveListActionSelectionsV48(visibleListItems, items);
@@ -2878,7 +2871,7 @@ function showList(items, queryListSettingsV156) {
   var previousRenderLimit = listRenderLimit;
   var previousRenderStart = listRenderStart;
   var previousVirtualTopHeight = listVirtualTopHeightV1;
-  var sameList = previousSignature === nextSignature && !queryListSettingsV156.startAtTop;
+  var sameList = sameMembers && !queryListSettingsV156.startAtTop;
   var reuseExistingCards = !!window.jsReuseListCardsOnNextRenderV6521;
   window.jsReuseListCardsOnNextRenderV6521 = false;
   listCardReusePoolV6521 = null;

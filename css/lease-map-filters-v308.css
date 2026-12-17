@@ -101,9 +101,9 @@
   padding-inline: 4px;
   border: 1px solid #ffffffcf;
   border-radius: 24px;
-  background: #142e4c;
+  background: #48698e;
   color: #fff;
-  box-shadow: 0 3px 8px #132c4940, inset 0 1px 0 #ffffff1c;
+  box-shadow: 0 2px 6px #142e4c2e, inset 0 1px 0 #ffffff1c;
   font-size: 14px;
   line-height: 1.13;
   white-space: nowrap;
@@ -300,7 +300,7 @@
     color: #0758b4;
   }
   .lease-filter-tools-v308 > button:not([aria-expanded="true"], .is-applied):hover {
-    background: #254f78;
+    background: #37577f;
   }
   .lease-filter-tools-v308 > button.is-applied[aria-expanded="false"]:hover {
     background: #0c59bb;

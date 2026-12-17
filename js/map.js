@@ -1231,6 +1231,9 @@ function createExactAddressClustersV6519(addressGroups) {
  * - level 6 이하: 공간 숫자 클러스터
  */
 function getAddressAdminRegionV655(address) {
+  // Plain parcels already identify the district and dong. Resolve road and mixed addresses below.
+  var parcelParts = /^(?:(?:대전광역시|대전시|대전)\s+)?(동구|중구|서구|유성구|대덕구)\s+([가-힣]+\d*(?:동|가))\s+(?:산\s*)?\d+(?:-\d+)?$/.exec(address);
+  if (parcelParts) return {district: parcelParts[1], neighborhood: parcelParts[2]};
   var parcel = window.JSMapAddressRegionV1 && window.JSMapAddressRegionV1.read(address);
   var tokens = String(parcel || address || "")
     .replace(/[(),]/g, " ")
@@ -1342,13 +1345,16 @@ function getAdministrativeClusterModeV655(level) {
 }
 
 
-function createAdministrativeClustersV655(addressGroups, mode) {
+function createAdministrativeClustersV655(addressGroups, mode, unresolved) {
   var cells = Object.create(null);
 
   (addressGroups || []).forEach(function(group) {
     if (!group || !group.latlng) return;
     var region = getAddressAdminRegionV655(group.address || group.key);
-    if (mode === "neighborhood" && !region.neighborhood) return;
+    if (mode === "neighborhood" && !region.neighborhood) {
+      if (unresolved) unresolved.push(group);
+      return;
+    }
     var label = mode === "district" ? region.district : region.neighborhood;
     if (!label) label = "기타";
     var regionKey = mode === "district"
@@ -1373,7 +1379,8 @@ function createAdministrativeClustersV655(addressGroups, mode) {
      * 한 주소에 원본매물이 많이 붙어도 이름표가 그 주소 쪽으로 쏠리지 않게 합니다.
      */
     cells[regionKey].groups.push(group);
-    cells[regionKey].items = cells[regionKey].items.concat(group.items || []);
+    var members = group.items || [];
+    for (var i = 0; i < members.length; i++) cells[regionKey].items.push(members[i]);
     cells[regionKey].weightedLat += Number(group.latlng.getLat());
     cells[regionKey].weightedLng += Number(group.latlng.getLng());
     cells[regionKey].addressPointCount += 1;
@@ -1529,9 +1536,9 @@ function createClustersForCurrentZoomV655(addressGroups) {
   }
 
   if (mode) {
-    var unresolved = mode === "neighborhood" ? addressGroups.filter(function(group) {
-      return !getAddressAdminRegionV655(group.address || group.key).neighborhood;
-    }) : [];
+    // Resolve once per draw. The geocoder callback draws again with fresh results.
+    var unresolved = [];
+    var administrativeClusters = createAdministrativeClustersV655(addressGroups, mode, unresolved);
     if (unresolved.length && window.JSMapAddressRegionV1 && typeof geocoder !== "undefined") {
       window.JSMapAddressRegionV1.request(unresolved, geocoder, function() {
         if (!map || map.getLevel() !== 7 || isRendering) return;
@@ -1542,14 +1549,10 @@ function createClustersForCurrentZoomV655(addressGroups) {
         }
       });
     }
-    var administrativeClusters = createAdministrativeClustersV655(addressGroups, mode);
     if (useWorldGrid) {
       administrativeClusters = filterClustersToMapViewportV690(administrativeClusters, 80);
     }
 
-    unresolved = unresolved.filter(function(group) {
-      return !getAddressAdminRegionV655(group.address || group.key).neighborhood;
-    });
     var unresolvedClusters = !unresolved.length ? [] : useWorldGrid
       ? filterClustersToMapViewportV690(createWorldGridClustersV690(unresolved, level), 80)
       : createDynamicClusters(unresolved);
@@ -3553,8 +3556,10 @@ function parseDirectSaleDetailsV1(value) {
 
 /* 목록에 적용한 것과 같은 검색/지도 범위 기준을 사용합니다. */
 function updateMapListingCountV825(filteredItems) {
-  var mapElement = document.getElementById("map");
-  var projection = typeof map !== "undefined" && map && map.getProjection
+  // Only the overlay fallback needs a layout read after updating the markers.
+  var hasFilteredCount = Array.isArray(filteredItems) || (typeof getFilteredItems === "function" && typeof map !== "undefined" && map);
+  var mapElement = hasFilteredCount ? null : document.getElementById("map");
+  var projection = mapElement && typeof map !== "undefined" && map && map.getProjection
     ? getMapDisplayProjectionV1()
     : null;
   var canCheckViewport = !!(
@@ -3779,20 +3784,23 @@ function ensureSaleYieldLegendV185() {
 function getFieldVisitClusterClassV684(cluster, allDone) {
   if (allDone) return "";
   var items = (cluster && cluster.items) || [], activeCount = 0, allConfirmed = true;
-  var activeV160=items.filter(function(item){return !isDone(item);}),heldV160=activeV160.filter(function(item){return item.state==='보류';});
-  if(heldV160.length===activeV160.length&&heldV160.length)return ' verification-held-v160';
+  var hasHeld = false;
   // Match the existing list badge: pending markers take priority, followed
   // by explicit confirmation or its legacy Gongsil confirmation condition.
   for (var index = 0; index < items.length; index++) {
     var item = items[index];
     if (typeof isDone === "function" && isDone(item)) continue;
     // Held listings remain in the total but do not require another field visit.
-    if(item.state==='보류')continue;
+    if (item.state === "보류") {
+      hasHeld = true;
+      continue;
+    }
     activeCount += 1;
     if (typeof isFieldVisitItem === "function" && isFieldVisitItem(item)) return " source-gongsil";
     if (!((typeof isConfirmedVisitItem === "function" && isConfirmedVisitItem(item)) ||
       (typeof isGongsilBoxItem === "function" && isGongsilBoxItem(item)))) allConfirmed = false;
   }
+  if (!activeCount && hasHeld) return " verification-held-v160";
   return activeCount > 0 && allConfirmed ? " visit-confirmed-v89" : "";
 }
 

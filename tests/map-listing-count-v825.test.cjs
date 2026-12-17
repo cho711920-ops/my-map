@@ -97,6 +97,7 @@ assert.equal(context.update(), 0);
 assert.equal(value.textContent, "0개");
 assert.equal(badge.dataset.listingCount, "0");
 // The same filtered rows, not the regional cluster totals, determine the badge.
+context.map.getProjection = () => assert.fail("an authoritative count must not force a map layout");
 assert.equal(context.update(Array(3)), 3);
 context.getFilteredItems = () => Array(7);
 assert.equal(context.update(), 7);

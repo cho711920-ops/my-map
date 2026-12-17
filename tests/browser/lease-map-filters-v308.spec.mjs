@@ -110,11 +110,12 @@ test('map capsules distinguish applied conditions, open panels and reset in each
     await modes.selectOption(mode);
     const key = mode === 'lease' ? 'Deposit' : 'salePrice';
     const trigger = bar.locator('[data-lease-open="' + key + '"]');
-    const navy = 'rgb(20, 46, 76)';
+    const navy = 'rgb(72, 105, 142)';
     await expect(reset).toHaveCSS('background-color', navy);
     await expect(trigger).toHaveCSS('color', 'rgb(255, 255, 255)');
     await trigger.press('Enter');
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(trigger).toHaveCSS('background-color', 'rgb(7, 72, 136)');
     await page.locator(panel).getByRole('button', {name: mode === 'lease' ? '1,000만' : '5억', exact:true}).click();
     await bar.locator('[data-finish]').click();
     await expect(trigger).toHaveCSS('background-color', 'rgb(9, 103, 220)');
