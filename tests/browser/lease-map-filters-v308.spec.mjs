@@ -12,7 +12,7 @@ test.beforeEach(async ({page, context}) => {
   await expect(page.locator(toolbar)).toBeVisible();
 });
 
-test('the four ranges share the existing lease results and leave the sale tabs alone', async ({page, isMobile}, info) => {
+test('the four lease ranges switch to market-specific filters without carrying conditions across tabs', async ({page, isMobile}, info) => {
   const results = page.locator('#list .item');
   const open = key => page.locator(`${toolbar} [data-lease-open="${key}"]`);
   const filter = page.locator(panel);
@@ -88,13 +88,126 @@ test('the four ranges share the existing lease results and leave the sale tabs a
   const modes = page.locator(isMobile ? '#jsMobileTradeModeV1' : '#listingTradeModeSelectV1');
   for (const mode of ['building_sale', 'land_sale']) {
     await modes.selectOption(mode);
-    await expect(page.locator(toolbar)).toBeHidden();
+    await expect(page.locator(toolbar)).toBeVisible();
+    await expect(open('Deposit')).toHaveCount(0);
+    await expect(open('salePrice')).toBeVisible();
     await expect(results).toHaveCount(1);
   }
   await modes.selectOption('lease');
   await expect(page.locator(toolbar)).toBeVisible();
+  await expect(open('Deposit')).toBeVisible();
+  await expect(open('salePrice')).toHaveCount(0);
   await expect(results).toHaveCount(2);
 });
+
+test('narrow sale map keeps the toolbar, both price limits and presets readable', async ({page, isMobile}) => {
+  await page.setViewportSize(isMobile ? {width:360, height:800} : {width:953, height:940});
+  const modes = page.locator(isMobile ? '#jsMobileTradeModeV1' : '#listingTradeModeSelectV1');
+  const bar = page.locator(toolbar);
+  for (const mode of ['building_sale', 'land_sale']) {
+    await modes.selectOption(mode);
+    const all = bar.locator('[data-lease-open="all"]');
+    await all.click();
+    await expect(page.locator(panel)).toBeVisible();
+    await expect(bar.locator('[data-edit-side]:visible')).toHaveCount(mode === 'building_sale' ? 8 : 6);
+    expect(await bar.locator('button:visible').evaluateAll(buttons => buttons
+      .filter(button => button.scrollWidth > button.clientWidth + 1)
+      .map(button => button.textContent.trim()))).toEqual([]);
+    await all.click();
+  }
+});
+
+for (const mode of ['building_sale', 'land_sale']) {
+  const land = mode === 'land_sale';
+  test(mode + ' map price, ranges, choices, chips and reset share the same results', async ({page, isMobile}, info) => {
+    const modes = page.locator(isMobile ? '#jsMobileTradeModeV1' : '#listingTradeModeSelectV1');
+    await modes.selectOption(mode);
+    const bar = page.locator(toolbar), popup = page.locator(panel);
+    const results = page.locator('#list .item');
+    const open = key => bar.locator('[data-lease-open="' + key + '"]').click();
+    const field = key => popup.locator('[data-lease-field="' + key + '"]');
+    const preset = (key, name) => field(key).getByRole('button', {name, exact:true}).click();
+    await expect(bar).toBeVisible();
+    await expect(bar.locator('[data-lease-open] > span')).toHaveText(land
+      ? ['전체','매매가','토지면적','평당가','지목','용도지역']
+      : ['전체','매매가','건물 구분','대지면적','연면적','수익률']);
+    await expect(results).toHaveCount(1);
+    await open('all');
+    await expect(popup.locator('[data-lease-field]')).toHaveCount(5);
+    expect(await popup.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+    await page.screenshot({path: info.outputPath(mode+'-all.png')});
+    await preset('salePrice',land?'1억':'3억');
+    await expect(results).toHaveCount(0);
+    await preset('salePrice','5억');
+    await expect(page.locator('#maxDeposit')).toHaveValue('50000');
+    await expect(results).toHaveCount(1);
+    await field('salePrice').locator('[data-edit-side=max]').click();
+    const entry=field('salePrice').locator('[data-inline-side=max]');
+    await entry.fill('2억 5,000만원');
+    await entry.press('Enter');
+    await expect(page.locator('#maxDeposit')).toHaveValue('25000');
+    await expect(results).toHaveCount(0);
+    await popup.locator('[data-clear]').click();
+    await expect(results).toHaveCount(1);
+    await preset('saleLand','200평');
+    await expect(page.locator('#saleLandMin')).toHaveValue('200');
+    await expect(results).toHaveCount(0);
+    await preset('saleLand','50평');
+    await expect(results).toHaveCount(1);
+    if (land) {
+      await preset('saleUnitPrice','200만');
+      await expect(results).toHaveCount(0);
+      await preset('saleUnitPrice','500만');
+      await expect(results).toHaveCount(1);
+      await preset('saleLandUseFilter','임야');
+      await expect(results).toHaveCount(0);
+      await preset('saleLandUseFilter','대');
+      await expect(results).toHaveCount(1);
+      await preset('saleZoningFilter','자연녹지');
+      await expect(results).toHaveCount(0);
+      const zoning=field('saleZoningFilter').getByRole('textbox');
+      await zoning.fill('일반 주거');
+      await zoning.press('Enter');
+      await expect(results).toHaveCount(1);
+    } else {
+      await preset('saleGross','300평');
+      await expect(results).toHaveCount(0);
+      await preset('saleGross','100평');
+      await expect(results).toHaveCount(1);
+      await preset('saleYield','6%');
+      await expect(results).toHaveCount(0);
+      await preset('saleYield','5%');
+      await expect(results).toHaveCount(1);
+      await preset('saleCategoryFilter','상가주택');
+      await expect(results).toHaveCount(0);
+      await preset('saleCategoryFilter','건물전체');
+      await expect(results).toHaveCount(1);
+    }
+    await popup.locator('[data-finish]').click();
+    await expect(bar.locator('.is-applied')).toHaveCount(4);
+    await expect(page.locator('#activeFilterChipsV844')).toContainText(land?'일반 주거':'건물전체');
+    await bar.locator('[data-lease-reset]').click();
+    await expect(bar.locator('.is-applied')).toHaveCount(0);
+    expect(await page.evaluate(()=>Object.values(window.JSSaleWorkbenchV1.filterValues()).some(Boolean))).toBe(false);
+    await open('salePrice');
+    await popup.locator('[data-direct]').click();
+    await popup.locator('[data-direct-side=min]').fill('6');
+    await popup.locator('[data-direct-side=max]').fill('3');
+    await popup.locator('[data-finish]').click();
+    await expect(popup.getByRole('alert')).toBeVisible();
+    await popup.locator('[data-direct-side=min]').fill('0.5');
+    await popup.locator('[data-direct-side=max]').fill('5');
+    await popup.locator('[data-finish]').click();
+    await expect(page.locator('#minDeposit')).toHaveValue('5000');
+    await expect(results).toHaveCount(1);
+    await field('salePrice').locator('[data-side=max]').press('ArrowLeft');
+    await expect(page.locator('#maxDeposit')).not.toHaveValue('50000');
+    await modes.selectOption('lease');
+    await expect(popup).toBeHidden();
+    await expect(page.locator('#maxDeposit')).toHaveValue('');
+    await expect(results).toHaveCount(2);
+  });
+}
 
 test('the full filter applies exact bounds, shortcuts and keyboard moves to the same listings', async ({page}) => {
   await page.locator(`${toolbar} [data-lease-open="all"]`).click();

@@ -1979,6 +1979,54 @@ test('building query filters send every field and exclude out-of-range originals
 });
 
 
+for(const mode of ['building_sale','land_sale'])test('v349 '+mode+' map drag uses the verified market and switches matching originals and photos during a network stall',async({page,context,isMobile})=>{
+  const state=await setup(page,context,{numericCatalog:true});
+  const id=mode==='building_sale'?'FIXTURE-BUILDING':'FIXTURE-LAND';
+  const originals=state.ads.get(id);
+  originals.push({...originals[0],originalId:'SALE-SECOND',salePrice:100000,thumbnail:new URL('/__query/photo-sale-second-2.svg',page.url()).href});
+  await page.evaluate(m=>JSListingTradeV1.setMode(m),mode);
+  await state.load();
+  await page.addScriptTag({url:'/js/lease-map-filters-v308.js'});
+  await expect(page.locator('html')).toHaveAttribute('data-query-numeric-state-v177','ready');
+  await page.locator('[data-lease-open="salePrice"]').click();
+  const before=state.requests.length,release=state.hold(),releasePoints=state.holdPoints(()=>true);
+  try {
+    // Only dispatch input, without change. The result must paint before the thumb is released.
+    for(const [step,photo] of [[11,'sale-second-2.svg'],[16,null],[0,id+'-1.svg']]){
+      const ids=photo?[id]:[];
+      const elapsed=await page.locator('#leaseMapFilterPanelV308 [data-side=min]').evaluate(async (slider,{step,ids})=>{
+        const start=performance.now();
+        slider.value=String(step);
+        slider.dispatchEvent(new Event('input',{bubbles:true}));
+        do {
+          await new Promise(requestAnimationFrame);
+          const list=[...document.querySelectorAll('#list .item')].map(e=>e.dataset.propertyId);
+          const clustered=createClustersForCurrentZoomV655(groupByAddress(jsLastRenderedItemsV639)).flatMap(c=>c.items.map(i=>i.propertyId));
+          if(JSQueryListingsV152.hasCurrentData()&&[list,clustered].every(group=>JSON.stringify(group)===JSON.stringify(ids)))return performance.now()-start;
+        } while(performance.now()-start<1000);
+        throw Error('Sale map filter did not update the list and cluster together');
+      },{step,ids});
+      expect(elapsed).toBeLessThan(250);
+      if(photo){
+        if(isMobile)await page.locator('[data-mobile-view="list"]').click();
+        const image=page.locator('#list .item img').first();
+        await expect(image).toBeVisible();
+        await expect.poll(()=>image.evaluate(async (img,name)=>{
+          if(!img.currentSrc.includes(name)||!img.complete||!img.naturalWidth)return false;
+          await img.decode();
+          return img.isConnected&&img.currentSrc.includes(name);
+        },photo),{timeout:500}).toBe(true);
+        if(isMobile){
+          await page.locator('[data-mobile-view="map"]').click();
+          await page.locator('[data-lease-open="salePrice"]').click();
+        }
+      }
+    }
+    expect(state.requests.length).toBe(before);
+    expect(state.mutations).toEqual([]);
+  } finally { release();releasePoints(); }
+});
+
 test('prepared building catalog paints the FIRST new range without any filter network or point-read wait',async({page,context})=>{
   page.on('console',message=>{if(message.type()==='warning')console.log('numeric warning',message.text());});
   const state=await setup(page,context,{numericCatalog:true});

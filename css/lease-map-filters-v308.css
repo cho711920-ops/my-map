@@ -30,6 +30,44 @@
   gap: 6px;
 }
 
+.lease-map-filters-v308[data-market$="_sale"] {
+  --lease-filter-width: min(600px, calc(var(--lease-map-width) - var(--lease-filter-rail, 0px) - 24px));
+}
+
+[data-market$="_sale"] .lease-filter-tools-v308 {
+  grid-template-columns: .77fr 1fr 1.15fr 1fr 1fr 1.08fr 46px;
+}
+
+@container (max-width: 470px) {
+  [data-market$="_sale"] .lease-filter-tools-v308 {
+    grid-template-columns: 44px .92fr 1.22fr 1.1fr .92fr 1.1fr 44px;
+    gap: 3px;
+  }
+  [data-market$="_sale"] .lease-filter-tools-v308 > button {
+    padding-inline: 1px;
+    font-size: 12px;
+    letter-spacing: -.02em;
+    min-height: 44px;
+  }
+  [data-market$="_sale"] .lease-filter-tools-v308 > [data-lease-reset] {
+    width: 44px;
+  }
+}
+
+@container (max-width: 345px) {
+  [data-market$="_sale"] .lease-filter-tools-v308 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+  [data-market$="_sale"] .lease-filter-tools-v308 > button { font-size: 13px; }
+  [data-market$="_sale"] .lease-filter-tools-v308 > [data-lease-reset] {
+    grid-column: 4;
+    grid-row: 1 / 3;
+    align-self: center;
+    justify-self: center;
+  }
+}
+
 @container (max-width: 300px) {
   .lease-filter-tools-v308 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -163,6 +201,49 @@
   background: #fff;
   font-size: 19px;
   line-height: 1;
+}
+
+.sale-filter-choice-v349 :is(select, input, [data-zone-apply]) {
+  min-width: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding-inline: 10px;
+  border: 1px solid #bfcedf;
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: white;
+}
+.sale-filter-choice-v349 :is(select, input) {
+  flex: 1;
+  width: 100%;
+  font-size: 16px;
+}
+.sale-filter-choice-v349 input::placeholder { color: #576d85; }
+.sale-filter-choice-v349 [data-zone-apply] {
+  color: #0758b4;
+  background: #edf6ff;
+  font-weight: 700;
+}
+.sale-filter-choice-v349 select:focus-visible { outline: 2px solid var(--lease-filter-blue); }
+.lease-filter-panel-v308 .sale-filter-choice-v349 .lease-filter-presets-v308 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+[data-market$="_sale"] .lease-filter-panel-v308[data-view="all"] .lease-filter-range-v308 > header > strong {
+  flex: 0 0 auto;
+  min-width: 66px;
+}
+[data-market$="_sale"] .lease-filter-edge-v308 :is(input,button) {
+  max-width: 100%;
+  min-width: 0;
+}
+[data-market$="_sale"] .lease-filter-edge-v308 { flex: 0 1 auto; }
+@media (hover:hover) {
+  .lease-filter-presets-v308 > button:hover,
+  .lease-filter-tools-v308 > button:hover {
+    border-color: #7bacdf;
+    color: #0758b4;
+  }
 }
 
 .lease-filter-ranges-v308 {
@@ -418,7 +499,7 @@
   transform: translateX(-50%);
 }
 
-[data-view="all"] .lease-filter-presets-v308:not([data-floor="true"]) {
+[data-view="all"] .lease-filter-presets-v308[data-floor="false"] {
   grid-template-columns: auto repeat(8, minmax(0, 1fr));
 }
 
@@ -447,7 +528,7 @@
 }
 
 @container (max-width: 435px) {
-  [data-view="all"] .lease-filter-presets-v308:not([data-floor="true"]) {
+  [data-view="all"] .lease-filter-presets-v308[data-floor="false"] {
     grid-template-columns: auto repeat(4, minmax(0, 1fr));
   }
   .lease-filter-preset-rule-v308 { grid-row: span 2; }
@@ -457,6 +538,17 @@
   [data-view="all"] .lease-filter-range-v308 { padding-inline: 4px; }
   [data-view="all"] .lease-filter-range-v308 > header { gap: 5px; }
   [data-view="all"] .lease-filter-range-v308 > header > strong { flex-basis: 43px; }
+}
+
+/* Keep both price limits readable when the desktop list leaves a narrow map. */
+@container (max-width: 275px) {
+  [data-market$="_sale"] .lease-filter-range-v308 > header { flex-wrap: wrap; }
+  [data-market$="_sale"] .lease-filter-panel-v308[data-view="all"] .lease-filter-range-v308 > header > strong,
+  [data-market$="_sale"] .sale-filter-choice-v349 header > strong { flex-basis: 100%; }
+  [data-market$="_sale"] .lease-filter-panel-v308 .lease-filter-presets-v308 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-market$="_sale"] .lease-filter-preset-rule-v308 { grid-column: 1 / -1; grid-row: auto; }
 }
 
 .js-phone-app-v2 .lease-map-filters-v308,

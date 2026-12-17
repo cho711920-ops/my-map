@@ -560,7 +560,8 @@
   function canApplyLeaseRangesV308(values){
     if(!enabled()||numericBasisProblemV308(numericCatalogV177,controller?.snapshot()))return false;
     var value=spec();
-    if(value.mode!=='lease'||numericCatalogV177.prepared.mode!==value.mode)return false;
+    // All three map toolbars can preview a drag only from the current market's verified catalog.
+    if(numericCatalogV177.prepared.mode!==value.mode)return false;
     Object.assign(value.filters,values);
     return global.JSQueryNumericV177?.supported(value)===true;
   }
