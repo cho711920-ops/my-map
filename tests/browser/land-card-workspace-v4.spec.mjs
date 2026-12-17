@@ -70,8 +70,10 @@ test('mixed land card heights maintain forward wheel scrolling with bounded DOM'
     window.JSUnifiedListingsV8.attach(window.allItems,{ok:true,groups:Object.fromEntries(window.allItems.map(i=>[i.propertyId,[]]))});
     window.showList(window.allItems);document.getElementById('fixtureControls').hidden=true;
   });
-  const scroll=page.locator(isMobile?'#list':'#sidebar'),box=await scroll.boundingBox();
-  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+  const scroll=page.locator(isMobile?'#list':'#sidebar');
+  // Wait for a stable, hit-testable card. The list's mid-slide center can
+  // land on the fixed bottom navigation and send every wheel event there.
+  await page.locator('#list .listing-land-card-v4').first().hover();
   for(let n=0;n<14;n++){
     const before=await scroll.evaluate(e=>e.scrollTop);await page.mouse.wheel(0,240);await page.waitForTimeout(50);
     expect(await scroll.evaluate(e=>e.scrollTop)).toBeGreaterThanOrEqual(before-1);
