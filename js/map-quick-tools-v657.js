@@ -590,6 +590,12 @@
       return;
     }
     var sidebarLeft = sidebar.getBoundingClientRect().left;
+    // On rotation the phone sidebar can still be hidden or full-width here.
+    // Use the responsive CSS width until the desktop layout is measurable.
+    if (sidebarLeft <= 0) {
+      root.style.removeProperty("--map-sidebar-width-v659");
+      return false;
+    }
     var sidebarWidth = Math.max(0, window.innerWidth - sidebarLeft);
     root.style.setProperty("--map-sidebar-width-v659", Math.round(sidebarWidth) + "px");
     positionOpenMapQuickPopover();
@@ -628,7 +634,9 @@
   });
 
   window.addEventListener("resize", function () {
-    syncMapQuickToolGeometryV659();
+    if (syncMapQuickToolGeometryV659() === false) {
+      window.requestAnimationFrame(syncMapQuickToolGeometryV659);
+    }
     syncSelectionActionGeometryV33();
     if (!isMapToolLayout()) {
       closePopovers("");

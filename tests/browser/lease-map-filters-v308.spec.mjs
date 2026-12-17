@@ -130,6 +130,46 @@ test('map capsules distinguish applied conditions, open panels and reset in each
   }
 });
 
+test('map filters recover when the first desktop resize still sees the phone sidebar', async ({page, isMobile}) => {
+  if (!await page.evaluate(() => typeof window.syncMapQuickToolGeometryV659 === 'function')) {
+    await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});
+  }
+  const bar = page.locator(toolbar);
+  const modes = page.locator(isMobile ? '#jsMobileTradeModeV1' : '#listingTradeModeSelectV1');
+  const original = page.viewportSize();
+  for (const mode of ['lease', 'building_sale', 'land_sale']) {
+    await modes.selectOption(mode);
+    await page.setViewportSize({width:390, height:844});
+    await expect(bar).toBeVisible();
+    await page.setViewportSize({width:1440, height:820});
+    // The mobile sidebar can still be off the layout tree during the resize event.
+    const measured = await page.evaluate(() => {
+      const sidebar = document.getElementById('sidebar');
+      const current = sidebar.style.cssText;
+      try {
+        sidebar.style.setProperty('display', 'none', 'important');
+        window.dispatchEvent(new Event('resize'));
+        return document.documentElement.style.getPropertyValue('--map-sidebar-width-v659') === innerWidth + 'px';
+      } finally {
+        sidebar.style.cssText = current;
+      }
+    });
+    expect(measured).toBe(false);
+    await expect.poll(() => bar.evaluate(node => {
+      const map = document.getElementById('map').getBoundingClientRect();
+      const rect = node.getBoundingClientRect();
+      const rail = parseFloat(getComputedStyle(node).getPropertyValue('--lease-filter-rail')) || 0;
+      const expectedLeft = Math.min(map.left + (map.width - rect.width) / 2, map.right - rail - 12 - rect.width);
+      const width = parseFloat(document.documentElement.style.getPropertyValue('--map-sidebar-width-v659'));
+      return width === Math.round(innerWidth - map.right) && rect.width > 320 && Math.abs(rect.left - expectedLeft) < 2;
+    })).toBe(true);
+    await bar.locator('[data-lease-open="all"]').click();
+    await expect(page.locator(panel)).toBeVisible();
+    await bar.locator('[data-finish]').click();
+    await page.setViewportSize(original);
+  }
+});
+
 test('narrow sale map keeps the toolbar, both price limits and presets readable', async ({page, isMobile}) => {
   await page.setViewportSize(isMobile ? {width:360, height:800} : {width:953, height:940});
   const modes = page.locator(isMobile ? '#jsMobileTradeModeV1' : '#listingTradeModeSelectV1');
