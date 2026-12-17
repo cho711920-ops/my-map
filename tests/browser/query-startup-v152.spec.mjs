@@ -2944,6 +2944,33 @@ for(const boundary of ['account','fence','proof'])test('v232 persisted readonly 
 });
 
 
+test('v353 filter reset and a round trip through all three tabs keep each verified catalog usable during a network stall',async({page,context})=>{
+ const state=await setup(page,context,{numericCatalog:true,navigationFirst:true,slimCatalogV232:true,deltaQueries:true});
+ for(const mode of ['lease','building_sale','land_sale','lease','building_sale','land_sale']){
+  await page.evaluate(mode=>JSListingTradeV1.setMode(mode),mode);
+  await state.load();
+  await expect(page.locator('html')).toHaveAttribute('data-query-numeric-state-v177','ready');
+  const before=state.requests.length,release=state.hold();
+  try{
+   for(const value of ['1','']){
+    const result=await page.evaluate(async({mode,value})=>{
+     document.getElementById(mode==='lease'?'minRent':'minDeposit').value=value;
+     const start=performance.now();
+     applyFilter();
+     await new Promise(requestAnimationFrame);
+     return {ms:performance.now()-start,ids:Array.from(document.querySelectorAll('#list .item'),card=>card.dataset.propertyId),
+       local:document.documentElement.dataset.queryNumericMissV220};
+    },{mode,value});
+    expect(result.local,mode+' '+value).toBe('hit');
+    expect(result.ms).toBeLessThan(250);
+    expect(result.ids.sort()).toEqual(mode==='lease'?['FIXTURE-LEASE-1','FIXTURE-LEASE-2']:[mode==='building_sale'?'FIXTURE-BUILDING':'FIXTURE-LAND']);
+    expect(state.requests.length).toBe(before);
+   }
+  }finally{release();}
+ }
+ expect(state.mutations).toEqual([]);
+});
+
 test('v232 same global revision never borrows another market filter catalog during tab switches',async({page,context})=>{
  const state=await setup(page,context,{numericCatalog:true,navigationFirst:true,slimCatalogV232:true});
  for(const mode of ['lease','building_sale','land_sale','lease']){

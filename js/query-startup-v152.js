@@ -943,7 +943,9 @@
           parcelOwnersV193.set(preparedFilter.prepared.packet,owner());rememberBase(preparedFilter.baseSignatureV232,preparedFilter.prepared.packet);
           cache.writeCatalogV220(owner(),Object.assign({},view,{signature:preparedFilter.baseSignatureV232,spec:baseSpecV232(view.spec),packet:preparedFilter.prepared.packet}),function(){return controller?.snapshot()===view&&preparedFilter.account===owner()&&preparedFilter.fence===storageEpoch();}).catch(function(){});
         }else if(view.packet.numericLocalV177!==true)installNumericV177(view);
-        if(!view.spec.filters.keyword&&Object.keys(view.spec.filters).every(function(name){return name==='sortFilter'||!view.spec.filters[name];})){
+        // Reset renders a numericLocal copy of the complete market. Keep the verified
+        // base instead: a local result cannot install its catalog on a return visit.
+        if(!view.packet.numericLocalV177&&!view.spec.filters.keyword&&Object.keys(view.spec.filters).every(function(name){return name==='sortFilter'||!view.spec.filters[name];})){
           rememberBase(view.signature,view.packet);
           if(!flags.cached&&view.fresh&&!view.overridden&&availabilityBaseSpecV259(view.spec))defaultNavigationV316.add(view.packet);
         }
