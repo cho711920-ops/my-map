@@ -53,7 +53,9 @@
     var predicate=global.createQueryFilterPredicateV215?.(spec);
     if(!predicate&&spec.mode!=='building_sale')return null;
     var f=spec.filters||{},parcels=parcelsV193(f);
-    if(!accept&&!Object.entries(f).some(function(pair){return pair[1]&&pair[0]!=='sortFilter';}))return Object.assign({},prepared.packet,{numericLocalV177:true});
+    // Reset returns the complete verified market, not a filtered subset.
+    // Marking it local would prevent the next tab visit from preparing it.
+    if(!accept&&!Object.entries(f).some(function(pair){return pair[1]&&pair[0]!=='sortFilter';}))return Object.assign({},prepared.packet);
     var bounded=!!(f.minDeposit||f.maxDeposit),min=number(f.minDeposit,0),max=number(f.maxDeposit,Infinity),rows=[];
     // decode preserves wire order. For single-ad rows only regDate is derived on decode.
     var reusableRows=!prepared.packet.fields.includes('regDate')?prepared.packet.rows:null;

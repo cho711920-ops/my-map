@@ -39,6 +39,15 @@ test('browser catalog equals complete original evaluation for every numeric fiel
  const packet=numericCatalogPacketV177(base,groups,'v177'),context=await setup(),prepared=context.JSQueryNumericV177.prepare(packet);
  for(const filters of [{minDeposit:'50000',maxDeposit:'120000'},{minDeposit:'50,000',maxDeposit:'120,000'},{minDeposit:'46000',maxDeposit:'51000'},{saleLandMin:'80',saleLandMax:'130'},{saleGrossMin:'160'},{saleGrossMax:'160'},{saleYieldMin:'4'},{saleYieldMax:'5'},{saleCategoryFilter:'office'},{saleCategoryFilter:'building'},{}]){
   const actual=context.JSQueryNumericV177.filter(prepared,{mode:'building_sale',filters}),expected=queryWireV151(await run(data,filters),'v177');
+  if(Object.keys(filters).length){
+   assert.equal(actual.numericLocalV177,true);
+   assert.equal(actual.numericCatalogV177,undefined);
+  }else{
+   assert.equal(actual.numericLocalV177,undefined);
+   assert.equal(actual.rows,packet.rows);
+   assert.equal(actual.numericCatalogV177,packet.numericCatalogV177);
+   assert.ok(context.JSQueryNumericV177.prepare(actual));
+  }
   delete actual.numericLocalV177;delete actual.numericCatalogV177;
   assert.deepEqual(JSON.parse(JSON.stringify(actual)),expected,JSON.stringify(filters));
   assert.deepEqual(filterPreparedQueryV220(packet,querySpecV151({mode:'building_sale',filters})),expected,'v220 server '+JSON.stringify(filters));
