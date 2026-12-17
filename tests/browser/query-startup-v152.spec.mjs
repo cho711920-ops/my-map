@@ -3097,6 +3097,43 @@ for(const mode of ['lease','building_sale','land_sale'])test('v238 a catalog rev
   expect(state.full).toEqual([]);expect(state.mutations).toEqual([]);
  }finally{release();}
 });
+for(const mode of ['lease','building_sale','land_sale'])for(const select of [false,true])test('v355 a catalog arriving one revision later is checked against fresh navigation without a second catalog '+mode+' filter='+select,async({page,context})=>{
+ const state=await setup(page,context,{numericCatalog:true,navigationFirst:true,slimCatalogV232:true,deltaQueries:true});
+ const release=state.holdCatalog(),catalogs=[];
+ page.on('request',r=>{if(new URL(r.url()).searchParams.get('catalog')==='232')catalogs.push(1);});
+ try{
+  if(mode!=='lease')await page.evaluate(m=>JSListingTradeV1.setMode(m),mode);
+  await state.load();
+  await expect.poll(()=>catalogs.length).toBe(1);
+  if(select)await page.evaluate(m=>{document.getElementById(m==='lease'?'minRent':'minDeposit').value='1';applyFilter();},mode);
+  state.setRevision('during-catalog-v355');release();
+  await expect(page.locator('html')).toHaveAttribute('data-query-revision-v152','during-catalog-v355',{timeout:3000});
+  await expect(page.locator('html')).toHaveAttribute('data-query-numeric-state-v177','ready');
+  const before=state.requests.length,unblock=state.hold();
+  try{
+   await page.evaluate(m=>{document.getElementById(m==='lease'?'minRent':'minDeposit').value='2';applyFilter();},mode);
+   await expect(page.locator('html')).toHaveAttribute('data-query-numeric-miss-v220','hit');
+   await expect(page.locator('#list .item')).toHaveCount(mode==='lease'?2:1);
+   expect(catalogs.length).toBe(1);expect(state.requests.length).toBe(before);
+  }finally{unblock();}
+ }finally{release();}
+ expect(state.mutations).toEqual([]);
+});
+
+test('v355 a newer catalog with a different master proof must be fetched again',async({page,context})=>{
+ const state=await setup(page,context,{numericCatalog:true,navigationFirst:true,slimCatalogV232:true,deltaQueries:true,badFirstCatalogBasisV291:true});
+ const release=state.holdCatalog(),catalogs=[];
+ page.on('request',r=>{if(new URL(r.url()).searchParams.get('catalog')==='232')catalogs.push(1);});
+ try{
+  await state.load();await expect.poll(()=>catalogs.length).toBe(1);
+  state.setRevision('conflicting-proof-v355');release();
+  await expect(page.locator('html')).toHaveAttribute('data-query-revision-v152','conflicting-proof-v355');
+  await expect(page.locator('html')).toHaveAttribute('data-query-numeric-state-v177','ready');
+  expect(catalogs.length).toBe(2);
+  expect(state.mutations).toEqual([]);
+ }finally{release();}
+});
+
 for(const mode of ['lease','building_sale','land_sale'])test('v291 a mismatched deferred catalog rereads unconditional navigation before preparing searches '+mode,async({page,context})=>{
  const state=await setup(page,context,{numericCatalog:true,navigationFirst:true,slimCatalogV232:true,badFirstCatalogBasisV291:true,keywordIdsV289:true}),navigation=[];
  state.masters.forEach(item=>{item.memo='검수';});

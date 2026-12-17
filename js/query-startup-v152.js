@@ -397,6 +397,20 @@
     }catch(error){console.warn('광고별 필터 준비 검증 실패',error.message);}
   }
   function baseSpecV232(value){return Object.assign({},value,{filters:Object.fromEntries(Object.keys(value.filters).map(function(key){return[key,key==='sortFilter'?'latest':''];}))});}
+  // Hold a newer response only for the failing request. It must independently
+  // match a fresh navigation before its advertisement deltas can be used.
+  var catalogConflictsV355=new WeakMap(),recheckedV355=new WeakSet();
+  function matchesCatalogV355(base,packet){
+    return packet.ok===true&&packet.revision===base.revision&&packet.total===base.total&&
+      JSON.stringify(packet.fields)===JSON.stringify(base.fields)&&sameCatalogBasisV232(base,{
+        fields:['propertyId','sourceSnapshotKey','queryMatchedOriginalCountV152','querySelectedOriginalIdV152'],rows:packet.basis});
+  }
+  function checkedCatalogV355(error,base,value){
+    var job=catalogConflictsV355.get(error);
+    if(!job||job.account!==owner()||job.fence!==storageEpoch()||job.signature!==JSON.stringify(value)||
+      base.recentQueryBaseV154||base.perPropertyOverridesV152||base.numericCatalogV177||!matchesCatalogV355(base,job.packet))return base;
+    return Object.assign({},base,{numericCatalogV177:job.packet.numericCatalogV177,numericCatalogDeferredV217:false});
+  }
   async function catalogPacketForV232(base,value,freshBasisV291){
     if(base.numericCatalogV177&&!freshBasisV291)return base;
     var account=owner(),fence=storageEpoch(),signature=JSON.stringify(value),key=JSON.stringify([account,fence,signature,base.revision,!!freshBasisV291]);
@@ -408,8 +422,14 @@
         if(cached?.packet?.numericCatalogV177)return cached.packet;
         var packet=await global.JSDataAccessV6.read('listingQuery',{spec:signature,catalog:'232'},{cache:'no-store',signal:job.controller.signal,priority:'low'});
         if(packet?.version!==232)return packet;
-        var basis={fields:['propertyId','sourceSnapshotKey','queryMatchedOriginalCountV152','querySelectedOriginalIdV152'],rows:packet.basis};
-        if(packet.ok!==true||packet.revision!==base.revision||packet.total!==base.total||JSON.stringify(packet.fields)!==JSON.stringify(base.fields)||!sameCatalogBasisV232(base,basis))throw Object.assign(Error('필터 전송의 원장 연결이 다릅니다.'),{code:'QUERY_FILTER_BASIS_V238'});
+        if(!matchesCatalogV355(base,packet)){
+          var error=Object.assign(Error('필터 전송의 원장 연결이 다릅니다.'),{code:'QUERY_FILTER_BASIS_V238'});
+          var catalog=packet.numericCatalogV177;
+          if(packet.ok===true&&packet.revision!==base.revision&&catalog?.complete===true&&
+            catalog.revision===packet.revision&&catalog.marketV215===value.mode)
+            catalogConflictsV355.set(error,{packet:packet,account:account,fence:fence,signature:signature});
+          throw error;
+        }
         return Object.assign({},base,{numericCatalogV177:packet.numericCatalogV177});
       })().finally(function(){if(catalogReadsV232.get(key)===job)catalogReadsV232.delete(key);});job.promise.catch(function(){});
     }
@@ -470,7 +490,7 @@
       // Rebase once; never relabel the older rows or weaken per-master checks.
       base=await remoteQuery(baseSpec);global.JSQueryCollectionV152.validate(base);
       if(base.recentQueryBaseV154||base.perPropertyOverridesV152)throw error;
-      packet=await catalogPacketForV232(base,baseSpec);
+      packet=await catalogPacketForV232(checkedCatalogV355(error,base,baseSpec),baseSpec);
     }
     if(JSON.stringify(value)!==JSON.stringify(spec()))
       throw new DOMException('이전 필터 조건이 변경되었습니다.','AbortError');
@@ -520,6 +540,15 @@
       catch(error){
         if(error.code!=='QUERY_FILTER_BASIS_V238'&&error.status!==409)throw error;
         if(!eligible())throw error;
+        if(catalogConflictsV355.has(error)&&view.signature===baseSignature){
+          // A pending filter handles its own rebase. Otherwise let the normal
+          // controller verify the default once, with all its selection guards.
+          if(current()&&JSON.stringify(spec())===baseSignature){
+            if(!recheckedV355.has(view.packet))await load(true,true,error);
+            else document.documentElement.dataset.queryNumericPreparationV220='basis-changed';
+          }
+          return null;
+        }
         // An unchanged delta can retain a navigation basis that no longer
         // matches the separately prepared catalog. Re-read the complete
         // navigation without a conditional cache before certifying any row.
@@ -531,6 +560,7 @@
     if(deferred)packet=await catalogBasisV291(view.packet);
     else if(filteredV238){var base=await remoteQuery(baseSpec);packet=base.numericCatalogV177?base:await catalogBasisV291(base);}
     else packet=await catalogBasisV291(view.packet);
+    if(!packet)return;
     if(!eligible()){document.documentElement.dataset.queryNumericPreparationV220='authority-after-read';return;}
     var preparedView=global.JSQueryCollectionV152.decode(packet);
     // The follow-up can prepare filters only for this exact complete view.
@@ -732,6 +762,7 @@
   }
   async function readQuery(value,settings){
     var prepareFilter=global.JSQueryNumericV177?.supported(value)&&Object.entries(value.filters||{}).some(function(pair){return pair[1]&&pair[0]!=='sortFilter';});
+    if(settings?.catalogConflictV355)return checkedCatalogV355(settings.catalogConflictV355,await remoteQuery(value),value);
     if(settings?.revalidateV232)return prepareFilter?firstFilterPacketV232(value,true):remoteQuery(value);
     var queryOwnerV193=owner(),queryFenceV193=storageEpoch();
     var numeric=numericPacketV177(value);if(numeric)return numeric;
@@ -936,7 +967,12 @@
       deferProjectedHydration:readOnlyCardViewV220,
       completeProjection:completeProjectionV217,backgroundProjectionV228:true,
       readQuery:async function(value,settings){var last,epochAtStart=storageEpoch();
-        for(var attempt=0;attempt<2;attempt++)try{var packet=await readQuery(value,settings),owned=Object.assign({},packet,{clientCacheEpochV152:epochAtStart});if(preparedFiltersV232.has(packet))preparedFiltersV232.set(owned,preparedFiltersV232.get(packet));return owned;}
+        for(var attempt=0;attempt<2;attempt++)try{
+          var packet=await readQuery(value,settings),owned=Object.assign({},packet,{clientCacheEpochV152:epochAtStart});
+          if(settings?.catalogConflictV355)recheckedV355.add(owned);
+          if(preparedFiltersV232.has(packet))preparedFiltersV232.set(owned,preparedFiltersV232.get(packet));
+          return owned;
+        }
         catch(error){last=error;if(error.name==='AbortError'||error.status===401||error.status===403)throw error;if(!attempt)await new Promise(function(resolve){setTimeout(resolve,200);});}
         throw last;},readPoints:pointRead,applyPoints:applyPoints,index:locate,initialIds:initialIds,cache:cache,
       commit:function(view,flags){
@@ -999,7 +1035,7 @@
         }}
     };
   }
-  function load(isAuto,force){
+  function load(isAuto,force,conflict){
     if(!enabled())return Promise.resolve(false);
     if(Number(global.newListingDays||0)===1)return Promise.resolve(true);
     var core=setup(),value=spec(),signature=JSON.stringify(value);
@@ -1021,7 +1057,9 @@
     }
     // A just-completed local catalog supersedes a same-condition remote read
     // that may still be waiting. Its late response keeps the normal token guard.
-    var task=core.load(value,{force:!!force||!!localNumeric,revalidateV232:!!force,cache:!localNumeric}).finally(function(){if(loading?.promise===task){loading=null;global.isLoadingSheet=false;
+    var retryConflict=catalogConflictsV355.has(conflict)?conflict:null;
+    var task=core.load(value,{force:!!force||!!localNumeric,revalidateV232:!!force,
+      catalogConflictV355:retryConflict,cache:!localNumeric&&!retryConflict}).finally(function(){if(loading?.promise===task){loading=null;global.isLoadingSheet=false;
       if(core.snapshot()?.recent)setTimeout(function(){poll();},0);}});
     loading={signature:signature,promise:task};return task;
   }
