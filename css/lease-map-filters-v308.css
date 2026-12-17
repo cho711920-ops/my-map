@@ -40,7 +40,7 @@
 
 @container (max-width: 470px) {
   [data-market$="_sale"] .lease-filter-tools-v308 {
-    grid-template-columns: 44px .92fr 1.22fr 1.1fr .92fr 1.1fr 44px;
+    grid-template-columns: 44px minmax(44px,.92fr) 1.22fr 1.1fr minmax(44px,.92fr) 1.1fr 44px;
     gap: 3px;
   }
   [data-market$="_sale"] .lease-filter-tools-v308 > button {
@@ -99,29 +99,77 @@
   flex-direction: column;
   gap: 1px;
   padding-inline: 4px;
-  border: 1px solid #bfcedf;
+  border: 1px solid #ffffffcf;
   border-radius: 24px;
-  background: #fff;
-  box-shadow: 0 2px 7px #18385424;
-  font-size: 15px;
+  background: #142e4c;
+  color: #fff;
+  box-shadow: 0 3px 8px #132c4940, inset 0 1px 0 #ffffff1c;
+  font-size: 14px;
   line-height: 1.13;
   white-space: nowrap;
+}
+
+.lease-filter-tools-v308 > button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Keep the label and range on separate lines without shrinking touch targets. */
+@container (min-width: 471px) {
+  .lease-filter-tools-v308 > [data-lease-open="all"] > span::before {
+    content: "";
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 7h3m4 0h11M3 17h11m4 0h3'/%3E%3Ccircle cx='8' cy='7' r='2'/%3E%3Ccircle cx='16' cy='17' r='2'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  .lease-filter-tools-v308 > [data-lease-open]:not([data-lease-open="all"],.is-applied) > span::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  .lease-filter-tools-v308 > [aria-expanded="true"]:not(.is-applied) > span::after {
+    transform: translateY(1px) rotate(225deg);
+  }
+  .lease-filter-tools-v308 > .is-applied > span {
+    font-size: 13px;
+  }
+  .lease-filter-tools-v308 > .is-applied > span::before {
+    content: "";
+    width: 10px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    transform: translateY(-1px) rotate(-45deg);
+  }
+}
+
+/* Sale tabs need one more capsule and have longer labels than lease. */
+@container (max-width: 570px) {
+  [data-market$="_sale"] .lease-filter-tools-v308 > button > span::before,
+  [data-market$="_sale"] .lease-filter-tools-v308 > button > span::after {
+    display: none;
+  }
 }
 
 .lease-filter-tools-v308 > button > small {
   max-width: 100%;
   overflow: hidden;
-  color: #0758b4;
+  color: inherit;
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
 }
 
 .lease-filter-tools-v308 > [data-lease-reset] {
   justify-self: end;
   width: 46px;
-  border-color: #a5bed9;
-  background: #f1f7ff;
-  color: #24558a;
+  aspect-ratio: 1;
+  border-radius: 50%;
 }
 
 .lease-filter-tools-v308 > [data-lease-reset] svg {
@@ -134,15 +182,23 @@
   stroke-linejoin: round;
 }
 
-.lease-filter-tools-v308 > button[aria-expanded="true"],
-.lease-filter-tools-v308 > button.is-applied,
+.lease-filter-tools-v308 > button.is-applied {
+  border-color: #fff;
+  background: #0967dc;
+  box-shadow: 0 3px 9px #1046864d;
+}
+
+.lease-filter-tools-v308 > button[aria-expanded="true"] {
+  background: #074888;
+  box-shadow: inset 0 0 0 1px #fff, 0 3px 8px #1a426037;
+}
+
 .lease-filter-presets-v308 > button[aria-pressed="true"] {
   border-color: #7bacdf;
   background: #edf6ff;
   color: #0758b4;
 }
 
-.lease-filter-tools-v308 > button:active,
 .lease-filter-panel-v308 button:active {
   box-shadow: inset 0 1px 3px #184a7840;
 }
@@ -239,10 +295,35 @@
 }
 [data-market$="_sale"] .lease-filter-edge-v308 { flex: 0 1 auto; }
 @media (hover:hover) {
-  .lease-filter-presets-v308 > button:hover,
-  .lease-filter-tools-v308 > button:hover {
+  .lease-filter-presets-v308 > button:hover {
     border-color: #7bacdf;
     color: #0758b4;
+  }
+  .lease-filter-tools-v308 > button:not([aria-expanded="true"], .is-applied):hover {
+    background: #254f78;
+  }
+  .lease-filter-tools-v308 > button.is-applied[aria-expanded="false"]:hover {
+    background: #0c59bb;
+  }
+}
+
+.lease-filter-tools-v308 > button:active {
+  box-shadow: inset 0 2px 4px #04172d66;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lease-filter-tools-v308 > button {
+    transition: transform 120ms ease-out, background-color 145ms ease-out;
+  }
+  .lease-filter-tools-v308 > button:active {
+    transform: translateY(1px) scale(.96);
+    transition-duration: 65ms;
+  }
+  .lease-filter-tools-v308 > [data-lease-reset] svg {
+    transition: transform 180ms ease-out;
+  }
+  .lease-filter-tools-v308 > [data-lease-reset]:active svg {
+    transform: rotate(-40deg);
   }
 }
 

@@ -100,6 +100,36 @@ test('the four lease ranges switch to market-specific filters without carrying c
   await expect(results).toHaveCount(2);
 });
 
+test('map capsules distinguish applied conditions, open panels and reset in each market', async ({page, isMobile}) => {
+  const bar = page.locator(toolbar);
+  const modes = page.locator(isMobile ? '#jsMobileTradeModeV1' : '#listingTradeModeSelectV1');
+  const reset = bar.locator('[data-lease-reset]');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.setViewportSize(isMobile ? {width:390, height:844} : {width:1182, height:900});
+  for (const mode of ['lease', 'building_sale', 'land_sale']) {
+    await modes.selectOption(mode);
+    const key = mode === 'lease' ? 'Deposit' : 'salePrice';
+    const trigger = bar.locator('[data-lease-open="' + key + '"]');
+    const navy = 'rgb(20, 46, 76)';
+    await expect(reset).toHaveCSS('background-color', navy);
+    await expect(trigger).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await trigger.press('Enter');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await page.locator(panel).getByRole('button', {name: mode === 'lease' ? '1,000만' : '5억', exact:true}).click();
+    await bar.locator('[data-finish]').click();
+    await expect(trigger).toHaveCSS('background-color', 'rgb(9, 103, 220)');
+    await expect(trigger.locator('small')).toBeVisible();
+    await expect(trigger.locator('small')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await reset.press('Space');
+    await expect(trigger).toHaveCSS('background-color', navy);
+    await expect(trigger.locator('small')).toBeHidden();
+    expect(await bar.locator('.lease-filter-tools-v308 > button').evaluateAll(nodes => nodes
+      .filter(node => node.offsetHeight < 44 || node.offsetWidth < 44 || node.scrollWidth > node.clientWidth + 1)
+      .map(node => node.getAttribute('aria-label'))
+    )).toEqual([]);
+  }
+});
+
 test('narrow sale map keeps the toolbar, both price limits and presets readable', async ({page, isMobile}) => {
   await page.setViewportSize(isMobile ? {width:360, height:800} : {width:953, height:940});
   const modes = page.locator(isMobile ? '#jsMobileTradeModeV1' : '#listingTradeModeSelectV1');
