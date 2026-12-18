@@ -27,6 +27,11 @@ test('full occupancy and floor conditions remain visible on list and detail with
   for(const v of ['만실 기준 보증금','3,000만원','만실 기준 월 임대수입','760만원','현재 임대수입·수익률 계산에 미반영'])await expect(card('JUNGRI')).toContainText(v);
   for(const v of ['층별 임대조건','6,500만원','미기재','13,000만원','110만원','일부 월세 미기재'])await expect(card('HONGDO')).toContainText(v);
   for(const id of ['JUNGRI','HONGDO'])await expect(card(id)).not.toContainText('단순 연 수익률');
+  const breakdown=card('HONGDO').locator('.sale-rental-fold-v357');
+  await expect(breakdown.locator('table')).toBeHidden();
+  await breakdown.locator('summary').click();
+  await expect(breakdown.locator('table')).toBeVisible();
+  await expect(page.locator('#unifiedDetailDrawerV8[aria-hidden="false"]')).toHaveCount(0);
   for(const width of isMobile?[320,390]:[1794,1280,800]){
     await page.setViewportSize({width,height:866});for(const id of ['JUNGRI','HONGDO'])expect(await card(id).evaluate(c=>c.scrollWidth<=c.clientWidth+1)).toBe(true);
   }

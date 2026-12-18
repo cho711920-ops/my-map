@@ -1161,12 +1161,21 @@
       var keys=store.getAllKeys();keys.onsuccess=function(){var own=keys.result.filter(function(value){return String(value).startsWith(entry.account+'|detail-v232|');});own.filter(function(value){return value!==key;}).slice(0,Math.max(0,own.length-24)).forEach(function(value){store.delete(value);});};
     }).catch(function(){});
   }
+  function supplementVisibleSaleV357(entry,id) {
+    var raw=entry.liveResult?.items?.[0];
+    if(!raw || raw.source_snapshot_key!==entry.proof || !detailCurrentV232(entry,id))return;
+    var card=Array.from(document.querySelectorAll('#list .sale-photo-card-v356[data-query-summary-v157]')).find(function(node){return node.dataset.propertyId===id;});
+    var item=card?.__listItemV132;
+    if(!item || item.sourceSnapshotKey!==entry.proof || sourcePreviewV225(item))return;
+    global.JSListingTradeV1?.supplementSaleCard?.(card,item,entry.liveResult.unified?.groups?.[id]);
+  }
   function recordLiveDetailV341(entry,id,result){
     global.JSQueryCollectionV152.combine([result],new Map([[id,null]]));
     if(!detailCurrentV232(entry,id)||detailPreparedV230.get(id)!==entry)throw Error('상세 원장 기준 변경');
     // A verified disk read can finish first. Retain the completed live result
     // for subsequent editor operations so it cannot be shadowed by that race.
     entry.liveResult=result;
+    if(entry.view.spec.mode!=='lease')queueMicrotask(function(){supplementVisibleSaleV357(entry,id);});
     storeDetailV232(entry,id,result);
     return result;
   }
@@ -1385,6 +1394,10 @@
   function bindSummaryCard(card,item){
     if(sourcePreviewV225(item)){card.inert=true;return;}
     card.dataset.querySummaryV157='';
+    if(item.tradeType==='sale'){
+      var id=String(item.propertyId),entry=detailPreparedV230.get(id);
+      if(entry?.liveResult)queueMicrotask(function(){supplementVisibleSaleV357(entry,id);});
+    }
     // Restore only a bounded, exact-proof private memo; opening a note needs
     // no source-photo, linked-ad, finance or editable-master hydration.
     memoEntryV227(item);

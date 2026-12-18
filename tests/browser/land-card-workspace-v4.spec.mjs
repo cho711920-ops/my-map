@@ -30,15 +30,15 @@ test('land list uses parcel metrics and actions even when collected building fie
   await expect(card.locator('.sale-card-facts-v2')).toContainText('중로한면');
   await expect(card.locator('.sale-card-facts-v2')).toContainText('장방형');
   await expect(card.locator('.item-edit-btn-v630')).toHaveAttribute('aria-label','매매정보 수정');
-  await expect(card.locator('.land-parcel-lookup-v4')).toHaveText('필지조회');
+  await expect(card.locator('.land-parcel-lookup-v4,.item-nav-btn,.item-building-register-btn,.sale-card-source-v14')).toHaveCount(0);
   await expect(card.locator('.item-memo-toggle')).toBeVisible();
-  if(isMobile)await expect(card.locator('.phone-card-favorite-v2')).toBeVisible();
+  await expect(card.locator('.phone-card-favorite-v2,.item-list-add-btn')).toHaveCount(0);
   expect(await card.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
   expect(await page.evaluate(()=>JSON.stringify(window.allItems.find(i=>i.propertyId==='FIXTURE-LAND'))===window.landSnapshotV4)).toBe(true);
   await page.screenshot({path:info.outputPath('land-list-v4.png')});
-  await card.locator('.land-parcel-lookup-v4').click();
-  await expect(page.locator('#saleWorkbenchDialogV1')).toContainText('토지이음');
-  await expect(page.locator('#unifiedDetailDrawerV8[aria-hidden="false"]')).toHaveCount(0);
+  await card.locator('.item-building-name').click();
+  const drawer=page.locator('#unifiedDetailDrawerV8[aria-hidden="false"]');
+  await expect(drawer.locator('[data-land-lookup-v93]')).toBeVisible();
   expect(errors).toEqual([]);
 });
 test('land card fits a narrow phone without losing its actions',async({page,isMobile})=>{
@@ -47,7 +47,7 @@ test('land card fits a narrow phone without losing its actions',async({page,isMo
   const card=page.locator('#list .item');
   expect(await card.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
   await expect(card.locator('.item-memo-toggle')).toBeVisible();
-  await expect(card.locator('.phone-card-favorite-v2')).toBeVisible();
+  await expect(card.locator('.phone-card-favorite-v2,.item-list-add-btn')).toHaveCount(0);
 });
 test('land list does not invent area, unit price, road or shape when absent',async({page,isMobile},info)=>{
   await land(page,isMobile,{});

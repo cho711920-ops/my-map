@@ -278,8 +278,14 @@ for(const [market,id] of [['building_sale','FIXTURE-BUILDING'],['land_sale','FIX
         return rects.every((r,i)=>r.left>=card.left&&r.right<=card.right+1&&r.width>=30&&r.height>=32&&Math.abs(r.y-rects[0].y)<1&&(!i||r.x>=rects[i-1].right));
       }),String(width)).toBe(true);
     }
-    await expect(card.locator('.item-nav-btn')).toBeVisible();
-    await expect(card.locator('.item-building-register-btn')).toBeVisible();
+    await expect(card.locator('.item-nav-btn,.item-building-register-btn,.phone-card-favorite-v2,.item-list-add-btn,.sale-card-source-v14')).toHaveCount(0);
+    await expect(card.locator('.item-compact-head-v650 .item-address-text + .item-building-name')).toBeVisible();
+    const faces=await actions.evaluateAll(buttons=>buttons.map(b=>[b.offsetWidth,getComputedStyle(b).borderRadius]));
+    expect(faces.map(face=>face[1])).toEqual(Array(7).fill('15px'));
+    if(!isMobile){
+      expect(faces[0][0]).toBeLessThan(faces[1][0]);
+      expect(faces[3][0]).toBeGreaterThan(faces[1][0]);
+    }
     await card.screenshot({path:info.outputPath(market+'-photo-card.png')});
     await card.locator('.sale-headline-v356').click();
     const dialog=page.locator('.lease-popup-v283');

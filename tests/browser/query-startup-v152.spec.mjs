@@ -288,6 +288,35 @@ test('v276 conflict recovery starts a new HTTP read while an identical older tra
  }finally{release();}
 });
 
+for (const [market,id,extra,expected] of [
+  ['building_sale','FIXTURE-BUILDING',{saleExtent:'whole_building',aboveGroundFloors:5,belowGroundFloors:1},'지상 5층'],
+  ['land_sale','FIXTURE-LAND',{roadAccess:'중로한면'},'중로한면']
+]) test('sale card fills omitted facts from the verified visible inventory '+market,async({page,context,isMobile})=>{
+  const state=await setup(page,context,{numericCatalog:true});
+  const ad=state.ads.get(id)[0],master=state.masters.find(item=>item.propertyId===id);
+  master.saleDetails={...master.saleDetails,...extra};
+  ad.saleDetails={...master.saleDetails}; ad.saleSummary={...ad.saleDetails};
+  await page.evaluate(m=>JSListingTradeV1.setMode(m),market);
+  const release=state.holdPoints(()=>true),loading=state.load();
+  if(isMobile)await page.evaluate(()=>JSMapListPanelV1.open());
+  const card=page.locator('#list .sale-photo-card-v356[data-property-id="'+id+'"]');
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText(expected);
+  // A late result from a different original or price must not fill this card.
+  await card.evaluate((el,fields)=>{
+    const item=el.__listItemV132,other={...item,originalId:item.querySelectedOriginalIdV152,saleDetails:fields,saleSummary:fields};
+    JSListingTradeV1.supplementSaleCard(el,item,[{...other,originalId:'other'}]);
+    JSListingTradeV1.supplementSaleCard(el,item,[{...other,salePrice:other.salePrice+1}]);
+  },extra);
+  await expect(card).not.toContainText(expected);
+  await card.locator('.action-select-check').check();
+  release(); await loading;
+  await expect(card).toContainText(expected);
+  await expect(card.locator('.action-select-check')).toBeChecked();
+  await expect(card.locator('.item-action-row button')).toHaveCount(7);
+  await expect(card.locator('.sale-card-source-v14,.item-nav-btn,.item-building-register-btn,.phone-card-favorite-v2')).toHaveCount(0);
+});
+
 test('v182 query summary upgrades open the exact duplicate originals and never collapse to zero',async({page,context,isMobile})=>{
   const state=await setup(page,context),id='FIXTURE-BUILDING',ad=state.ads.get(id)[0];
   const building=state.masters.find(item=>item.propertyId===id);

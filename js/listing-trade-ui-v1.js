@@ -313,6 +313,62 @@
     var label=buildingSaleTargetLabelV203(item);
     return label?'<span class="building-sale-target-v203" title="'+escapeHtml(label)+'">'+escapeHtml(label)+'</span>':'';
   }
+  // Show only supported figures from the same listing, without loading the detail drawer.
+  function buildingCardSpecsHtml(item, hasRegistryYear, hasTarget) {
+    var d = saleSummary(item, ["approvalDate", "householdCount", "familyCount", "aboveGroundFloors", "belowGroundFloors", "totalFloors", "saleExtent"]);
+    var facts = [];
+    var year = clean(d.approvalDate).match(/^((?:19|20)\d{2})(?:[./-]|\d{4}$|$)/);
+    if (!hasRegistryYear && year) facts.push("준" + year[1]);
+    function positive(value) {
+      var n = nonnegative(value);
+      return Number.isInteger(n) && n > 0 ? n : null;
+    }
+    // Total building height is distinct from a specific unit for sale.
+    var above = positive(d.aboveGroundFloors), below = positive(d.belowGroundFloors), total = positive(d.totalFloors);
+    if (above && !(hasTarget && d.saleExtent === "whole_building")) facts.push("지상 " + above + "층");
+    else if (!above && total) facts.push("총 " + total + "층");
+    if (below) facts.push("지하 " + below + "층");
+    var households = positive(d.householdCount), families = positive(d.familyCount);
+    if (households) facts.push(households + "세대");
+    else if (families) facts.push(families + "가구");
+    return facts.map(function(value) { return '<span class="sale-spec-v357">' + escapeHtml(value) + '</span>'; }).join('');
+  }
+  // Navigation packets intentionally omit secondary fields. Reuse the visible
+  // card's verified inventory read without requesting detail or changing the row.
+  function supplementSaleCard(card, item, originals) {
+    var id = item.querySelectedOriginalIdV152;
+    if (!id || !Array.isArray(originals) || !card.classList.contains('sale-photo-card-v356')) return;
+    var ad = originals.find(function(o) { return o.originalId === id && String(o.propertyId) === String(item.propertyId); });
+    if (!ad || !isSale(ad) || normalizedSaleCategory(ad) !== normalizedSaleCategory(item) ||
+        !(Number(item.salePrice) > 0) || Number(ad.salePrice) !== Number(item.salePrice)) return;
+    var source = ad.saleSummary || ad.saleDetails;
+    if (!source) return;
+    var land = normalizedSaleCategory(item) === 'land', detail = Object.assign({}, item.saleDetails);
+    var keys = land ? ['roadAccess','currentUse','parcelShape','secondaryZoning'] :
+      ['saleTargetFloor','saleTargetRoom','aboveGroundFloors','belowGroundFloors','totalFloors','approvalDate','householdCount','familyCount','buildingUse'];
+    var changed = false;
+    keys.forEach(function(key) {
+      if (detail[key] == null && source[key] != null) { detail[key] = source[key]; changed = true; }
+    });
+    if (!changed) return;
+    var copy = Object.assign({}, item, {saleDetails:detail});
+    if (land) {
+      var facts = card.querySelector('.land-facts-v93');
+      if (facts) facts.outerHTML = landFactsHtml(copy, false);
+      return;
+    }
+    var identity = card.querySelector('.sale-identity-v356');
+    if (!identity) return;
+    var target = identity.querySelector('.building-sale-target-v203'), updatedTarget = buildingSaleTargetHtmlV203(copy);
+    if (target && updatedTarget) target.outerHTML = updatedTarget;
+    else if (!target) identity.insertAdjacentHTML('beforeend', updatedTarget);
+    identity.querySelectorAll('.sale-spec-v357').forEach(function(node) { node.remove(); });
+    identity.insertAdjacentHTML('beforeend', buildingCardSpecsHtml(copy, !!identity.querySelector('.item-building-year-v650'),
+      !!updatedTarget));
+    if (!item.saleDetails?.buildingUse && landText(detail.buildingUse)) {
+      identity.insertAdjacentHTML('beforeend', '<span class="sale-spec-v357">' + escapeHtml(landText(detail.buildingUse)) + '</span>');
+    }
+  }
   function isBuildingSale(item) {
     return isSale(item) && normalizedSaleCategory(item) !== "land" && saleSummary(item).scope !== "land";
   }
@@ -585,7 +641,7 @@
   function saleCardFactsHtml(item, listCard, headline) {
     if (!isSale(item)) return "";
     if (listCard && normalizedSaleCategory(item) === 'land') return landFactsHtml(item, false);
-    var d = saleSummary(item, ["totalDeposit", "monthlyIncome", "monthlyNetIncome", "statedMonthlyIncome", "loanAmount", "investmentAmount", "advertisedYield", "zoning", "roadAccess", "parcelShape", "buildingUse", "rentalReference", "rentalScenarios", "rentalBreakdown"]), land = normalizedSaleCategory(item) === "land", fields = [];
+    var d = saleSummary(item, ["totalDeposit", "monthlyIncome", "monthlyNetIncome", "statedMonthlyIncome", "loanAmount", "investmentAmount", "advertisedYield", "zoning", "roadAccess", "parcelShape", "buildingUse", "rentalReference", "rentalScenarios", "rentalBreakdown"]), land = normalizedSaleCategory(item) === "land", fields = [], income = 0;
     function money(label, value) {
       var n = nonnegative(value);
       if (n != null) fields.push([label, n.toLocaleString('ko-KR', {maximumFractionDigits: 1}) + '만원']);
@@ -596,6 +652,7 @@
       if (landText(d.parcelShape)) fields.push(['형상', landText(d.parcelShape)]);
     } else {
       money('보증금 합계', d.totalDeposit); money(d.monthlyIncomeConflict ? '월 임대수입 · 설명 기준' : '월 임대수입', d.monthlyIncome);
+      if (listCard) income = fields.length;
       if (d.monthlyIncomeConflict) fields.push(['숫자·설명 불일치', '숫자 항목 ' + Number(d.monthlyIncomeConflict.structured).toLocaleString('ko-KR') + '만원', '같은 원본 광고의 명시된 월 임대수입을 표시합니다. 숫자 항목과 설명이 달라 확인이 필요합니다.']);
       (d.rentalScenarios || []).slice(0,2).forEach(function(scenario) {
         var basis = scenario.kind === 'full_occupancy' ? '만실 기준' : scenario.kind === 'expected' ? '예상' : '';
@@ -630,9 +687,16 @@
       }));
     var unitNote = assumedUnits ? '<small class="sale-card-unit-note-v59">금액 단위: 원문 생략 · 만원 기준</small>' : '';
     var supplemental = !land ? rentalSupplementHtmlV61(d) : '';
-    return fields.length || supplemental ? '<div class="sale-card-facts-v2">' + fields.map(function(f) {
+    if (listCard && d.rentalBreakdown?.length && supplemental) {
+      supplemental = '<details class="sale-rental-fold-v357"><summary>층별 임대조건 · 수익률 미반영</summary>' + supplemental + '</details>';
+    }
+    function fact(f) {
       return '<span' + (f[2] ? ' title="' + escapeHtml(f[2]) + '"' : '') + '><span>' + escapeHtml(f[0]) + '</span><b>' + escapeHtml(f[1]) + '</b></span>';
-    }).join('') + unitNote + supplemental + '</div>' : '';
+    }
+    // Keep actual rent apart from assumptions, loans and estimated earnings.
+    var current = income ? '<div class="sale-income-v357">' + fields.slice(0, income).map(fact).join('') + '</div>' : '';
+    return fields.length || supplemental ? '<div class="sale-card-facts-v2">' + current +
+      fields.slice(income).map(fact).join('') + unitNote + supplemental + '</div>' : '';
   }
   function landFactsHtml(item, detailed) {
     if (!isSale(item) || normalizedSaleCategory(item) !== 'land') return '';
@@ -717,6 +781,8 @@
     buildingSaleScopeLabel: buildingSaleScopeLabel,
     buildingSaleInfoHtml: buildingSaleInfoHtml,
     buildingSaleTargetHtmlV203: buildingSaleTargetHtmlV203,
+    buildingCardSpecsHtml: buildingCardSpecsHtml,
+    supplementSaleCard: supplementSaleCard,
     buildingSaleTargetLabelV203: buildingSaleTargetLabelV203,
     buildingSaleAreaInfoHtml: buildingSaleAreaInfoHtml,
     buildingSaleAreaText: buildingSaleAreaText,

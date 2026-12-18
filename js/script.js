@@ -5900,15 +5900,14 @@ function addListItem(item, appendTarget) {
         : '<button type="button" class="item-source-link-btn disabled" title="원본 링크 없음" disabled>링크</button>';
     if (unifiedCardPartsV8.sourceButton)
         sourceLinkButton = unifiedCardPartsV8.sourceButton;
-    var favoriteHeaderButtonV661 = "";
-    favoriteHeaderButtonV661 = buildPhoneFavoriteButtonV2(item, encodedFavoriteRefV821);
+    var saleCardV1 = window.JSListingTradeV1 && window.JSListingTradeV1.isSale(item);
+    var favoriteHeaderButtonV661 = saleCardV1 ? "" : buildPhoneFavoriteButtonV2(item, encodedFavoriteRefV821);
     var actionContactButtonV654 = buildListContactButtonV654(item, encodedEditTargetV648, false);
     var depositDisplay = listDisplayValueV650(item, "deposit");
     var rentDisplay = listDisplayValueV650(item, "rent");
     var feeDisplay = listDisplayValueV650(item, "fee");
     var premiumDisplay = listDisplayValueV650(item, "premium");
     var areaDisplay = listDisplayValueV650(item, "area");
-    var saleCardV1 = window.JSListingTradeV1 && window.JSListingTradeV1.isSale(item);
     var landCardV4 = saleCardV1 && window.JSListingTradeV1.normalizedSaleCategory(item) === "land";
     var salePriceDisplayV1 = saleCardV1
         ? (window.JSSaleWorkbenchV1 ? window.JSSaleWorkbenchV1.price(window.JSListingTradeV1.displayPrice(item)) : Number(window.JSListingTradeV1.displayPrice(item) || 0).toLocaleString("ko-KR"))
@@ -5931,17 +5930,8 @@ function addListItem(item, appendTarget) {
     var attachmentV356 = saleCardV1 && (window.JSUnifiedListingsV8?.attachmentButtonHtml?.(item) ||
         '<button type="button" class="attachment-entry-v181" disabled title="원장 연결 후 첨부 가능">첨부</button>');
     var memoPanel = memoOpen ? buildMemoPanelMarkupV655(memoReadV227||item) : "";
-    var navButtonV721 = '<button type="button" class="item-nav-btn" title="카카오내비" aria-label="카카오내비" ' +
-        'onclick="event.stopPropagation(); openKakaoNavigation(\'' + encodedKey + '\')"><span class="item-action-text-v661">내비</span>' + buildCardActionIconV662('navigation') + '</button>';
     var roadviewButtonV721 = '<button type="button" class="item-roadview-btn" title="로드뷰" aria-label="로드뷰" ' +
         'onclick="event.stopPropagation(); openKakaoRoadview(\'' + encodedKey + '\')"><span class="item-action-text-v661">로드뷰</span>' + buildCardActionIconV662('roadview') + '</button>';
-    var registerButtonV721 = '<button type="button" class="item-building-register-btn" title="국토교통부 건축물대장" ' +
-        'onclick="event.stopPropagation(); openBuildingRegisterV640(\'' + encodedKey + '\')">대장</button>';
-    if (landCardV4)
-        registerButtonV721 = '<button type="button" class="item-building-register-btn land-parcel-lookup-v4" title="토지이음·밸류맵 필지 조회" ' +
-            'onclick="event.stopPropagation(); JSSaleWorkbenchV1.lookup(' + escapeHtml(JSON.stringify({address: item.address || ""})) + ')">필지조회</button>';
-    var favoriteButtonV721 = '<button type="button" class="item-list-add-btn favorite'+(isFavorite(item)?' saved-v261':'')+'" title="찜 폴더 선택" ' +
-        'onclick="event.stopPropagation(); openItemListDestinationPicker(\'' + encodedFavoriteRefV821 + '\')">'+(isFavorite(item)?'찜됨 ✓':'찜')+'</button>';
     var editButtonV721 = '<button type="button" class="item-edit-btn-v630" title="임대조건 수정" aria-label="임대조건 수정" ' +
         'onclick="event.stopPropagation(); openPropertyEditModalV630(\'' + encodedEditTargetV648 + '\')"><span class="item-action-text-v661">수정</span>' + buildCardActionIconV662('settings') + '</button>';
     if (saleCardV1)
@@ -6026,25 +6016,25 @@ function addListItem(item, appendTarget) {
         div.classList.add("sale-photo-card-v356", landCardV4 ? "listing-land-card-v4" : "listing-building-card-v5");
         var nameV356 = String(window.JSBuildingRegistryV164?.displayName(item) || item.name || "").trim();
         var categoryV356 = landCardV4 ? "토지매매" : (displayType || "건물매매");
-        var titleV356 = nameV356 && nameV356 !== item.address ? nameV356 : categoryV356;
+        var titleV356 = nameV356 && nameV356 !== item.address ? nameV356 : "";
+        var nameHtmlV357 = titleV356 ? '<span class="item-building-name" title="' + escapeHtml(titleV356) + '">' + escapeHtml(titleV356) + '</span>' : '';
         var typeV356 = landCardV4
             ? '<span class="item-room-badge land-use-badge-v1">' + escapeHtml(landUseLabelV1) + '</span>'
             : window.JSListingTradeV1.buildingSaleTargetHtmlV203(item);
         var yearV356 = !landCardV4 && cachedBuildingBadgeV6519?.year
             ? '<span class="item-building-year-v650' + cachedBuildingYearClassV6519 + '">' + escapeHtml(cachedBuildingYearTextV6519) + '</span>' : '';
         div.innerHTML = '<div class="item-card-grid-v650 standard-card-grid-v661">' +
-            '<div class="sale-photo-v356">' + unifiedCardPartsV8.thumbnail +
-            '<div class="sale-tools-v356">' + navButtonV721 + registerButtonV721 + '</div></div>' +
+            '<div class="sale-photo-v356">' + unifiedCardPartsV8.thumbnail + '</div>' +
             '<div class="item-compact-main-v650 standard-card-main-v661">' +
             '<div class="item-compact-head-v650 ' + (landCardV4 ? '' : 'sale-card-heading-v5') + '">' +
             selectionControlV1 + '<span class="item-address-room-v650"><span class="item-address-text" title="' + escapeHtml(item.address || "주소 미제공") + '">' +
-            escapeHtml(item.address || "주소 미제공") + '</span></span>' + doneLabel + (favoriteHeaderButtonV661 || favoriteButtonV721) + '</div>' +
+            escapeHtml(item.address || "주소 미제공") + '</span>' + nameHtmlV357 + '</span>' + doneLabel + '</div>' +
             '<div class="price-line item-compact-price-v650"><span class="item-price-values-v652"><span class="price-main listing-sale-price-v1">' +
             escapeHtml(salePriceDisplayV1) + '</span></span>' + window.JSListingTradeV1.saleHeadlineHtml(item) + '</div>' +
-            '<div class="sale-identity-v356' + (landCardV4 ? ' land-card-heading-v4' : '') + '"><span class="item-building-name" title="' + escapeHtml(titleV356) + '">' + escapeHtml(titleV356) + '</span>' +
+            '<div class="sale-identity-v356' + (landCardV4 ? ' land-card-heading-v4' : '') + '">' +
             (categoryV356 !== titleV356 && !landCardV4 ? '<span class="sale-card-category-v5">' + escapeHtml(categoryV356) + '</span>' : '') +
             typeV356 + yearV356 + (landCardV4 ? '' : buildListElevatorIconV843(item)) +
-            '<span class="sale-card-source-v14">' + escapeHtml(item.source || "출처 미제공") + '</span></div>' +
+            (landCardV4 ? '' : window.JSListingTradeV1.buildingCardSpecsHtml(item, !!yearV356, !!typeV356)) + '</div>' +
             window.JSListingTradeV1.saleListMetricsHtml(item) + window.JSListingTradeV1.saleCardFactsHtml(item, true, true) +
             '</div></div><div class="item-action-row item-compact-actions-v650">' + standardActionsV721 + '</div>' + memoPanel;
         window.JSLeaseCardActionsV283?.decorate(div,item);
@@ -6087,6 +6077,7 @@ function addListItem(item, appendTarget) {
     }
     div.onclick = function(event) {
         cancelCardWarmupV6107();
+        if (event.target.closest?.(".sale-rental-fold-v357")) return;
         if (window.JSUnifiedListingsV8 &&
             typeof window.JSUnifiedListingsV8.handleCardClick === "function") {
             window.JSUnifiedListingsV8.handleCardClick(div.__listItemV132, event);

@@ -8,7 +8,7 @@ async function mode(page,isMobile,market){await page.locator(isMobile?'#jsMobile
 async function seed(page){await page.evaluate(photo=>{
   const building=allItems.find(i=>i.propertyId==='FIXTURE-BUILDING'),land=allItems.find(i=>i.propertyId==='FIXTURE-LAND');
   const cases=[
-    {...building,propertyId:'CARD16-WHOLE',name:'둔산 수익형 건물',saleCategory:'building',salePrice:70000,saleDetails:{scope:'whole_building',landAreaM2:233,grossAreaM2:492,totalDeposit:5000,monthlyIncome:250,loanAmount:20000,investmentAmount:45000,buildingUse:'근린생활시설'}},
+    {...building,propertyId:'CARD16-WHOLE',name:'둔산 수익형 건물',saleCategory:'building',salePrice:70000,saleDetails:{scope:'whole_building',saleExtent:'whole_building',aboveGroundFloors:4,belowGroundFloors:1,householdCount:8,approvalDate:'2009-01-01',landAreaM2:233,grossAreaM2:492,totalDeposit:5000,monthlyIncome:250,loanAmount:20000,investmentAmount:45000,buildingUse:'근린생활시설'}},
     {...building,propertyId:'CARD16-UNIT',name:'둔산 오피스텔',saleCategory:'office',salePrice:4300,saleDetails:{scope:'unit',exclusiveAreaM2:24.56}},
     {...building,propertyId:'CARD16-EMPTY',name:'면적 미제공 건물',saleCategory:'building',saleDetails:{}},
     {...building,propertyId:'CARD16-PROFIT',name:'원문 월수익 표기 건물',saleCategory:'building',salePrice:67000,saleDetails:{scope:'whole_building',totalDeposit:8550,statedMonthlyIncome:211,loanAmount:20000,investmentAmount:38450}},
@@ -30,6 +30,13 @@ for(const market of ['building_sale','land_sale'])test(market+' uses one source-
     await expect(card('WHOLE').locator('[data-sale-metric-v16="대지면적"]')).toHaveCount(1);await expect(card('WHOLE').locator('[data-sale-metric-v16="연면적"]')).toHaveCount(1);
     await expect(card('WHOLE')).toContainText('만원/평');await expect(card('WHOLE').getByText('단순 연 수익률',{exact:true})).toHaveCount(1);
     await expect(card('WHOLE').locator('.listing-sale-yield-v1')).toHaveCount(0);
+    const whole=card('WHOLE');
+    await expect(whole.locator('.item-address-text + .item-building-name')).toHaveText('둔산 수익형 건물');
+    await expect(whole).not.toContainText('당근');
+    for(const field of ['지상 4층','지하 1층','8세대'])await expect(whole.locator('.sale-identity-v356')).toContainText(field);
+    await expect(whole.locator('.sale-income-v357 b')).toHaveText(['5,000만원','250만원']);
+    await expect(whole.locator('.sale-income-v357')).not.toContainText(/융자|실투자금/);
+    await whole.screenshot({path:info.outputPath('building-full.png')});
     await expect(card('UNIT').locator('[data-sale-metric-v16="전용면적"]')).toContainText('7.43평');await expect(card('UNIT')).not.toContainText('대지');await expect(card('UNIT').locator('.sale-card-facts-v2')).toHaveCount(0);
     await expect(card('EMPTY').locator('.sale-list-missing-v16')).toContainText('면적 정보 미제공');await expect(card('EMPTY')).not.toContainText('0만원');
     await expect(card('PROFIT')).toContainText('광고 월수익 · 기준 미확인');await expect(card('PROFIT')).toContainText('211만원');await expect(card('PROFIT')).toContainText('38,450만원');await expect(card('PROFIT')).not.toContainText('단순 연 수익률');
