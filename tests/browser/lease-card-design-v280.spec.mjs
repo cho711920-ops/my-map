@@ -136,7 +136,7 @@ test('lease action row preserves contacts, exact selection, memo and original no
 });
 
 
-test('v283 lease selection toolbar exposes print before pale-red merge while sales keep their existing actions',async({page,context,isMobile})=>{
+test('all three selection toolbars expose print before pale-red merge and share bulk states',async({page,context,isMobile})=>{
  await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
  await page.goto('/');await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');
  await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});await page.addScriptTag({url:'/js/selected-listing-merge-v99.js'});
@@ -145,15 +145,20 @@ test('v283 lease selection toolbar exposes print before pale-red merge while sal
   await page.evaluate(mode=>{JSListingTradeV1.setMode(mode);JSMapListPanelV1.open();applyFilter();},mode);
   await page.locator('#list .action-select-check').first().check();
   const bar=page.locator('#selectionActionBar');
-  await expect(bar.locator(':scope>button:visible')).toHaveText(mode==='lease'?['찜하기','선택인쇄','선택병합','계약완료','일괄']:['찜하기','선택병합','임장완료','계약완료']);
-  await expect(page.locator('#selectionMoreV242'))[mode==='lease'?'toBeHidden':'toBeVisible']();
+  await expect(bar.locator(':scope>button:visible')).toHaveText(['찜하기','선택인쇄','선택병합','계약완료','일괄']);
+  await expect(page.locator('#selectionMoreV242')).toBeHidden();
   const mergeColor=await page.locator('#mergeSelectedListingsBtnV99').evaluate(el=>getComputedStyle(el).backgroundColor);
-  if(mode==='lease'){
+  await expect(page.locator('#mergeSelectedListingsBtnV99')).toBeDisabled();
    expect(mergeColor).toBe('rgb(255, 240, 240)');
    const contract=await bar.getByRole('button',{name:'계약완료',exact:true}).boundingBox();
    const bulk=await bar.getByRole('button',{name:'일괄',exact:true}).boundingBox();
    expect(Math.abs(bulk.y-contract.y)).toBeLessThan(1);
    expect(bulk.x-contract.x-contract.width).toBeGreaterThanOrEqual(8);
+   await bar.locator('.selection-bulk-btn').click();
+   const popup=page.getByRole('dialog',{name:'선택 매물 일괄 처리'});
+   await expect(popup.locator('[data-state-v283]')).toHaveText(['보류','임장완료']);
+   await page.keyboard.press('Escape');
+  if(mode==='lease'){
    const card=page.locator('#list .item').first();
    await expect(card.locator('.item-edit-btn-v630')).toBeVisible();
    await expect(card.locator('.lease-more-button-v283')).toHaveCount(0);
@@ -161,8 +166,8 @@ test('v283 lease selection toolbar exposes print before pale-red merge while sal
    await card.getByRole('button',{name:'임대조건 수정',exact:true}).click();
    await expect(page.locator('#propertyEditModalV630.open')).toBeVisible();await page.locator('#propertyEditModalV630').getByRole('button',{name:'취소',exact:true}).click();
   }else{
-   expect(mergeColor).not.toBe('rgb(255, 240, 240)');await expect(page.locator('#list .lease-actions-card-v283')).toHaveCount(0);
-   await page.getByRole('button',{name:'선택 작업 더보기',exact:true}).click();await expect(page.locator('#saleCompareButtonV1')).toBeVisible();await page.keyboard.press('Escape');
+   await expect(page.locator('#list .lease-actions-card-v283')).toHaveCount(0);
+   await expect(page.locator('#saleComparisonTrayV5 [data-sale-compare]')).toBeVisible();
   }
  }
 });

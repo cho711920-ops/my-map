@@ -83,6 +83,7 @@
     let noteOwner = "";
     let notes = {};
     let showNotes = false;
+    let notePinsVisible = false;
     let active = null;
     let pendingPress = null;
     let suppressTouchClick = false;
@@ -246,16 +247,22 @@
       });
     }
 
+    function pinZoomVisible() {
+      return !global.getAdministrativeClusterModeV655?.(map.getLevel());
+    }
+
     function syncNotePins() {
+      // Keep the user's preference separate from the current zoom level.
+      notePinsVisible = showNotes && pinZoomVisible();
       notesButton.setAttribute("aria-pressed", String(showNotes));
       notesButton.textContent = showNotes ? "현장 메모 핀 숨기기" : "현장 메모 핀";
       for (const [key, value] of noteOverlays) {
-        if (!showNotes || notes[key] !== value.memo) {
+        if (!notePinsVisible || notes[key] !== value.memo) {
           value.overlay.setMap(null);
           noteOverlays.delete(key);
         }
       }
-      if (!showNotes) return;
+      if (!notePinsVisible) return;
       for (const [key, memo] of Object.entries(notes)) {
         if (!noteOverlays.has(key)) noteOverlays.set(key, { memo, overlay: makePin(memo, { memo: true }) });
       }
@@ -263,7 +270,7 @@
 
     function syncOfficeVisibility() {
       if (!officeOverlay) return;
-      const visible = !global.getAdministrativeClusterModeV655?.(map.getLevel());
+      const visible = pinZoomVisible();
       if (visible === officeVisible) return;
       officeVisible = visible;
       officeOverlay.setMap(visible ? map : null);
@@ -345,6 +352,7 @@
       showNotes = !showNotes;
       syncNotePins();
       if (showNotes && !Object.keys(notes).length) announce("지도에서 우클릭하거나 길게 눌러 현장 메모를 추가하세요.");
+      else if (showNotes && !notePinsVisible) announce("지도를 확대하면 현장 메모가 표시됩니다.");
     });
     panel.addEventListener("click", event => {
       const action = event.target.closest("[data-action]")?.dataset.action;
@@ -390,7 +398,10 @@
       close();
       cancelPress();
     });
-    maps.event.addListener(map, "zoom_changed", syncOfficeVisibility);
+    maps.event.addListener(map, "zoom_changed", () => {
+      syncOfficeVisibility();
+      if (showNotes && notePinsVisible !== pinZoomVisible()) syncNotePins();
+    });
 
     viewport.addEventListener("contextmenu", event => {
       if (!mapPointerAllowed(event)) return;

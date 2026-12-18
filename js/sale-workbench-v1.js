@@ -106,7 +106,6 @@
     var mode=ui().getMode(),sale=mode!=="lease",land=mode==="land_sale",root=document.getElementById("saleFiltersV1");
     if(root){root.hidden=!sale;root.querySelectorAll('[data-sale-building],[data-sale-range="saleGross"],[data-sale-range="saleYield"]').forEach(function(e){e.hidden=land;});root.querySelectorAll('[data-sale-land],[data-sale-range="saleUnitPrice"]').forEach(function(e){e.hidden=!land;});}
     ["listingLeaseAreaRowV1","listingLeaseFloorRowV1"].forEach(function(id){var e=document.getElementById(id);if(e)e.hidden=sale;});
-    var compare=document.getElementById("saleCompareButtonV1");if(compare)compare.hidden=!sale;
     syncSortMenu();
     syncComparisonTray();
   }

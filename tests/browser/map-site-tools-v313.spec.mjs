@@ -162,6 +162,22 @@ test("map gestures show the exact parcel and save a personal memo without changi
   await menu.getByRole("button", {name:"저장", exact:true}).click();
   await expect(menu).toBeHidden();
   const note = page.locator(".map-site-pin-v313[data-note]");
+  // Saving while zoomed out must not bypass the administrative visibility rule.
+  await expect(note).toHaveCount(0);
+  for (const mode of ["lease", "building_sale", "land_sale", "lease"]) {
+    await page.evaluate(mode => JSListingTradeV1.setMode(mode), mode);
+    for (const level of [6, 5, 7, 8, 7, 6]) {
+      await page.evaluate(value => window.map.setLevel(value), level);
+      await expect(note).toHaveCount(level >= 7 ? 0 : 1);
+    }
+  }
+  await page.evaluate(() => {
+    window.map.setLevel(7);
+    document.getElementById("mapSiteNotesV313").click();
+    window.map.setLevel(6);
+  });
+  await expect(note).toHaveCount(0);
+  await page.evaluate(() => document.getElementById("mapSiteNotesV313").click());
   await expect(note).toHaveCount(1);
   await note.click();
   await expect(menu.getByRole("textbox")).toHaveValue("가상 위치 현장 메모");

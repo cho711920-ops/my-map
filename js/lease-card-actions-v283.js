@@ -1,4 +1,4 @@
-/* Shared card actions. Bulk commands remain limited to the lease selection toolbar. */
+/* Shared individual and bulk actions for the three listing markets. */
 (function(global){
   'use strict';
   var currentDialog=null;
@@ -136,6 +136,8 @@
   function bulkRows(){
     var query=global.JSQueryListingsV152;
     var rows=query?.active()?query.selectedRows():global.getSelectedPrintItems();
+    // Reject a stale mixed selection as a whole instead of updating a subset.
+    if(rows.some(function(row){return global.JSListingTradeV1?.matchesItem?.(row,market())===false;}))return [];
     return rows.filter(function(row){return !global.isDone(row);});
   }
   function bulkIds(rows){
@@ -143,11 +145,12 @@
       .map(function(row){return String(row.propertyId||'').trim();}).filter(Boolean))).sort();
   }
   function openBulk(anchor){
-    if(market()!=='lease'||anchor.closest('[hidden]'))return;
+    var selectedMarket=market();
+    if(!cardMode()||anchor.closest('[hidden]'))return;
     var rows=bulkRows(),ids=bulkIds(rows),who=account(),generation=global.jsActionSelectionGenerationV162;
     if(!ids.length){global.alert('처리할 매물을 선택해 주세요.');return;}
     chooseState(anchor,'선택 매물 일괄 처리','처리 대상 '+ids.length+'개 매물',[['보류','보류'],['확인','임장완료']],function(state,holdReason,noteEdit){
-      if(market()!=='lease'||account()!==who||!anchor.isConnected||anchor.closest('[hidden]')||
+      if(market()!==selectedMarket||account()!==who||!anchor.isConnected||anchor.closest('[hidden]')||
         global.jsActionSelectionGenerationV162!==generation||JSON.stringify(bulkIds())!==JSON.stringify(ids)){
         global.alert('매물 선택이 바뀌었습니다. 다시 선택해 주세요.');return;
       }

@@ -119,16 +119,11 @@ test('v299 production revision polling refreshes a held price without a second s
 });
 
 async function clickSelectionExtraV242(page,button) {
-  if(await page.locator('html').getAttribute('data-listing-trade-mode')==='lease'){
-    const selector=String(button),label=/selection-hold|보류/.test(selector)?'보류':/selection-review|미확인/.test(selector)?'미확인':/선택인쇄/.test(selector)?'선택인쇄':null;
-    if(!label)throw new Error('Unmapped lease selection action: '+selector);
-    if(label==='선택인쇄'){await page.locator('#selectionActionBar > .selection-print-btn-v283').click();return;}
-    // Preserve coverage of the existing bulk CAS API; lease UI uses per-card states.
-    await page.evaluate(label=>{void markSelectedVerificationV160(label);},label);return;
-  }
-  if(await page.locator('#selectionMoreV242').getAttribute('open')===null)
-    await page.getByRole('button',{name:'선택 작업 더보기',exact:true}).click();
-  await button.click();
+  const selector=String(button),label=/selection-hold|보류/.test(selector)?'보류':/selection-review|미확인/.test(selector)?'미확인':/선택인쇄/.test(selector)?'선택인쇄':null;
+  if(!label)throw new Error('Unmapped selection action: '+selector);
+  if(label==='선택인쇄'){await page.locator('#selectionActionBar > .selection-print-btn-v283').click();return;}
+  // Direct CAS coverage without the hold reason prompt. UI choices are tested separately.
+  await page.evaluate(label=>{void markSelectedVerificationV160(label);},label);
 }
 
 test.afterEach(async({page})=>{expect(errorsByPage.get(page)||[],'No uncaught startup/runtime errors').toEqual([]);});
@@ -948,11 +943,20 @@ test('refresh reuses a current verified index without transferring the full list
   expect(await page.evaluate(()=>visibleListItems.find(item=>item.propertyId==='FIXTURE-LEASE-2').rent)).toBe(150);
 });
 
-test('lease bulk hold and visit update exactly the checked listings and keep their other fields',async({page,context})=>{
-  const state=await setup(page,context,{deltaQueries:true});await state.load();
+for(const mode of ['lease','building_sale','land_sale'])test(mode+' bulk hold and visit update exactly the checked listings and keep their other fields',async({page,context})=>{
+  const state=await setup(page,context,{deltaQueries:true});
+  const ids=['FIXTURE-LEASE-1','FIXTURE-LEASE-2'];
+  if(mode!=='lease'){
+    const id=mode==='building_sale'?'FIXTURE-BUILDING':'FIXTURE-LAND',sibling=id+'-B';
+    ids.splice(0,2,id,sibling);
+    const copy={propertyId:sibling,address:'대전 서구 가상동 78-9',sheetRow:99,sourceSnapshotKey:hash(79)};
+    state.masters.push({...structuredClone(state.masters.find(row=>row.propertyId===id)),...copy});
+    state.ads.set(sibling,[{...structuredClone(state.ads.get(id)[0]),...copy,originalId:sibling+'-AD',providerSourceId:sibling+'-source'}]);
+    await page.evaluate(mode=>JSListingTradeV1.setMode(mode),mode);
+  }
+  await state.load();
   await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});
   if(await page.evaluate(()=>isPhoneListingV2()))await page.getByRole('button',{name:/현재 범위 매물.*보기/}).click();
-  const ids=['FIXTURE-LEASE-1','FIXTURE-LEASE-2'];
   const before=structuredClone(state.masters);
   const open=()=>page.locator('#selectionActionBar').getByRole('button',{name:'일괄',exact:true}).click();
   const selectAll=()=>page.locator('#listToolbar .list-master-select').click();
@@ -972,7 +976,9 @@ test('lease bulk hold and visit update exactly the checked listings and keep the
   await expect.poll(()=>state.mutations.map(mutation=>mutation.key.propertyId).sort()).toEqual(ids);
   expect(state.mutations.every(mutation=>mutation.holdReason==='residential')).toBe(true);
   await expect(page.locator('#selectionActionBar')).toBeHidden();
-  await state.reload();await state.load();
+  await state.reload();
+  if(mode!=='lease')await page.evaluate(mode=>JSListingTradeV1.setMode(mode),mode);
+  await state.load();
   await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});
   if(await page.evaluate(()=>isPhoneListingV2()))await page.getByRole('button',{name:/현재 범위 매물.*보기/}).click();
   for(const id of ids)await expect(status(id)).toHaveAttribute('title','보류 · 주거용');
@@ -983,7 +989,7 @@ test('lease bulk hold and visit update exactly the checked listings and keep the
   for (const [index,item] of state.masters.entries()){
     if(ids.includes(item.propertyId)){
       expect(item.state).toBe('확인');expect(item.holdReason).toBe('');
-      expect(item.memo).toBe(before[index].memo);
+      expect(item.memo).toBe(before[index].memo);expect(item.salePrice).toBe(before[index].salePrice);
       expect(item.deposit).toBe(before[index].deposit);expect(item.rent).toBe(before[index].rent);
     }else expect(item).toEqual(before[index]);
   }
@@ -2384,14 +2390,13 @@ for(const mode of ['lease','building_sale','land_sale'])test('v225 status action
  try{
   await card.locator('input[type=checkbox]').first().check();
   const popup=page.locator('.lease-popup-v283');
-  if(mode==='lease'){
-   await card.locator('.lease-state-button-v283').click();
-   await popup.getByRole('button',{name:'보류',exact:true}).click();
-   expect(writes).toHaveLength(0);
-  }
-  const stateChoice=mode==='lease'?popup.getByRole('button',{name:'전화번호 확인필요',exact:true}):page.locator('#selectionActionBar .selection-hold-btn-v160');
+  if(mode==='lease')await card.locator('.lease-state-button-v283').click();
+  else await page.locator('#selectionActionBar .selection-bulk-btn').click();
+  await popup.getByRole('button',{name:'보류',exact:true}).click();
+  expect(writes).toHaveLength(0);
+  const stateChoice=popup.getByRole('button',{name:'전화번호 확인필요',exact:true});
   await stateChoice.evaluate(button=>{window.statePaintV225={};button.addEventListener('click',()=>{const started=performance.now();const frame=()=>{if(document.querySelector('[data-state-saving-v225]')){window.statePaintV225.ms=performance.now()-started;return;}requestAnimationFrame(frame);};requestAnimationFrame(frame);},{once:true,capture:true});});
-  if(mode==='lease')await stateChoice.click();else await clickSelectionExtraV242(page,stateChoice);
+  await stateChoice.click();
   await expect(card.locator('[data-state-saving-v225]')).toHaveText('보류 저장 중');await expect(card).toHaveAttribute('aria-busy','');
   expect((await page.evaluate(()=>statePaintV225)).ms).toBeLessThan(250);expect(writes).toHaveLength(1);expect(writes[0].key).toEqual({propertyId:id});expect(writes[0].editedFields).toEqual(['state']);expect(state.points.length-beforePoints).toBeLessThanOrEqual(6);expect(state.points.flat().every(id=>state.masters.some(row=>row.propertyId===id))).toBe(true);
   await expect(card.locator('img').first()).toHaveAttribute('src',photo);expect(await card.locator('img').first().evaluate(img=>img.complete&&img.naturalWidth>0)).toBe(true);
@@ -3363,7 +3368,7 @@ for(const mode of ['lease','building_sale','land_sale'])test('v244 bare parcel s
 
 const authSourceV245=await readFile(new URL('../../js/auth-gate-v1.js',import.meta.url),'utf8');
 const controlGuardV245=authSourceV245.slice(authSourceV245.indexOf('function globalFunctionExists('),authSourceV245.indexOf('function authenticatedFeatureStatus('));
-for(const mode of ['lease','building_sale','land_sale'])test('v245 real deferred-control guard permits all selection More actions and keeps unavailable actions blocked '+mode,async({page,context,isMobile})=>{
+for(const mode of ['lease','building_sale','land_sale'])test('v245 real deferred-control guard permits shared selection actions and keeps unavailable actions blocked '+mode,async({page,context,isMobile})=>{
  const state=await setup(page,context,{numericCatalog:true}),id=mode==='lease'?'FIXTURE-LEASE-1':mode==='building_sale'?'FIXTURE-BUILDING':'FIXTURE-LAND';
  await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});await state.load();
  if(mode!=='lease'){await page.evaluate(mode=>JSListingTradeV1.setMode(mode),mode);await state.load();}
@@ -3372,18 +3377,24 @@ for(const mode of ['lease','building_sale','land_sale'])test('v245 real deferred
  await page.evaluate(()=>{const button=document.createElement('button');button.id='unavailableV245';button.textContent='unavailable fixture';button.setAttribute('onclick','unavailableFeatureV245()');document.body.appendChild(button);refreshDeferredControls();});
  const bar=page.locator('#selectionActionBar'),card=page.locator('#list .item[data-property-id="'+id+'"]');
  await card.locator('input[type=checkbox]').first().check();
- if(mode!=='lease')await page.getByRole('button',{name:'선택 작업 더보기',exact:true}).click();
- if(mode==='lease'){
-  await expect(bar.locator('.selection-print-btn-v283')).not.toHaveAttribute('data-js-auth-deferred-control');
-  await expect(card.locator('.lease-state-button-v283')).not.toHaveAttribute('data-js-auth-deferred-control');
- }else for(const label of ['보류','미확인','선택인쇄'])await expect(bar.getByRole('button',{name:label,exact:true})).not.toHaveAttribute('data-js-auth-deferred-control');
+ for(const button of [bar.locator('.selection-print-btn-v283'),bar.locator('.selection-bulk-btn'),card.locator('.lease-state-button-v283')]){
+  await expect(button).toBeVisible();await expect(button).not.toHaveAttribute('data-js-auth-deferred-control');
+ }
  await expect(bar.getByRole('button',{name:'선택해제',exact:true})).toHaveCount(0);
  await expect(page.locator('#listMasterCheckbox')).not.toHaveAttribute('data-js-auth-deferred-control');
  await expect(page.locator('#unavailableV245')).toHaveAttribute('data-js-auth-deferred-control','true');await page.evaluate(()=>document.getElementById('unavailableV245').click());
  for(const value of ['보류','미확인']){
   if(!await card.locator('input[type=checkbox]').first().isChecked())await card.locator('input[type=checkbox]').first().check();
-  await clickSelectionExtraV242(page,bar.getByRole('button',{name:value,exact:true}));
-  await expect(page.locator('#selectionMoreV242')).not.toHaveAttribute('open');
+  const popup=page.locator('dialog.lease-popup-v283');
+  if(value==='보류'){
+   await bar.locator('.selection-bulk-btn').click();
+   await popup.getByRole('button',{name:'보류',exact:true}).click();
+   await popup.getByRole('button',{name:'주거용',exact:true}).click();
+  }else{
+   await card.locator('.lease-state-button-v283').click();
+   await popup.getByRole('button',{name:'미확인으로 변경',exact:true}).click();
+  }
+  await expect(page.locator('dialog.lease-popup-v283')).toBeHidden();
   await expect.poll(()=>state.mutations.filter(m=>m.action==='updateProperty'&&m.key.propertyId===id).map(m=>m.updated.state)).toContain(value);
   await expect.poll(()=>state.masters.find(m=>m.propertyId===id).state).toBe(value);
   await expect(card).toContainText(value);
@@ -3391,7 +3402,7 @@ for(const mode of ['lease','building_sale','land_sale'])test('v245 real deferred
  await card.locator('input[type=checkbox]').first().check();const writes=state.mutations.length;
  const printing=page.waitForEvent('popup');await clickSelectionExtraV242(page,bar.getByRole('button',{name:'선택인쇄',exact:true}));
  const popup=await printing;await expect(popup.locator('body')).not.toBeEmpty();await popup.close();
- await expect(page.locator('#selectionMoreV242')).not.toHaveAttribute('open');expect(state.mutations.length).toBe(writes);
+ await expect(page.locator('dialog.lease-popup-v283')).toBeHidden();expect(state.mutations.length).toBe(writes);
  await page.locator('#listToolbar .list-master-select').click();await expect(bar).toBeHidden();
  expect(await page.evaluate(()=>selectedPrintKeys)).toEqual([]);expect(state.mutations.length).toBe(writes);
  expect(state.mutations.filter(m=>m.action==='updateProperty').every(m=>m.key.propertyId===id)).toBe(true);

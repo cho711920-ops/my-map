@@ -103,10 +103,10 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <link rel="stylesheet" href="css/map-site-tools-v313.css?v=315">
 <link rel="stylesheet" href="css/lease-list-view-v80.css?v=1.0.0">
 <link rel="stylesheet" href="css/personal-listing-cover-v85.css?v=1.0.0">
-<link rel="stylesheet" href="css/selected-listing-merge-v99.css?v=1">
+<link rel="stylesheet" href="css/selected-listing-merge-v99.css?v=1&amp;actions=358">
 <link rel="stylesheet" href="css/visit-kakao-share-v101.css?v=1">
 <link rel="stylesheet" href="css/lease-list-design-v280.css?v=280">
-<link rel="stylesheet" href="css/lease-card-actions-v283.css?v=283&amp;sale-card=357">
+<link rel="stylesheet" href="css/lease-card-actions-v283.css?v=283&amp;sale-card=357&amp;actions=358">
 <link rel="stylesheet" href="css/customer-shortcut-v287.css?v=312">
 <link rel="stylesheet" href="css/held-listing-search-v299.css?v=299">
 </template>
@@ -302,18 +302,8 @@ if (!document.getElementById('jsNavigationSessionV149')) {
       <button type="button" class="selection-favorite-btn" onclick="openSelectedFavoritesManagerV7()">찜하기</button>
       <button type="button" class="selection-print-btn-v283" onclick="printSelectedList()">선택인쇄</button>
       <button type="button" id="mergeSelectedListingsBtnV99" disabled onclick="JSSelectedListingMergeV99.open()">선택병합</button>
-      <button type="button" class="selection-visit-btn" onclick="markSelectedAsVisited()">임장완료</button>
       <button type="button" class="selection-contract-btn" onclick="completeSelectedItems()">계약완료</button>
       <button type="button" class="selection-bulk-btn" aria-haspopup="dialog" onclick="JSLeaseCardActionsV283.openBulk(this)">일괄</button>
-      <details id="selectionMoreV242">
-        <summary role="button" aria-label="선택 작업 더보기">더보기 <span aria-hidden="true">▾</span></summary>
-        <div class="selection-more-panel-v242">
-          <button type="button" class="selection-hold-btn-v160" onclick="document.getElementById('selectionMoreV242').open=false;markSelectedVerificationV160('보류')">보류</button>
-          <button type="button" class="selection-review-btn-v160" onclick="document.getElementById('selectionMoreV242').open=false;markSelectedVerificationV160('미확인')">미확인</button>
-          <button type="button" onclick="document.getElementById('selectionMoreV242').open=false;printSelectedList()">선택인쇄</button>
-          <button type="button" id="saleCompareButtonV1" hidden onclick="document.getElementById('selectionMoreV242').open=false;JSSaleWorkbenchV1.compare()">매매 비교 (2~4개)</button>
-        </div>
-      </details>
     </div>
 
     <output id="listSearchStatusV315" class="list-search-status-v315" role="status" hidden></output>
@@ -838,12 +828,12 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <script data-auth-critical src="js/commercial-brokerage-v1.js?v=1.2.0-minimum-thresholds"></script>
 <script data-auth-critical src="js/listing-trade-ui-v1.js?v=1.5.0-workbench&amp;sale-card=357"></script>
 <script data-auth-critical src="js/parcel-external-links-v1.js?v=1.0.1-daejeon-dong-lot"></script>
-<script data-auth-critical src="js/sale-workbench-v1.js?v=1.0.5-account-precondition"></script>
+<script data-auth-critical src="js/sale-workbench-v1.js?v=1.0.5-account-precondition&amp;actions=358"></script>
 <script data-auth-critical src="js/sale-review-enhancements-v8.js?v=8.0.0"></script>
 <script data-auth-critical src="js/sale-dossier-v9.js?v=9.0.0"></script>
 <script data-auth-critical src="js/sale-review-v10.js?v=10.0.0"></script>
 <script data-auth-critical src="js/sale-review-flow-v12.js?v=12.0.0"></script>
-<script data-auth-critical src="js/lease-card-actions-v283.js?v=348&amp;sale-card=356"></script>
+<script data-auth-critical src="js/lease-card-actions-v283.js?v=348&amp;sale-card=356&amp;actions=358"></script>
 <script data-auth-critical src="js/script.js?v=6.10.8-favorite-property-id&amp;full-list-cache-v2=1&amp;polygon-filter-v661=1&amp;trade-market-v1=1&amp;sale-metrics-v1=3&amp;new-listing-periods-v1=1&amp;completed-restore-v1=1&amp;zero-range-favorite-folder-v1=1&amp;search-select-all-v824=1&amp;handheld-layout-v1=1&amp;roadview-sdk-retry-v1=1&amp;roadview-coordinates-v52=1&amp;list-action-selection-v54=1&amp;optional-hold-note=1&amp;filter-render=352&amp;sale-card=357"></script>
 <script data-auth-critical src="js/held-listing-search-v299.js?v=299"></script>
 <script data-auth-critical src="js/map-list-panel-v1.js?v=1.0.0"></script>
@@ -873,9 +863,9 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <script src="js/ai-visit-session-v6.js?v=6.4.40-location-privacy&amp;cloud-cas-v1=1&amp;cloud-dirty-v1=1"></script>
 <script data-auth-critical src="js/map-tile-recovery-v105.js?v=1"></script>
 <script data-auth-critical src="js/map.js?v=8.2.22-full-initial-render&amp;admin-selection-v1=2&amp;full-list-cache-v2=1&amp;polygon-filter-v661=1&amp;trade-market-v1=1&amp;map-listing-count-v825=1&amp;snapshot-revision-v1=1&amp;filter-render=352&amp;sale-card=356"></script>
-<script data-auth-critical src="js/map-quick-tools-v657.js?v=6.5.14-view-switches&amp;polygon-filter-v661=1&amp;new-listing-periods-v1=1&amp;filter-resize-v351=1"></script>
+<script data-auth-critical src="js/map-quick-tools-v657.js?v=6.5.14-view-switches&amp;polygon-filter-v661=1&amp;new-listing-periods-v1=1&amp;filter-resize-v351=1&amp;actions=358"></script>
 <script data-auth-critical src="js/current-location-v96.js?v=1.0.0"></script>
-<script src="js/map-site-tools-v313.js?v=2"></script>
+<script src="js/map-site-tools-v313.js?v=2&amp;actions=358"></script>
 <script data-auth-critical src="js/selected-listing-merge-v99.js?v=1"></script>
 <script data-auth-critical src="js/visit-kakao-share-v101.js?v=1"></script>
   <script src="js/operations-center-v7.js?v=7.22.7-list-transaction-link"></script>

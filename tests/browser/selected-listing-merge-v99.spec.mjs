@@ -24,14 +24,14 @@ async function setup(page,isMobile){
  await expect(page.locator('#mergeSelectedListingsBtnV99')).toBeVisible();await expect(page.locator('#mergeSelectedListingsBtnV99')).toBeEnabled();
 }
 
-for(const layout of ['default','tablet'])test('v242 frequent selection actions stay direct and the secondary menu dismisses without writes: '+layout,async({page,isMobile},info)=>{
+for(const layout of ['default','tablet'])test('v242 frequent selection actions stay direct and the bulk menu dismisses without writes: '+layout,async({page,isMobile},info)=>{
  const width=layout==='tablet'?1280:isMobile?390:1024;
  await page.setViewportSize({width,height:724});await setup(page,isMobile&&width<769);
  await page.evaluate(()=>{JSListingTradeV1.setMode('building_sale');selectedPrintKeys=allItems.filter(i=>i.propertyId==='FIXTURE-BUILDING').map(actionSelectionKeyV660);applyFilter();updatePrintSelectedButton();});
- const bar=page.locator('#selectionActionBar'),more=page.getByRole('button',{name:'선택 작업 더보기',exact:true});
+ const bar=page.locator('#selectionActionBar'),bulk=bar.getByRole('button',{name:'일괄',exact:true}),popup=page.getByRole('dialog',{name:'선택 매물 일괄 처리'});
  const before=await page.evaluate(()=>selectedPrintKeys.slice());
- await expect(bar.locator(':scope > button:visible')).toHaveText(['찜하기','선택병합','임장완료','계약완료']);
- for(const label of ['찜하기','선택병합','임장완료','계약완료'])await expect(bar.getByRole('button',{name:label,exact:true})).toBeInViewport({ratio:1});
+ await expect(bar.locator(':scope > button:visible')).toHaveText(['찜하기','선택인쇄','선택병합','계약완료','일괄']);
+ for(const label of ['찜하기','선택인쇄','선택병합','계약완료','일괄'])await expect(bar.getByRole('button',{name:label,exact:true})).toBeInViewport({ratio:1});
  await expect.poll(()=>bar.locator(':scope > button:visible').evaluateAll(elements=>{
    const boxes=elements.map(e=>e.getBoundingClientRect());
    return Math.max(...boxes.map(b=>b.y))-Math.min(...boxes.map(b=>b.y));
@@ -44,14 +44,15 @@ for(const layout of ['default','tablet'])test('v242 frequent selection actions s
  await expect(bar.getByRole('button',{name:'보류',exact:true})).toBeHidden();
  const listBefore=await page.locator('#list').evaluate(el=>el.offsetTop);let writes=0;
  page.on('request',request=>{if(request.method()==='POST')writes++;});
- await more.click();await expect(bar.getByRole('button',{name:'선택인쇄',exact:true})).toBeVisible();
- await expect(page.locator('#saleCompareButtonV1')).toBeVisible();
+ await expect(page.locator('#saleComparisonTrayV5 [data-sale-compare]')).toBeVisible();
+ await bulk.click();await expect(popup).toBeVisible();
+ await expect(popup.getByRole('button',{name:'임장완료',exact:true})).toBeVisible();
  expect(await page.locator('#list').evaluate(el=>el.offsetTop)).toBe(listBefore);
- await more.press('Escape');await expect(page.locator('#selectionMoreV242')).not.toHaveAttribute('open','');await expect(more).toBeFocused();
- await more.press('Enter');await expect(bar.getByRole('button',{name:'보류',exact:true})).toBeVisible();
- await page.locator('#selectionActionCount').click();await expect(bar.getByRole('button',{name:'보류',exact:true})).toBeHidden();
+ await page.keyboard.press('Escape');await expect(popup).toBeHidden();await expect(bulk).toBeFocused();
+ await bulk.press('Enter');await expect(popup.getByRole('button',{name:'보류',exact:true})).toBeVisible();
+ await page.mouse.click(4,4);await expect(popup).toBeHidden();
  expect(await page.evaluate(()=>selectedPrintKeys)).toEqual(before);expect(writes).toBe(0);
- await more.click();await page.screenshot({path:info.outputPath('selection-menu-v242-'+width+'.png')});
+ await page.screenshot({path:info.outputPath('selection-menu-v242-'+width+'.png')});
  await expect(bar.getByRole('button',{name:'선택해제',exact:true})).toHaveCount(0);
  await page.locator('#listToolbar .list-master-select').click();await expect(bar).toBeHidden();
  await page.locator('#list .action-select-check').first().check();await expect(bar).toContainText('1건 선택');
