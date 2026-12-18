@@ -128,3 +128,26 @@ for(const market of ['building_sale','land_sale'])test(market+' detail navigatio
   expect(await page.evaluate(()=>JSON.stringify(allItems))).toBe(snapshot.data);expect(await page.evaluate(()=>JSON.stringify(selectedPrintKeys))).toBe(snapshot.selected);
   await drawer.getByRole('button',{name:'상세매물보기 닫기',exact:true}).click();await page.evaluate(()=>{document.getElementById('minDeposit').value='';applyFilter();});await mode(page,isMobile,'lease');await page.locator('#list .item-building-name').first().click();await expect(drawer.locator('.sale-detail-pager-v12')).toHaveCount(0);
 });
+
+test('variable-height sale rows keep the same scroll offset and visible listing across detail refreshes',async({page,isMobile})=>{
+  await seedNavigation(page,'building_sale',150);
+  // Later rows can wrap the price and yield. Their larger heights have not
+  // been measured when scrolling past the first window in one gesture.
+  await mode(page,isMobile,'building_sale');
+  const batch=await page.evaluate(()=>listRenderLimit);
+  const firstRows=Array.from({length:batch},(_,index)=>'[data-list-index-v1="'+index+'"]').join(',');
+  await page.addStyleTag({content:'#list .sale-photo-card-v356:not('+firstRows+') .sale-identity-v356::after {content:"";display:block;flex-basis:100%;height:26px}'});
+  await page.evaluate(()=>{const s=getListingScrollContainerV2();s.scrollTop=10000;s.dispatchEvent(new Event('scroll'));});
+  await expect.poll(()=>page.evaluate(n=>listRenderStart>n,batch)).toBe(true);
+  const read=()=>page.evaluate(()=>{
+    const s=getListingScrollContainerV2(),top=s.getBoundingClientRect().top;
+    const first=Array.from(document.querySelectorAll('#list .item')).find(c=>c.getBoundingClientRect().bottom>top);
+    return {top:s.scrollTop,id:first.dataset.propertyId,offset:first.getBoundingClientRect().top-top};
+  });
+  const before=await read();
+  await page.evaluate(()=>showList(visibleListItems.slice()));
+  const after=await read();
+  expect(after.id).toBe(before.id);
+  expect(Math.abs(after.offset-before.offset)).toBeLessThan(3);
+  expect(Math.abs(after.top-before.top)).toBeLessThan(3);
+});

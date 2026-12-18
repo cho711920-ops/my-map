@@ -2844,7 +2844,14 @@ function showList(items, queryListSettingsV156) {
   var reviewTopHeight = 0;
   if (reviewAnchor) {
     var anchorIndex = findListReadingAnchorIndexV48(items, reviewAnchor);
-    reviewStart = Math.max(0, anchorIndex - getListRenderChunkSize());
+    // A sale detail refresh can re-render the same list. Recentring its
+    // window would measure previously skipped, wrapped cards above the
+    // anchor and change scrollTop even though no listing moved.
+    var sameSaleWindow = sameMembers && listRenderStart > 0 &&
+      anchorIndex >= listRenderStart && anchorIndex < listRenderLimit &&
+      anchorIndex < listRenderStart + getListRenderWindowSizeV1() &&
+      window.JSListingTradeV1?.isSale?.(items[anchorIndex]);
+    reviewStart = sameSaleWindow ? listRenderStart : Math.max(0, anchorIndex - getListRenderChunkSize());
     for (var prefixIndex = 0; prefixIndex < reviewStart; prefixIndex++) {
       reviewTopHeight += Number(listVirtualItemHeightsV1[getListVirtualItemKeyV1(items[prefixIndex], prefixIndex)]) || listVirtualEstimatedHeightV2 || 0;
     }
