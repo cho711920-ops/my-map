@@ -359,7 +359,8 @@ test('v182 grouped building duplicates retain exact filtered originals across de
     await expect(duplicate).toHaveClass(/\bunified-expand-btn-v8\b/);
     await expect(duplicate).toHaveAttribute('data-shimmer-observed-v812','1');
     await expect(duplicate).toHaveClass(/\bduplicate-shimmer-visible-v812\b/);
-    expect(await duplicate.evaluate(button=>getComputedStyle(button).backgroundColor)).toBe('rgb(240, 250, 245)');
+    // The sale row now uses the same pale blue duplicate control as the lease row.
+    await expect(duplicate).toHaveCSS('background-color','rgb(234, 243, 255)');
     if(!isMobile)expect(await duplicate.evaluate(button=>getComputedStyle(button,'::after').animationName)).toBe('duplicate-button-shimmer-v812');
     const excluded=await page.evaluate(id=>{const item=visibleListItems.find(row=>row.propertyId===id);return [
       {...item,queryRowV152:true,queryMatchedOriginalCountV152:1},
