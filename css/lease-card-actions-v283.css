@@ -139,6 +139,17 @@ html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v2
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .lease-rent-line-v284 {
   display:flex; align-items:center; min-height:34px; max-width:100%;
 }
+/* On phones the main wrapper uses display:contents. Anchor the favorite
+   inside the card, next to the price, leaving the full address row intact. */
+html.js-phone-app-v2 #sidebar #list .item.lease-actions-card-v283 .standard-card-grid-v661:has(.phone-card-favorite-v2) {
+  position:relative;
+}
+html.js-phone-app-v2 #sidebar #list .item.lease-actions-card-v283 .phone-card-favorite-v2 {
+  grid-area:2 / 2; inset:0 0 auto auto; position:absolute;
+}
+html.js-phone-app-v2 #sidebar #list .item.lease-actions-card-v283[data-property-id] .standard-card-grid-v661:has(.phone-card-favorite-v2) .lease-rent-line-v284 {
+  min-height:44px; max-width:calc(100% - 46px);
+}
 html[data-listing-trade-mode="lease"] #sidebar #list .item.lease-actions-card-v283[data-property-id] .price-main {
   max-width:100%; white-space:normal!important; overflow-wrap:anywhere; background:transparent!important;
 }

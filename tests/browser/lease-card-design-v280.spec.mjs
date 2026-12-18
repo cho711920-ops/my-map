@@ -160,6 +160,14 @@ test('portrait list tools never cover the first checkbox or hide selection actio
     await expect.poll(async()=> (await check.boundingBox()).y - await toolbarBottom()).toBeGreaterThanOrEqual(-1);
     await check.check();
     await expect(bar.locator(':scope > button:visible')).toHaveText(['찜하기','선택인쇄','선택병합','계약완료','일괄']);
+    if(isMobile&&mode==='lease'){
+      const favorite=page.locator('#list .item').first().locator('.phone-card-favorite-v2');
+      await expect(favorite).toBeInViewport({ratio:1});
+      expect(await favorite.evaluate(button=>{
+        const card=button.closest('.item').getBoundingClientRect(),rect=button.getBoundingClientRect();
+        return rect.left>=card.left&&rect.right<=card.right&&rect.top>=card.top&&rect.bottom<=card.bottom;
+      })).toBe(true);
+    }
     await expect(bar).toBeInViewport({ratio:1});
     const box=await bar.boundingBox();
     expect(box.y).toBeGreaterThanOrEqual((await toolbarBottom())-1);
