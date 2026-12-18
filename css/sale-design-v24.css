@@ -236,3 +236,133 @@ html:is([data-listing-trade-mode="building_sale"],[data-listing-trade-mode="land
     padding-top: 2px !important; margin-top: 2px !important;
   }
 }
+
+/* Photo-first sale cards. Scope the layout above the older mobile and
+   desktop overrides without overriding selection or transaction colours. */
+@layer saleCard356 {
+  #list .sale-photo-card-v356 {
+    display:block!important; padding:8px!important; border-radius:12px!important;
+    container-type:inline-size; line-height:1.35; min-width:0;
+  }
+  .sale-photo-card-v356 .item-card-grid-v650 {
+    display:grid!important; grid-template-columns:clamp(76px,22%,106px) minmax(0,1fr)!important;
+    grid-template-rows:auto!important; align-items:stretch!important; gap:10px!important;
+    padding:0!important; margin:0!important; min-height:0!important;
+  }
+  .sale-photo-v356 { display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .sale-photo-v356 .unified-thumb-v8 {
+    position:relative!important; inset:auto!important; display:flex!important; align-items:center; justify-content:center;
+    width:100%!important; max-width:none!important; min-width:0!important; height:auto!important;
+    min-height:75px!important; max-height:115px!important; flex:1 1 auto!important;
+    margin:0!important; border-radius:9px!important; overflow:hidden!important;
+  }
+  .sale-photo-v356 .unified-thumb-v8 img { position:absolute!important; inset:0!important; width:100%!important; height:100%!important; object-fit:cover!important; }
+  .sale-tools-v356 { display:flex; gap:3px; }
+  .sale-tools-v356 button {
+    display:flex!important; justify-content:center; align-items:center; min-width:0!important;
+    flex:1 1 auto!important; width:auto!important; height:26px!important; min-height:26px!important;
+    padding:0 1px!important; border:1px solid #dbe4ef!important; border-radius:7px!important;
+    background:#fff!important; color:#385574!important; font-weight:600!important; line-height:1.15!important; font-size:11px!important; white-space:normal!important;
+  }
+  .sale-photo-card-v356 .item-compact-main-v650 {
+    display:flex!important; flex-direction:column!important; justify-content:space-evenly!important;
+    align-items:stretch!important; width:100%!important; min-width:0!important; min-height:0!important;
+    gap:3px!important; margin:0!important; padding:0!important; overflow:visible!important;
+  }
+  .sale-photo-card-v356 :is(.item-compact-head-v650,.item-compact-price-v650,.sale-identity-v356,.sale-list-metrics-v16,.sale-card-facts-v2) {
+    position:static!important; display:flex!important; flex-wrap:wrap!important; justify-content:flex-start!important;
+    align-items:center!important; gap:3px 9px!important; height:auto!important; min-height:0!important;
+    margin:0!important; padding:0!important; width:100%!important; min-width:0!important;
+    background:none!important; border:0!important; white-space:normal!important; overflow:visible!important;
+    line-height:1.35!important; font-size:12px!important; color:#47617b!important;
+  }
+  .sale-photo-card-v356 .item-compact-main-v650 > * { order:0!important; flex-direction:row!important; }
+  .sale-photo-card-v356 .item-compact-head-v650 { gap:3px 6px!important; text-align:left!important; }
+  .sale-photo-card-v356 .item-compact-head-v650 > * { order:0!important; }
+  .sale-photo-card-v356 .sale-identity-v356 .land-use-badge-v1 { max-width:100%!important; white-space:normal!important; }
+  .sale-photo-card-v356 .item-head-select-v650 {
+    display:flex!important; position:static!important; align-items:center!important; width:20px!important; flex:0 0 20px!important;
+    min-width:0!important; margin:0!important; padding:0!important; height:22px!important;
+  }
+  .sale-photo-card-v356 .action-select-check { width:18px!important; height:18px!important; margin:0!important; }
+  .sale-photo-card-v356 .item-address-room-v650 { display:block!important; width:auto!important; flex:1 1 auto!important; min-width:0!important; }
+  .sale-photo-card-v356 .item-address-text {
+    display:block!important; max-width:100%!important; flex:none!important; width:auto!important; text-align:left!important;
+    color:#122f4b!important; font-size:16px!important; font-weight:750!important; line-height:1.3!important;
+    white-space:normal!important; overflow-wrap:anywhere!important; word-break:keep-all!important;
+  }
+  .sale-photo-card-v356 :is(.phone-card-favorite-v2,.item-list-add-btn.favorite) {
+    position:static!important; display:flex!important; align-items:center; justify-content:center; margin:0 0 0 auto!important;
+    flex:0 0 28px!important; width:28px!important; height:26px!important; min-width:0!important; min-height:0!important;
+    background:none!important; padding:0!important; border:0!important; box-shadow:none!important;
+    color:#476583!important; font-size:0!important;
+  }
+  .sale-photo-card-v356 :is(.phone-card-favorite-v2,.item-list-add-btn.favorite)::before { content:'♡'!important; font-size:21px!important; line-height:1!important; }
+  .sale-photo-card-v356 :is(.phone-card-favorite-v2.saved,.item-list-add-btn.saved-v261)::before { content:'♥'!important; color:#de365b!important; }
+  .sale-photo-card-v356 .phone-card-favorite-v2 span { display:none!important; }
+  .sale-photo-card-v356 .item-compact-price-v650 { justify-content:space-between!important; gap:1px 6px!important; }
+  .sale-photo-card-v356 .item-price-values-v652 { display:flex!important; flex:0 1 auto!important; width:auto!important; min-width:0!important; margin:0!important; }
+  .sale-photo-card-v356 .listing-sale-price-v1 { font-size:23px!important; color:#085fc7!important; font-weight:800!important; letter-spacing:-.6px!important; line-height:1.25!important; white-space:normal!important; overflow-wrap:anywhere; }
+  .sale-photo-card-v356 .sale-headline-v356 {
+    display:inline-flex!important; align-items:baseline; gap:4px; border:0!important; background:transparent!important;
+    min-height:26px!important; height:auto!important; width:auto!important; margin:0 0 0 auto!important;
+    padding:0 1px!important; color:#405975!important; font-size:12px!important; cursor:pointer; flex-wrap:wrap;
+  }
+  .sale-headline-v356 b { color:#007362!important; font-size:21px!important; font-weight:760!important; letter-spacing:-.4px; }
+  .sale-headline-v356.unavailable b { color:#5b6c7d!important; font-size:14px!important; }
+  .sale-photo-card-v356 .sale-identity-v356 { gap:2px 6px!important; text-align:left!important; }
+  .sale-photo-card-v356 .sale-identity-v356 > * {
+    display:inline-flex!important; order:0!important; max-width:100%!important; min-width:0!important; flex:0 1 auto!important;
+    width:auto!important; height:auto!important; margin:0!important; font-size:12px!important; line-height:1.35!important;
+    white-space:normal!important; overflow-wrap:anywhere; word-break:keep-all;
+  }
+  .sale-photo-card-v356 .sale-identity-v356 .item-building-name { font-weight:650!important; color:#253f5b!important; }
+  .sale-photo-card-v356 :is(.sale-list-metrics-v16,.sale-card-facts-v2) > :is(div,span) {
+    display:inline-flex!important; flex-wrap:wrap!important; align-items:baseline!important; gap:2px 4px!important;
+    flex:0 1 auto!important; padding:0!important; margin:0!important; background:none!important; border:none!important;
+    min-width:0!important; width:auto!important; white-space:normal!important; overflow-wrap:anywhere;
+  }
+  .sale-photo-card-v356 :is(.sale-list-metrics-v16,.sale-card-facts-v2) :is(dt,dd,span,b) {
+    margin:0!important; padding:0!important; font-size:12px!important; line-height:1.32!important; color:#485f79!important;
+    white-space:normal!important; overflow-wrap:anywhere; word-break:keep-all;
+  }
+  .sale-photo-card-v356 :is(.sale-list-metrics-v16,.sale-card-facts-v2) :is(dd,b,dd span) { color:#153352!important; font-weight:700!important; font-size:13px!important; }
+  .sale-photo-card-v356 .sale-list-metrics-v16 small { display:none!important; }
+  .sale-photo-card-v356 .land-facts-v93 .unavailable { display:none!important; }
+  .sale-photo-card-v356 .land-facts-v93:not(:has(div:not(.unavailable))) .unavailable:first-child { display:flex!important; }
+  .sale-photo-card-v356 .item-action-row {
+    display:grid!important; grid-template-columns:1.08fr 1.1fr 1.1fr 1.55fr .9fr .96fr 1fr!important;
+    grid-template-rows:auto!important; align-items:stretch!important; gap:4px!important;
+    width:100%!important; min-width:0!important; height:auto!important; min-height:0!important;
+    border:0!important; padding:0!important; margin:7px 0 0!important; background:transparent!important;
+  }
+  .sale-photo-card-v356 .item-action-left { display:contents!important; }
+  .sale-photo-card-v356 .item-action-row button {
+    position:relative!important; inset:auto!important; display:flex!important; align-items:center!important; justify-content:center!important;
+    grid-area:auto!important; order:0!important; padding:2px!important; width:100%!important; min-width:0!important;
+    min-height:34px!important; height:auto!important; margin:0!important; border-radius:9px!important;
+    font-size:12px!important; font-weight:650!important; line-height:1.25!important; letter-spacing:-.3px!important;
+    white-space:normal!important; word-break:keep-all; overflow-wrap:anywhere; cursor:pointer;
+  }
+  .sale-photo-card-v356 .item-action-row button:not(.transaction-check-button-v8135,.item-contact-button-v654) { border:0!important; box-shadow:none!important; }
+  .sale-photo-card-v356 .item-action-row button:not(.transaction-check-button-v8135,.unified-expand-btn-v8,.item-contact-button-v654,.has-files,.lease-state-button-v283) { background-color:#edf3f8!important; color:#344f6a!important; }
+  .sale-photo-card-v356 .item-action-row .lease-state-button-v283 { color:#805613!important; background:#fff6e4!important; }
+  .sale-photo-card-v356 .lease-state-button-v283[data-state-v283="확인"] { background:#e8f7ef!important; color:#126445!important; }
+  .sale-photo-card-v356 .lease-state-button-v283[data-state-v283="보류"] { background:#ffdbaa!important; color:#713c0a!important; }
+  .sale-photo-card-v356 .item-action-row button.item-memo-toggle.on:enabled { color:#075cac!important; background-color:#deedff!important; }
+  .sale-photo-card-v356 .item-action-row button:disabled { opacity:.72!important; cursor:default; }
+  .sale-photo-card-v356 .item-action-icon-v662 { display:none!important; }
+  .sale-photo-card-v356 :is(.item-action-text-v280,.item-action-text-v661,.item-memo-label-v728) { display:inline!important; margin:0!important; color:inherit!important; font-size:inherit!important; }
+  .sale-photo-card-v356 button:focus-visible { outline:2px solid #1261bd!important; outline-offset:1px!important; }
+  .sale-photo-card-v356 button:enabled:hover { filter:brightness(.965); }
+  .sale-photo-card-v356 button:enabled:is(:active,.lease-action-pressed-v283) { transform:translateY(1px) scale(.97)!important; filter:brightness(.91)!important; }
+  @container (max-width:420px) {
+    .sale-photo-card-v356 .item-action-row { gap:3px!important; }
+    .sale-photo-card-v356 .item-action-row button { min-height:42px!important; font-size:11px!important; padding:1px!important; }
+    .sale-photo-card-v356 .listing-sale-price-v1 { font-size:20px!important; }
+    .sale-photo-card-v356 .sale-headline-v356 b { font-size:18px!important; }
+    .sale-photo-card-v356 .sale-headline-v356 span { font-size:11px!important; }
+    .sale-photo-card-v356 .item-address-text { font-size:14px!important; }
+    .sale-photo-card-v356 .sale-tools-v356 button { min-height:32px!important; }
+  }
+}

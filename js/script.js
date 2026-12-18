@@ -107,11 +107,7 @@
   function list(root){
     if(!root)return;checkPaint(root);root.querySelectorAll('.item').forEach(function(card){
       var main=card.querySelector('.item-compact-main-v650'),address=card.querySelector('.item-address-room-v650');
-      if(main&&address&&card.classList.contains('listing-sale-card-v1')){
-        if(address.parentElement!==main)main.append(address);
-        var metrics=card.querySelector('.sale-list-metrics-v16,.sale-list-missing-v16');
-        if(metrics&&metrics.parentElement!==main)main.append(metrics);
-      }else if(main&&address){
+      if(main&&address&&!card.classList.contains('listing-sale-card-v1')){
         var head=main.querySelector('.item-compact-head-v650'),price=main.querySelector('.item-compact-price-v650'),name=head?.querySelector('.item-building-name');
         if(head&&price&&global.innerWidth>=769&&!global.isPhoneListingV2?.()){
           if(address.parentElement!==main&&!card.classList.contains('lease-card-v280'))main.append(address);
@@ -2244,13 +2240,16 @@ function syncReusableSaleFactsV60(card, item) {
   var ui = window.JSListingTradeV1;
   if (!ui || !ui.isSale(item) || !card.classList.contains("listing-sale-card-v1")) return;
   var holder = document.createElement("div");
-  holder.innerHTML = ui.saleCardFactsHtml(item, true);
+  holder.innerHTML = ui.saleHeadlineHtml(item) + ui.saleCardFactsHtml(item, true, true);
+  var headline = holder.firstElementChild, oldHeadline = card.querySelector('.sale-headline-v356');
+  if (oldHeadline && oldHeadline.outerHTML !== headline.outerHTML) oldHeadline.replaceWith(headline);
+  else headline.remove();
   var next = holder.firstElementChild;
-  var previous = card.querySelector(":scope > .sale-card-facts-v2");
+  var previous = card.querySelector(".sale-card-facts-v2");
   if ((previous ? previous.outerHTML : "") === (next ? next.outerHTML : "")) return;
   if (previous && next) previous.replaceWith(next);
   else if (previous) previous.remove();
-  else if (next) card.insertBefore(next, card.querySelector(":scope > .item-compact-actions-v650"));
+  else if (next) card.querySelector(".item-compact-main-v650").append(next);
   // The table view shares these exact financial values. Keep the existing card,
   // actions, memo editor and checkbox instead of rebuilding the whole list.
   var row = card.querySelector(":scope > .sale-table-row-v10");
@@ -5922,7 +5921,8 @@ function addListItem(item, appendTarget) {
         'onclick="event.stopPropagation(); toggleItemMemo(\'' + encodedMemoKeyV104 + '\', this)">' +
         '<span class="item-memo-label-v728">' + (memoOpen ? '메모 ▲' : '메모 ▼') + '</span>' +
         '</button>';
-    if(buildingSaleV1&&window.JSUnifiedListingsV8&&window.JSUnifiedListingsV8.attachmentButtonHtml)memoToggleButton=window.JSUnifiedListingsV8.attachmentButtonHtml(item)+memoToggleButton;
+    var attachmentV356 = saleCardV1 && (window.JSUnifiedListingsV8?.attachmentButtonHtml?.(item) ||
+        '<button type="button" class="attachment-entry-v181" disabled title="원장 연결 후 첨부 가능">첨부</button>');
     var memoPanel = memoOpen ? buildMemoPanelMarkupV655(memoReadV227||item) : "";
     var navButtonV721 = '<button type="button" class="item-nav-btn" title="카카오내비" aria-label="카카오내비" ' +
         'onclick="event.stopPropagation(); openKakaoNavigation(\'' + encodedKey + '\')"><span class="item-action-text-v661">내비</span>' + buildCardActionIconV662('navigation') + '</button>';
@@ -5940,7 +5940,7 @@ function addListItem(item, appendTarget) {
     if (saleCardV1)
         editButtonV721 = editButtonV721.replace(/임대조건 수정/g, "매매정보 수정");
     var regularActionButtonsV721 = saleCardV1
-        ? actionContactButtonV654 + navButtonV721 + roadviewButtonV721 + registerButtonV721 + favoriteButtonV721 + editButtonV721 + sourceLinkButton
+        ? actionContactButtonV654 + roadviewButtonV721 + sourceLinkButton + editButtonV721 + attachmentV356
         : actionContactButtonV654 + roadviewButtonV721 + editButtonV721 + sourceLinkButton;
     var standardActionsV721 = "" + '<div class="item-action-left">' + regularActionButtonsV721 + '</div>' + memoToggleButton;
     div.setAttribute("data-listing-key", item.key);
@@ -6015,37 +6015,32 @@ function addListItem(item, appendTarget) {
             '</div>' +
             '</div>' +
             memoPanel;
-    if (buildingSaleV1) {
-        div.classList.add("listing-building-card-v5");
-        div.innerHTML = '<div class="sale-card-heading-v5">' + selectionControlV1 +
-            '<span class="sale-card-category-v5">' + escapeHtml(displayType || "건물매매") + '</span>' + doneLabel +
-            '<div class="sale-card-meta-v5"><span class="sale-card-source-v14">' + escapeHtml(item.source || "출처 미제공") + '</span>' +
-            (cachedBuildingBadgeV6519 && cachedBuildingBadgeV6519.year ? '<span class="item-building-year-v650' + cachedBuildingYearClassV6519 + '">' + escapeHtml(cachedBuildingYearTextV6519) + '</span>' : '') +
-            buildListElevatorIconV843(item) + sourceLabel + '</div>' + favoriteHeaderButtonV661 + '</div>' +
-            '<div class="item-card-grid-v650 standard-card-grid-v661">' + unifiedCardPartsV8.thumbnail +
+    if (saleCardV1) {
+        div.classList.add("sale-photo-card-v356", landCardV4 ? "listing-land-card-v4" : "listing-building-card-v5");
+        var nameV356 = String(window.JSBuildingRegistryV164?.displayName(item) || item.name || "").trim();
+        var categoryV356 = landCardV4 ? "토지매매" : (displayType || "건물매매");
+        var titleV356 = nameV356 && nameV356 !== item.address ? nameV356 : categoryV356;
+        var typeV356 = landCardV4
+            ? '<span class="item-room-badge land-use-badge-v1">' + escapeHtml(landUseLabelV1) + '</span>'
+            : window.JSListingTradeV1.buildingSaleTargetHtmlV203(item);
+        var yearV356 = !landCardV4 && cachedBuildingBadgeV6519?.year
+            ? '<span class="item-building-year-v650' + cachedBuildingYearClassV6519 + '">' + escapeHtml(cachedBuildingYearTextV6519) + '</span>' : '';
+        div.innerHTML = '<div class="item-card-grid-v650 standard-card-grid-v661">' +
+            '<div class="sale-photo-v356">' + unifiedCardPartsV8.thumbnail +
+            '<div class="sale-tools-v356">' + navButtonV721 + registerButtonV721 + '</div></div>' +
             '<div class="item-compact-main-v650 standard-card-main-v661">' +
-            '<div class="item-compact-head-v650"><span class="item-building-name">' + escapeHtml(window.JSBuildingRegistryV164?.displayName(item) || item.name || "매매 매물") + '</span>' +
-            '<span class="item-address-room-v650"><span class="item-address-text">' + escapeHtml(item.address || "주소 미제공") + '</span>' + window.JSListingTradeV1.buildingSaleTargetHtmlV203(item) + '</span></div>' +
-            '<div class="price-line item-compact-price-v650"><span class="item-price-values-v652"><span class="price-main listing-sale-price-v1"><b>매매</b> ' + escapeHtml(salePriceDisplayV1) + '</span></span>' + window.JSListingTradeV1.saleListMetricsHtml(item) + '</div></div></div>' +
-            window.JSListingTradeV1.saleCardFactsHtml(item, true) +
-            '<div class="item-action-row item-compact-actions-v650">' + standardActionsV721 + '</div>' + memoPanel;
-    }
-    if (landCardV4) {
-        div.classList.add("listing-land-card-v4");
-        var landNameV4 = String(window.JSBuildingRegistryV164?.displayName(item) || item.name || "").trim();
-        var landTitleV4 = landNameV4 && landNameV4 !== item.address ? landNameV4 : "토지 매물";
-        div.innerHTML = '<div class="land-card-heading-v4">' + selectionControlV1 +
-            '<span class="land-card-category-v4">토지매매</span>' +
-            '<span class="item-room-badge land-use-badge-v1">' + escapeHtml(landUseLabelV1) + '</span>' + doneLabel +
-            '<div class="land-card-meta-v4"><span>' + escapeHtml(item.source || "출처 미제공") + '</span>' + sourceLabel + '</div>' + favoriteHeaderButtonV661 + '</div>' +
-            '<div class="item-card-grid-v650 standard-card-grid-v661">' + unifiedCardPartsV8.thumbnail +
-            '<div class="item-compact-main-v650 standard-card-main-v661">' +
-            '<div class="item-compact-head-v650"><span class="item-building-name" title="' + escapeHtml(landTitleV4) + '">' + escapeHtml(landTitleV4) + '</span>' +
-            '<span class="item-address-room-v650"><span class="item-address-text">' + escapeHtml(item.address || "주소 미제공") + '</span></span></div>' +
-            '<div class="price-line item-compact-price-v650"><span class="item-price-values-v652"><span class="price-main listing-sale-price-v1"><b>매매</b> ' + escapeHtml(salePriceDisplayV1) + '</span></span>' +
-            window.JSListingTradeV1.saleListMetricsHtml(item) + '</div></div></div>' +
-            window.JSListingTradeV1.saleCardFactsHtml(item, true) +
-            '<div class="item-action-row item-compact-actions-v650">' + standardActionsV721 + '</div>' + memoPanel;
+            '<div class="item-compact-head-v650 ' + (landCardV4 ? '' : 'sale-card-heading-v5') + '">' +
+            selectionControlV1 + '<span class="item-address-room-v650"><span class="item-address-text" title="' + escapeHtml(item.address || "주소 미제공") + '">' +
+            escapeHtml(item.address || "주소 미제공") + '</span></span>' + doneLabel + (favoriteHeaderButtonV661 || favoriteButtonV721) + '</div>' +
+            '<div class="price-line item-compact-price-v650"><span class="item-price-values-v652"><span class="price-main listing-sale-price-v1">' +
+            escapeHtml(salePriceDisplayV1) + '</span></span>' + window.JSListingTradeV1.saleHeadlineHtml(item) + '</div>' +
+            '<div class="sale-identity-v356' + (landCardV4 ? ' land-card-heading-v4' : '') + '"><span class="item-building-name" title="' + escapeHtml(titleV356) + '">' + escapeHtml(titleV356) + '</span>' +
+            (categoryV356 !== titleV356 && !landCardV4 ? '<span class="sale-card-category-v5">' + escapeHtml(categoryV356) + '</span>' : '') +
+            typeV356 + yearV356 + (landCardV4 ? '' : buildListElevatorIconV843(item)) +
+            '<span class="sale-card-source-v14">' + escapeHtml(item.source || "출처 미제공") + '</span></div>' +
+            window.JSListingTradeV1.saleListMetricsHtml(item) + window.JSListingTradeV1.saleCardFactsHtml(item, true, true) +
+            '</div></div><div class="item-action-row item-compact-actions-v650">' + standardActionsV721 + '</div>' + memoPanel;
+        window.JSLeaseCardActionsV283?.decorate(div,item);
     }
     if (reusedThumbnailV112) {
         var imagePlaceholderV112 = div.querySelector("[data-list-thumbnail-reuse-v112]");

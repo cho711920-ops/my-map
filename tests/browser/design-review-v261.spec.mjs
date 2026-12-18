@@ -22,7 +22,7 @@ test('v261 list reading order and grouped lease facts are visible while the same
     await expect.poll(()=>image.evaluate(img=>img.complete&&img.naturalWidth===960)).toBe(true);
     if(mode!=='lease'){
       const geometry=await card.evaluate(card=>{const box=selector=>{const r=card.querySelector(selector).getBoundingClientRect();return {top:r.top,bottom:r.bottom};};return {price:box('.price-main'),address:box('.item-address-room-v650'),area:box('.sale-list-metrics-v16')};});
-      expect(geometry.address.top).toBeGreaterThanOrEqual(geometry.price.bottom-1);expect(geometry.area.top).toBeGreaterThanOrEqual(geometry.address.bottom-1);
+      expect(geometry.price.top).toBeGreaterThanOrEqual(geometry.address.bottom-1);expect(geometry.area.top).toBeGreaterThanOrEqual(geometry.price.bottom-1);
     }else{
       const room=card.locator('.item-address-room-v650');await expect(room.locator('.price-area')).toHaveCount(0);await expect(room.locator('.item-room-badge')).toBeVisible();await expect(card.locator('.item-price-values-v652 .price-area')).toBeVisible();
       expect(await card.locator('.item-price-values-v652').evaluate(el=>[...el.querySelectorAll('.price-main,.price-area,.price-fee,.price-premium')].map(node=>node.className))).toEqual(['price-main','price-area','price-fee','price-premium']);

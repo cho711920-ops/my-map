@@ -202,15 +202,35 @@ test('v196 lease memo stays visible and clickable in portrait and landscape with
  await page.waitForTimeout(200);expect(f.badgeIds).toEqual([]);expect(f.fileReads).toEqual([]);expect(f.writes).toEqual([]);expect(f.files).toEqual([legacy]);
 });
 
-test('v196 only building sale exposes attachment entries in cards and details without changing land memo markup',async({page,context,isMobile})=>{
+test('v356 both sale markets expose attachment entries in cards and details while lease stays memo-only',async({page,context,isMobile})=>{
  const f=await setup(page,context,isMobile,{market:'lease'});
  for(const [mode,id]of [['lease','FIXTURE-LEASE-1'],['land_sale','FIXTURE-LAND'],['building_sale','FIXTURE-BUILDING']]){
   await page.evaluate(([mode,id])=>{JSListingTradeV1.setMode(mode);JSMapListPanelV1.open();showList(allItems.filter(i=>i.propertyId===id));},[mode,id]);
-  const card=page.locator('#list .item[data-property-id="'+id+'"]');if(mode!=='land_sale')await expect(card.getByRole('button',{name:/메모 열기/})).toBeVisible();else await expect(card.locator('.item-memo-toggle')).toHaveCount(1);
-  await expect(card.getByRole('button',{name:/첨부자료 열기/})).toHaveCount(mode==='building_sale'?1:0);
+  const card=page.locator('#list .item[data-property-id="'+id+'"]');await expect(card.getByRole('button',{name:/메모 열기/})).toBeVisible();
+  await expect(card.getByRole('button',{name:/첨부자료 열기/})).toHaveCount(mode==='lease'?0:1);
   await card.locator('.item-building-name').click();const drawer=page.locator('#unifiedDetailDrawerV8');await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole('button',{name:/첨부자료 열기/})).toHaveCount(mode==='building_sale'?1:0);
+  await expect(drawer.getByRole('button',{name:/첨부자료 열기/})).toHaveCount(mode==='lease'?0:1);
   await drawer.getByRole('button',{name:'상세매물보기 닫기',exact:true}).click();await expect(drawer).not.toBeVisible();
  }
- await page.waitForTimeout(200);expect(f.badgeIds.length).toBeGreaterThan(0);expect(f.badgeIds.every(id=>id==='FIXTURE-BUILDING')).toBe(true);expect(f.writes).toEqual([]);
+ await expect.poll(()=>[...new Set(f.badgeIds)].sort()).toEqual(['FIXTURE-BUILDING','FIXTURE-LAND']);expect(f.writes).toEqual([]);
+});
+
+test('v356 land attachment upload stays on the exact parcel and is visible from its details only to the same account',async({page,context,isMobile})=>{
+ const f=await setup(page,context,isMobile,{market:'lease'}),id='FIXTURE-LAND';
+ await page.evaluate(id=>{JSListingTradeV1.setMode('land_sale');JSMapListPanelV1.open();showList(allItems.filter(i=>i.propertyId===id));},id);
+ const entry=button(page,id),modal=page.locator('#listingAttachmentsDialogV181');
+ await expect(entry).toHaveAttribute('data-attachment-market-v196','land_sale');
+ await entry.click();
+ await expect(modal.locator('[data-add]')).toBeEnabled();
+ await upload(page,'토지자료.png');
+ expect(f.writes).toHaveLength(1);expect(f.writes[0]).toMatchObject({propertyId:id,account:email});
+ await expect(entry).toHaveClass(/has-files/);
+ await modal.locator('[data-close]').click();
+ await page.locator('#list .item[data-property-id="FIXTURE-LAND"] .item-building-name').click();
+ const drawer=page.locator('#unifiedDetailDrawerV8');
+ await drawer.getByRole('button',{name:/^첨부자료 열기/}).click();
+ await expect(modal).toContainText('토지자료.png');
+ await page.evaluate(()=>{window.JSAuthenticatedAccountEmail='other@example.invalid';dispatchEvent(new Event('js-auth-restored'));});
+ await expect(modal).not.toBeVisible();await expect(page.locator('[data-listing-attachment-v181].has-files')).toHaveCount(0);
+ expect(f.writes).toHaveLength(1);expect(f.fileReads).toEqual([]);
 });

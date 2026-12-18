@@ -42,7 +42,7 @@ for(const cached of [false,true])test('v256 unit rent is consistent in list and 
     JSUnifiedListingsV8.attach(allItems,{ok:true,groups:{UNIT256:__v256Originals}});JSListingTradeV1.setMode('building_sale');applyFilter();
   },{ad,summary});
   if(isMobile)await page.locator('[data-mobile-view="list"]').click();
-  const facts=page.locator('#list .sale-card-facts-v2');await expect(facts).toContainText('604만원',{timeout:1000});expect(Date.now()-started).toBeLessThan(1000);await expect(facts).toContainText('17.30%');await expect(facts).not.toContainText('6,040,000');await expect(facts).not.toContainText('숫자·설명 불일치');
+  const facts=page.locator('#list .sale-card-facts-v2');await expect(facts).toContainText('604만원',{timeout:1000});expect(Date.now()-started).toBeLessThan(1000);await expect(page.locator('#list .sale-headline-v356')).toContainText('17.30%');await expect(facts).not.toContainText('6,040,000');await expect(facts).not.toContainText('숫자·설명 불일치');
   await page.route('**/api/data?**',async route=>{const u=new URL(route.request().url());if(u.searchParams.get('action')!=='unifiedListingDetail')return route.fallback();return route.fulfill({json:{ok:true,originals:await page.evaluate(()=>__v256Originals)}});});
   await page.locator('#list .item[data-property-id="UNIT256"] .item-building-name').click();const drawer=page.locator('#unifiedDetailDrawerV8');await expect(drawer).toBeVisible();await expect(drawer.locator('.building-money-grid-v183')).toContainText('604만원');await expect(drawer.locator('.building-money-grid-v183')).not.toContainText('6,040,000');
   const image=drawer.locator('.unified-detail-hero-v8 img');await expect.poll(()=>image.evaluate(img=>img.complete&&img.naturalWidth>0),{timeout:1000}).toBe(true);expect(writes).toBe(0);

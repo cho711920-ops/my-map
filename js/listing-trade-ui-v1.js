@@ -472,6 +472,27 @@
     });
     return fields.length ? '<div class="building-unit-prices-v5" title="각 단가는 건물 총매매가를 해당 광고면적으로 나눈 비교 지표입니다. 토지만의 가격이 아닙니다.">'+fields.join('')+'</div>' : '';
   }
+  // Card and detail use the same source and distinguish an unknown from zero.
+  function saleHeadlineHtml(item) {
+    var land = normalizedSaleCategory(item) === 'land';
+    var amount = land ? global.JSSaleWorkbenchV1?.unitPrice(item) : saleYield(item);
+    var label = land ? '평당가' : '단순 연 수익률';
+    var explanation = land ? '매매가 ÷ 광고 토지면적(평). 지적공부 면적과 다를 수 있습니다.' : yieldExplanation;
+    if (!land && amount == null) {
+      var advertised = nonnegative(saleSummary(item).advertisedYield);
+      if (advertised != null) {
+        label = '광고 연 수익률';
+        amount = advertised;
+        explanation = '광고에 기재된 연 수익률입니다. 대출·이자 반영 등 계산 기준은 원문을 확인하세요.';
+      } else {
+        label = '수익률';
+        explanation = '매매가·임대보증금·월 임대수입을 확인해 주세요. 매매가가 보증금보다 커야 계산됩니다.';
+      }
+    }
+    var value = amount == null ? '미산정' : land ? amount.toLocaleString('ko-KR',{maximumFractionDigits:1}) + '만' : amount.toFixed(2) + '%';
+    return '<button type="button" class="sale-headline-v356' + (amount == null ? ' unavailable' : '') +
+      '" title="' + escapeHtml(explanation) + '" aria-haspopup="dialog"><span>' + label + '</span><b>' + value + '</b></button>';
+  }
   function saleListMetricsHtml(item) {
     if (!isSale(item)) return '';
     var land = normalizedSaleCategory(item) === 'land', d = saleSummary(item), price = nonnegative(displayPrice(item));
@@ -561,7 +582,7 @@
       (detail.descriptionText ? '<details class="listing-sale-description-v1"><summary>수집된 매매 상세설명 전체 보기</summary><div style="white-space:pre-wrap;overflow-wrap:anywhere">' + escape(detail.descriptionText) + '</div></details>' : '') : "";
   }
   // Presentation only. Keep facts tied to this original's price and source.
-  function saleCardFactsHtml(item, listCard) {
+  function saleCardFactsHtml(item, listCard, headline) {
     if (!isSale(item)) return "";
     if (listCard && normalizedSaleCategory(item) === 'land') return landFactsHtml(item, false);
     var d = saleSummary(item, ["totalDeposit", "monthlyIncome", "monthlyNetIncome", "statedMonthlyIncome", "loanAmount", "investmentAmount", "advertisedYield", "zoning", "roadAccess", "parcelShape", "buildingUse", "rentalReference", "rentalScenarios", "rentalBreakdown"]), land = normalizedSaleCategory(item) === "land", fields = [];
@@ -596,7 +617,7 @@
       money('광고 월수익 · 이자 차감', d.monthlyNetIncome);
       money('광고 월수익 · 기준 미확인', d.statedMonthlyIncome);
       money('실투자금', d.investmentAmount);
-      if (listCard) {
+      if (listCard && !headline) {
         var rate = saleYield(item), advertised = nonnegative(d.advertisedYield);
         if (rate != null) fields.push(['단순 연 수익률', rate.toFixed(2) + '%', yieldExplanation]);
         else if (advertised != null) fields.push(['광고 연 수익률 · 기준 확인', advertised.toFixed(2) + '%', '광고 기재 연 수익률입니다. 대출·이자 등 계산 기준은 원문 확인이 필요합니다.']);
@@ -707,6 +728,7 @@
     landCardMetricsHtml: landCardMetricsHtml,
     buildingUnitPricesHtml: buildingUnitPricesHtml,
     saleListMetricsHtml: saleListMetricsHtml,
+    saleHeadlineHtml: saleHeadlineHtml,
     landUseLabel: landUseLabel,
     isSale: isSale
   };

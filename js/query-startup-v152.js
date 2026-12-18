@@ -1402,8 +1402,9 @@
       if(event.target.closest?.('.item-memo-panel'))return;
       if(global.JSUnifiedListingsV8?.hasPendingMoveV225?.()){global.JSUnifiedListingsV8.handleCardClick(item,event);return;}
       if(event.target.closest?.('.item-action-select'))return;
-      if(event.target.closest?.('.lease-state-button-v283')){
-        if(!hasCurrentData()||controller?.snapshot()?.byId.get(String(item.propertyId))?.sourceSnapshotKey!==item.sourceSnapshotKey){event.preventDefault();event.stopImmediatePropagation();}
+      if(event.target.closest?.('.lease-state-button-v283, .attachment-entry-v181')){
+        var currentRow=controller?.snapshot()?.byId.get(String(item.propertyId));
+        if(!hasCurrentData()||!currentRow||currentRow.sourceSnapshotKey!==item.sourceSnapshotKey){event.preventDefault();event.stopImmediatePropagation();}
         return;
       }
       event.preventDefault();event.stopImmediatePropagation();

@@ -250,3 +250,55 @@ test('comparison tray follows map top-center without covering list and keeps com
   await tray.locator('[data-sale-clear]').click();await expect(tray).toBeHidden();
   expect(await page.evaluate(()=>JSON.stringify(allItems)===saleBusinessBeforeV5)).toBe(true);
 });
+
+for(const [market,id] of [['building_sale','FIXTURE-BUILDING'],['land_sale','FIXTURE-LAND']]){
+  test(market+' keeps seven live controls on a single row, preserves the selected id and explains the headline',async({page,isMobile},info)=>{
+    const writes=[];
+    await page.route('**/api/data',async route=>{
+      if(route.request().method()!=='POST')return route.fallback();
+      const body=route.request().postDataJSON();
+      if(body.action!=='updateProperty')return route.fallback();
+      writes.push(body);
+      return route.fulfill({json:{ok:true,persisted:true,queued:false,propertyId:body.key.propertyId,
+        updated:{...body.updated,holdReason:body.holdReason,holdNote:body.holdNote,holdNotePresent:!!body.holdNote}}});
+    });
+    await mode(page,isMobile,market);
+    const card=page.locator('#list .item[data-property-id="'+id+'"]');
+    const actions=card.locator('.item-action-row button');
+    await expect(actions).toHaveCount(7);
+    const controls=['lease-state-button-v283','item-contact-button-v654','item-roadview-btn','item-source-link-btn','item-edit-btn-v630','attachment-entry-v181','item-memo-toggle'];
+    for(const [i,cls] of controls.entries()){
+      await expect(actions.nth(i)).toHaveClass(new RegExp(cls));
+      await expect(actions.nth(i)).toBeVisible();
+    }
+    for(const width of isMobile?[320,360,390]:[1280,1794]){
+      await page.setViewportSize({width,height:844});
+      expect(await actions.evaluateAll(buttons=>{
+        const rects=buttons.map(b=>b.getBoundingClientRect()),card=buttons[0].closest('.item').getBoundingClientRect();
+        return rects.every((r,i)=>r.left>=card.left&&r.right<=card.right+1&&r.width>=30&&r.height>=32&&Math.abs(r.y-rects[0].y)<1&&(!i||r.x>=rects[i-1].right));
+      }),String(width)).toBe(true);
+    }
+    await expect(card.locator('.item-nav-btn')).toBeVisible();
+    await expect(card.locator('.item-building-register-btn')).toBeVisible();
+    await card.screenshot({path:info.outputPath(market+'-photo-card.png')});
+    await card.locator('.sale-headline-v356').click();
+    const dialog=page.locator('.lease-popup-v283');
+    await expect(dialog).toContainText(market==='building_sale'?/수익률/:/평당가/);
+    await dialog.getByRole('button',{name:'닫기'}).click();
+    await card.locator('.action-select-check').check();
+    await expect(card.locator('.action-select-check')).toBeChecked();
+    await actions.first().click();
+    await dialog.getByRole('button',{name:'보류',exact:true}).click();
+    await dialog.getByRole('button',{name:'기타',exact:true}).click();
+    await dialog.getByRole('textbox').fill('현장 재확인');
+    await dialog.getByRole('button',{name:'저장',exact:true}).click();
+    await expect(actions.first()).toHaveText('보류');
+    // As in lease mode, only a successfully saved target leaves the work selection.
+    await expect(card.locator('.action-select-check')).not.toBeChecked();
+    await expect.poll(()=>writes.length).toBe(1);
+    expect(writes[0]).toMatchObject({key:{propertyId:id},updated:{state:'보류'},holdReason:'other',holdNote:'현장 재확인'});
+    await expect(dialog).toHaveCount(0);
+    await actions.last().click();
+    await expect(card.locator('.item-memo-panel')).toBeVisible();
+  });
+}

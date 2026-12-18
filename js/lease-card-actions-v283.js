@@ -1,10 +1,11 @@
-/* Lease-only controls reuse the listing state and selection handlers. */
+/* Shared card actions. Bulk commands remain limited to the lease selection toolbar. */
 (function(global){
   'use strict';
   var currentDialog=null;
   var holdReasons=new Map([['phone','전화번호 확인필요'],['residential','주거용'],['other','기타']]);
   function account(){return String(global.JSAuthenticatedAccountEmail||'').trim().toLowerCase();}
-  function leaseMode(){return document.documentElement.getAttribute('data-listing-trade-mode')==='lease';}
+  function market(){return document.documentElement.getAttribute('data-listing-trade-mode');}
+  function cardMode(){return ['lease','building_sale','land_sale'].includes(market());}
   function close(){if(currentDialog?.open)currentDialog.close();}
   function popup(anchor,title,subtitle,keepOpen){
     close();
@@ -16,7 +17,8 @@
     dialog.setAttribute('aria-label',title);document.body.append(dialog);
     dismiss.addEventListener('click',function(){dialog.close();});
     dialog.addEventListener('click',function(event){if(event.target===dialog){var r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}});
-    var observer=new MutationObserver(function(){if(!leaseMode()||(!keepOpen&&!dialog.hasAttribute('aria-busy')&&!anchor.isConnected))dialog.close();});
+    var openedMarket=market();
+    var observer=new MutationObserver(function(){if(market()!==openedMarket||(!keepOpen&&!dialog.hasAttribute('aria-busy')&&!anchor.isConnected))dialog.close();});
     observer.observe(document.getElementById('list'),{childList:true,subtree:true});
     dialog.addEventListener('close',function(){observer.disconnect();if(currentDialog===dialog)currentDialog=null;dialog.remove();if(anchor.isConnected)anchor.focus({preventScroll:true});},{once:true});
     currentDialog=dialog;return dialog;
@@ -27,7 +29,7 @@
       var batch=ids.slice(offset,offset+50);
       var result=await global.JSDataAccessV6.read('listingHoldNotes',
         {ids:batch.join(','),expectedAccountEmail:who},{cache:'no-store'});
-      if(!result?.ok||!Array.isArray(result.items)||account()!==who||!leaseMode()){
+      if(!result?.ok||!Array.isArray(result.items)||account()!==who||!cardMode()){
         throw new Error('사유를 불러올 수 없습니다.');
       }
       result.items.forEach(function(row){
@@ -103,7 +105,7 @@
             var initial=subjects.length===1?originals.get(String(subjects[0].propertyId))||'':'';
             var bulkNotes=subjects.length>1?Array.from(originals.values()).filter(function(text){return text.trim();}).length:0;
             noteEditor(dialog,choices,initial,function(note){
-              if(account()!==who||!leaseMode())return false;
+              if(account()!==who||!cardMode())return false;
               return saveState('보류','other',{text:note,originals:originals});
             },showHoldReasons,function(){dialog.close();},bulkNotes);
           }
@@ -123,10 +125,11 @@
   }
   function openState(card,anchor){
     var item=card.__listItemV132,id=String(item?.propertyId||''),who=account();
-    if(!id||!leaseMode()||global.isDone?.(item))return;
+    var selectedMarket=market();
+    if(!id||!cardMode()||global.isDone?.(item)||global.JSListingTradeV1?.matchesItem?.(item,selectedMarket)===false)return;
     var subtitle=card.querySelector('.item-address-text')?.textContent||'선택 매물';
     chooseState(anchor,'매물 상태 변경',subtitle,[['확인','임장완료'],['보류','보류'],['미확인','미확인으로 변경']],function(state,holdReason,noteEdit){
-      if(!card.isConnected||card.inert||String(card.__listItemV132?.propertyId)!==id||account()!==who||!leaseMode())return;
+      if(!card.isConnected||card.inert||String(card.__listItemV132?.propertyId)!==id||account()!==who||market()!==selectedMarket)return;
       return global.markSelectedVerificationV160(state,[id],holdReason,noteEdit);
     },[item],global.listingHoldReasonV327(item));
   }
@@ -140,11 +143,11 @@
       .map(function(row){return String(row.propertyId||'').trim();}).filter(Boolean))).sort();
   }
   function openBulk(anchor){
-    if(!leaseMode()||anchor.closest('[hidden]'))return;
+    if(market()!=='lease'||anchor.closest('[hidden]'))return;
     var rows=bulkRows(),ids=bulkIds(rows),who=account(),generation=global.jsActionSelectionGenerationV162;
     if(!ids.length){global.alert('처리할 매물을 선택해 주세요.');return;}
     chooseState(anchor,'선택 매물 일괄 처리','처리 대상 '+ids.length+'개 매물',[['보류','보류'],['확인','임장완료']],function(state,holdReason,noteEdit){
-      if(!leaseMode()||account()!==who||!anchor.isConnected||anchor.closest('[hidden]')||
+      if(market()!=='lease'||account()!==who||!anchor.isConnected||anchor.closest('[hidden]')||
         global.jsActionSelectionGenerationV162!==generation||JSON.stringify(bulkIds())!==JSON.stringify(ids)){
         global.alert('매물 선택이 바뀌었습니다. 다시 선택해 주세요.');return;
       }
@@ -152,8 +155,8 @@
     },rows);
   }
   function openHoldNotes(anchor,items){
-    if(!leaseMode()||!account())return;
-    var who=account(),rows=new Map();
+    if(!cardMode()||!account())return;
+    var who=account(),rows=new Map(),origin=market();
     items.forEach(function(item){
       if(global.listingHoldNotePresentV333(item)&&item.propertyId)rows.set(String(item.propertyId),item);
     });
@@ -177,7 +180,7 @@
           content.replaceChildren(label);
           var editor=document.createElement('div');content.append(editor);
           noteEditor(dialog,editor,note,function(next){
-            if(account()!==who||!leaseMode()||!dialog.open)return false;
+            if(account()!==who||market()!==origin||!dialog.open)return false;
             return global.markSelectedVerificationV160('보류',[id],'other',{text:next,originals:new Map([[id,note]])});
           },function(){render(notes);},function(next){
             if(next)notes.set(id,next);else notes.delete(id);
@@ -198,8 +201,8 @@
   var addressClick=null,copyVersion=0,copyNoticeTimer=0;
   var pressedAction=null,pressTimer=0;
   function showActionPress(event){
-    if(!event.isTrusted||!leaseMode())return;
-    var button=event.target.closest?.('#list .lease-actions-card-v283 :is(.item-action-left > button, .item-action-row > .item-memo-toggle):enabled');
+    if(!event.isTrusted||!cardMode())return;
+    var button=event.target.closest?.('#list :is(.lease-actions-card-v283,.sale-photo-card-v356) :is(.item-action-left > button, .item-action-row > .item-memo-toggle):enabled');
     if(!button||button.closest('.item').inert)return;
     global.clearTimeout(pressTimer);
     pressedAction?.classList.remove('lease-action-pressed-v283');
@@ -242,8 +245,23 @@
     if(version===copyVersion&&stillCurrent())showCopyNotice(success?value+' 복사했습니다.':'주소 복사가 제한됐습니다. 브라우저의 클립보드 권한을 확인해 주세요.',success);
   }
   document.addEventListener('click',function(event){
-    var text=event.detail>0&&leaseMode()&&!global.JSUnifiedListingsV8?.hasPendingMoveV225?.()
-      ? event.target.closest?.('#list .lease-actions-card-v283 .item-address-text') : null;
+    var metric=event.target.closest?.('#list .sale-photo-card-v356 .sale-headline-v356');
+    if(metric&&!metric.closest('.item').inert&&!global.JSUnifiedListingsV8?.hasPendingMoveV225?.()){
+      event.preventDefault();event.stopImmediatePropagation();
+      var cardInfo=metric.closest('.item');
+      var info=popup(metric,metric.firstElementChild.textContent+' '+metric.lastElementChild.textContent,metric.title);
+      if(cardInfo.classList.contains('listing-building-card-v5')){
+        cardInfo.querySelectorAll('[data-sale-metric-v16] small').forEach(function(unit){
+          var line=document.createElement('p');
+          line.textContent=unit.closest('[data-sale-metric-v16]').dataset.saleMetricV16+' 기준 '+unit.textContent;
+          info.append(line);
+        });
+      }
+      info.showModal();
+      return;
+    }
+    var text=event.detail>0&&cardMode()&&!global.JSUnifiedListingsV8?.hasPendingMoveV225?.()
+      ? event.target.closest?.('#list :is(.lease-actions-card-v283,.sale-photo-card-v356) .item-address-text') : null;
     if(!text){clearAddressClick();showActionPress(event);return;}
     var card=text.closest('.item[data-property-id]'),value=shortParcel(card?.__listItemV132);
     if(!value||card.inert){clearAddressClick();return;}
@@ -253,7 +271,7 @@
     var previous=addressClick,isTouch=event.pointerType==='touch'||event.sourceCapabilities?.firesTouchEvents;
     clearAddressClick();
     var who=account(),id=card.dataset.propertyId,intent=global.jsQueryListIntentV152;
-    function stillCurrent(){return text.isConnected&&card.contains(text)&&!card.inert&&leaseMode()&&account()===who&&
+    function stillCurrent(){return text.isConnected&&card.contains(text)&&!card.inert&&cardMode()&&account()===who&&
       card.dataset.propertyId===id&&intent===global.jsQueryListIntentV152&&shortParcel(card.__listItemV132)===value;}
     if(previous?.text===text&&previous.value===value&&previous.current()&&(event.detail>1||isTouch)){
       void copyParcel(value,stillCurrent);
@@ -266,11 +284,17 @@
     },500)};
   },true);
   document.addEventListener('dblclick',function(event){
-    if(leaseMode()&&event.target.closest?.('#list .lease-actions-card-v283 .item-address-text'))event.preventDefault();
+    if(cardMode()&&event.target.closest?.('#list :is(.lease-actions-card-v283,.sale-photo-card-v356) .item-address-text'))event.preventDefault();
   },true);
   function makeButton(className,label){var button=document.createElement('button');button.type='button';button.className=className;button.textContent=label;return button;}
   function decorate(card,item){
-    if(!item||card.classList.contains('listing-sale-card-v1')||global.JSListingTradeV1?.isSale(item))return;
+    if(!item)return;
+    if(card.classList.contains('sale-photo-card-v356')){
+      var controls=card.querySelector('.item-action-left');
+      if(controls)decorateState(card,item,controls);
+      return;
+    }
+    if(card.classList.contains('listing-sale-card-v1')||global.JSListingTradeV1?.isSale(item))return;
     var actions=card.querySelector('.item-action-row'),left=actions?.querySelector('.item-action-left'),head=card.querySelector('.item-compact-head-v650');
     var text=card.querySelector('.item-address-text'),check=card.querySelector('.item-head-select-v650');
     if(!left||!head||!text||!check)return;
@@ -306,6 +330,9 @@
       if(values.firstElementChild!==rentLine)values.prepend(rentLine);
       if(money.parentElement!==rentLine)rentLine.append(money);
     }
+    decorateState(card,item,left);
+  }
+  function decorateState(card,item,left){
     var state=left.querySelector('.lease-state-button-v283');
     if(!state){state=makeButton('lease-state-button-v283','미확인');state.addEventListener('click',function(event){event.stopPropagation();openState(card,state);});}
     if(left.firstElementChild!==state)left.prepend(state);

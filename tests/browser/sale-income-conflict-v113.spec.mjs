@@ -30,8 +30,8 @@ test('list and the selected original detail both show 220 and retain the numeric
  });
  const facts=page.locator('#list .sale-card-facts-v2');
  await expect(facts).toContainText('220만원');await expect(facts).toContainText('숫자·설명 불일치');
- await expect(facts).toContainText('2,200만원');await expect(facts).toContainText('4.55%');
- await expect(facts).not.toContainText('45.52%');
+ await expect(facts).toContainText('2,200만원');await expect(page.locator('#list .sale-headline-v356')).toContainText('4.55%');
+ await expect(page.locator('#list .sale-headline-v356')).not.toContainText('45.52%');
  await page.locator('#list .item-building-name').click();
  await expect(page.locator('#unifiedDetailTitleV8')).toHaveText('상가주택 광고 A');
  await expect(page.locator('.wide-detail-primary-v26')).toContainText('220만원');
