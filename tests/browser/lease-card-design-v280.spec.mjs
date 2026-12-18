@@ -136,6 +136,42 @@ test('lease action row preserves contacts, exact selection, memo and original no
 });
 
 
+test('portrait list tools never cover the first checkbox or hide selection actions',async({page,context,isMobile})=>{
+  await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+  // Width alone and a phone device activate different stylesheets.
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');
+  await page.addScriptTag({url:'/js/map-quick-tools-v657.js'});
+  await page.addScriptTag({url:'/js/selected-listing-merge-v99.js'});
+  await expect(page.locator('html')).toHaveClass(/js-mobile-app-v1/);
+  if(isMobile)await expect(page.locator('html')).toHaveClass(/js-phone-app-v2/);
+  else await expect(page.locator('html')).not.toHaveClass(/js-phone-app-v2/);
+  await page.evaluate(()=>document.getElementById('fixtureControls')?.remove());
+  await page.locator('[data-mobile-view="list"]').click();
+  const bar=page.locator('#selectionActionBar');
+  for(const mode of ['lease','building_sale','land_sale']){
+    await page.locator('#jsMobileTradeModeV1').selectOption(mode);
+    await expect(page.locator('html')).toHaveAttribute('data-listing-trade-mode',mode);
+    const check=page.locator('#list .action-select-check').first();
+    await expect(check).toBeInViewport();
+    const controls=page.locator('#listToolbar > :visible');
+    const toolbarBottom=()=>controls.evaluateAll(nodes=>Math.max(...nodes.map(el=>el.getBoundingClientRect().bottom)));
+    await expect.poll(async()=> (await check.boundingBox()).y - await toolbarBottom()).toBeGreaterThanOrEqual(-1);
+    await check.check();
+    await expect(bar.locator(':scope > button:visible')).toHaveText(['찜하기','선택인쇄','선택병합','계약완료','일괄']);
+    await expect(bar).toBeInViewport({ratio:1});
+    const box=await bar.boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual((await toolbarBottom())-1);
+    expect((await check.boundingBox()).y).toBeGreaterThanOrEqual(box.y+box.height-1);
+    await bar.getByRole('button',{name:'일괄',exact:true}).click();
+    await expect(page.getByRole('dialog',{name:'선택 매물 일괄 처리'})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await check.uncheck();
+    await expect(bar).toBeHidden();
+  }
+});
+
 test('all three selection toolbars expose print before pale-red merge and share bulk states',async({page,context,isMobile})=>{
  await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
  await page.goto('/');await expect(page.locator('html')).toHaveAttribute('data-fixture-ready','true');
