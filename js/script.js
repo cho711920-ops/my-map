@@ -5901,7 +5901,8 @@ function addListItem(item, appendTarget) {
     if (unifiedCardPartsV8.sourceButton)
         sourceLinkButton = unifiedCardPartsV8.sourceButton;
     var saleCardV1 = window.JSListingTradeV1 && window.JSListingTradeV1.isSale(item);
-    var favoriteHeaderButtonV661 = saleCardV1 ? "" : buildPhoneFavoriteButtonV2(item, encodedFavoriteRefV821);
+    var favoriteHeaderButtonV661 = "";
+    if (!saleCardV1) favoriteHeaderButtonV661 = buildPhoneFavoriteButtonV2(item, encodedFavoriteRefV821);
     var actionContactButtonV654 = buildListContactButtonV654(item, encodedEditTargetV648, false);
     var depositDisplay = listDisplayValueV650(item, "deposit");
     var rentDisplay = listDisplayValueV650(item, "rent");

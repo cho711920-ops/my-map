@@ -75,7 +75,9 @@ assert.match(main, /var favoriteHeaderButtonV661 = "";/);
 assert.match(main, /var matchKeys = favoriteOnly && activeFavoriteFolderId/);
 assert.match(main, /matchKeys\.includes\(propertyRef\)/);
 assert.match(main, /var favoriteRefV821 = item\.propertyId[\s\S]*?"property:" \+ String\(item\.propertyId\)\.trim\(\)/);
-assert.match(main, /openItemListDestinationPicker\([^\n]+encodedFavoriteRefV821/);
+// Only the lease card owns a favorite picker. Keep its property-bound reference.
+assert.match(main, /if \(!saleCardV1\) favoriteHeaderButtonV661 = buildPhoneFavoriteButtonV2\(item, encodedFavoriteRefV821\)/);
+assert.match(main, /function buildPhoneFavoriteButtonV2\(item, encodedFavoriteRef\)[\s\S]*?openItemListDestinationPicker\([^\n]+encodedFavoriteRef\.replace/);
 assert.doesNotMatch(favorites, /filterKeys\.push\(item\.key\)/);
 
 const stored = new Map();
