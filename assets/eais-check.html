@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>세움터 연결 확인 · JS부동산</title>
+<style>
+body{margin:0;color:#173753;background:#fff;font:1rem/1.65 "Malgun Gothic",system-ui,sans-serif;word-break:keep-all}
+main{margin:clamp(2rem,12vh,7rem) auto;max-width:32rem;padding:0 1.4rem}
+header{display:flex;align-items:center;gap:.65rem;font-weight:750}
+img{border-radius:9px}
+h1{font-size:clamp(1.55rem,5vw,2rem);letter-spacing:-.045em;margin:1.5rem 0 .6rem}
+p{color:#445e75;margin:.5rem 0}
+section{margin:1.6rem 0 1rem;background:#f1f6fc;border-left:4px solid #0867ca;padding:1.15rem}
+strong{font-size:1.25rem}
+button{display:flex;align-items:center;justify-content:center;gap:.6rem;background:#0867ca;color:#fff;font:inherit;font-weight:700;border:none;border-radius:8px;width:100%;padding:.8rem;cursor:pointer}
+button:hover{background:#06529f}
+:focus-visible{outline:3px solid #173753;outline-offset:4px}
+output{display:block;font-size:.95rem;padding-top:1rem}
+footer{border-top:1px solid #dde6ee;margin-top:1.6rem;padding-top:1rem;font-size:.88rem}
+a{color:#06529f}
+</style>
+<main>
+  <header><img src="/icons/js-192.png" alt="" width="36" height="36">JS부동산</header>
+  <h1>세움터 주소 연결 확인</h1>
+  <p>PC용 Edge 확장을 설치한 뒤 아래 버튼을 누르세요. 세움터가 새 탭에서 열리면 건축물대장 검색창에 아래 지번이 입력되는지 확인하세요.</p>
+  <section><strong>대전광역시청</strong><br>대전광역시 서구 둔산동 1420</section>
+  <div id="unifiedDetailDrawerV8">
+    <button type="button" data-wide-action-v26="register" title="세움터 건축물대장 발급 열기 (새 탭)">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg>
+      대장
+    </button>
+  </div>
+  <output role="status"></output>
+  <footer>
+    <p>이 페이지에서는 시청 주소로만 검색합니다. 세움터에서 인증을 요청할 수 있습니다. 발급 신청은 자동으로 진행하지 않습니다.</p>
+    <a href="/assets/eais-privacy">개인정보 처리 안내</a>
+  </footer>
+</main>
+<script>
+document.querySelector("button").addEventListener("click", function (event) {
+  if (!event.isTrusted) return;
+  const unhandled = window.dispatchEvent(new CustomEvent("js-realty-eais-address", {
+    detail: "대전광역시 서구 둔산동 1420", cancelable: true
+  }));
+  document.querySelector("output").textContent = unhandled
+    ? "확장 연결을 확인할 수 없습니다. Edge에서 확장을 켜고 이 페이지를 새로고침해 주세요."
+    : "확장에 주소를 전달했습니다. 세움터 탭에서 검색 결과를 확인하세요.";
+});
+</script>
+</html>
