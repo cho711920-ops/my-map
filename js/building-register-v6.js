@@ -1815,27 +1815,74 @@
     window.open("https://www.eais.go.kr/moct/bci/aaa02/BCIAAA02L01", "_blank", "noopener,noreferrer");
   }
 
+  function sendEaisAddress(address) {
+    return !window.dispatchEvent(new CustomEvent("js-realty-eais-address", {
+      detail: address, cancelable: true
+    }));
+  }
+
   function offerEaisExtension(address) {
     if (eaisGuideSeen || !/\bEdg\//.test(navigator.userAgent)) return false;
     var id = document.querySelector('meta[name="js-eais-edge-id"]')?.content || "";
     if (!/^[a-p]{32}$/.test(id)) return false;
     var key = "js-eais-intro-v1:" + id;
-    try { if (localStorage.getItem(key)) return false; } catch (_) { /* current tab only */ }
+    try { if (localStorage.getItem(key) === "1") return false; } catch (_) { /* current tab only */ }
     var guide = document.createElement("dialog");
+    var pending = "", expires = 0, expiryTimer;
+    var selector = '#unifiedDetailDrawerV8 button[data-wide-action-v26="register"]';
+    var action = document.querySelector(selector)?.getAttribute("onclick");
     guide.className = "js-eais-guide";
     guide.setAttribute("aria-labelledby", "eais-guide-title");
     guide.innerHTML = '<h2 id="eais-guide-title">세움터 주소 자동 입력</h2>' +
-      '<p>Edge 확장을 설치하면 대장을 누를 때 이 매물의 지번으로 검색합니다. 발급 신청은 직접 진행하세요.</p>' +
-      '<p>설치 후 지도를 새로고침하고 대장을 다시 눌러 주세요.</p>' +
-      '<div><button type="button">주소 복사 후 세움터 열기</button><a target="_blank" rel="noopener noreferrer">확장 설치</a></div>';
-    guide.querySelector("a").href = "https://microsoftedge.microsoft.com/addons/detail/" + id;
-    guide.querySelector("a").onclick = function () { guide.close(); };
-    guide.querySelector("button").onclick = function () { guide.close(); openEaisIssuePage(address); };
-    guide.addEventListener("close", function () { guide.remove(); }, {once:true});
+      '<p><strong></strong></p>' +
+      '<p>이 Edge에서 한 번만 설치하세요. 설치가 끝나면 세움터에서 위 지번을 검색합니다. 발급 신청은 직접 진행하세요.</p>' +
+      '<p role="status">설치하는 동안 이 지도 탭을 열어 두세요.</p>' +
+      '<div><button type="button">취소</button><button type="button" data-copy>주소 복사 후 세움터 열기</button><a target="_blank" rel="noopener noreferrer">확장 설치</a></div>';
+    guide.querySelector("strong").textContent = address;
+    var status = guide.querySelector('[role="status"]');
+    var link = guide.querySelector("a");
+    function finish() {
+      eaisGuideSeen = true;
+      try { localStorage.setItem(key, "1"); } catch (_) { /* current tab only */ }
+      guide.close();
+    }
+    function connected(event) {
+      if (!guide.open || !pending || event.detail !== id || Date.now() >= expires) return;
+      try { if (localStorage.getItem(key + ":pending") !== pending) return; } catch (_) { /* current tab only */ }
+      if (!action || document.querySelector(selector)?.getAttribute("onclick") !== action) {
+        guide.close();
+        return;
+      }
+      expires = 0;
+      if (sendEaisAddress(address)) finish();
+      else status.textContent = "자동 연결을 확인하지 못했습니다. 창을 닫고 대장을 다시 눌러 주세요.";
+    }
+    link.href = "https://microsoftedge.microsoft.com/addons/detail/" + id;
+    link.onclick = function (event) {
+      if (!event.isTrusted) return;
+      // Only the last tab requesting installation can continue. Never persist the parcel.
+      pending = crypto.randomUUID();
+      expires = Date.now() + 600000;
+      try { localStorage.setItem(key + ":pending", pending); } catch (_) { /* current tab only */ }
+      status.textContent = "Edge에서 확장 추가를 승인해 주세요. 설치가 끝나면 자동으로 연결됩니다.";
+      clearTimeout(expiryTimer);
+      expiryTimer = setTimeout(function () {
+        status.textContent = "10분이 지나 자동 연결을 중단했습니다. 설치를 마쳤다면 창을 닫고 대장을 다시 눌러 주세요.";
+      }, 600000);
+    };
+    guide.querySelector("button").onclick = function () { guide.close(); };
+    guide.querySelector("[data-copy]").onclick = function () { finish(); openEaisIssuePage(address); };
+    window.addEventListener("js-realty-eais-connected", connected);
+    guide.addEventListener("close", function () {
+      clearTimeout(expiryTimer);
+      try {
+        if (pending && localStorage.getItem(key + ":pending") === pending) localStorage.removeItem(key + ":pending");
+      } catch (_) { /* current tab only */ }
+      window.removeEventListener("js-realty-eais-connected", connected);
+      guide.remove();
+    }, {once:true});
     document.body.append(guide);
     guide.showModal();
-    eaisGuideSeen = true;
-    try { localStorage.setItem(key, "1"); } catch (_) { /* privacy mode */ }
     return true;
   }
 
@@ -1850,9 +1897,7 @@
     var address = parcel ? parcel.query : String(item.address || "").trim();
     if (parcel && !eaisHandheld()) {
       // A live extension claims the action before any first-visit prompt.
-      if (!window.dispatchEvent(new CustomEvent("js-realty-eais-address", {
-        detail: address, cancelable: true
-      }))) return;
+      if (sendEaisAddress(address)) return;
       if (offerEaisExtension(address)) return;
     }
     openEaisIssuePage(address);

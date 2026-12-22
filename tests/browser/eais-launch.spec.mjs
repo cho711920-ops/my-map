@@ -115,3 +115,58 @@ test("an active desktop extension claims the parcel without an install prompt",a
   await expect(page.locator("dialog.js-eais-guide")).toHaveCount(0);
   expect(await page.evaluate(key=>localStorage.getItem(key),"js-eais-intro-v1:"+testListingId)).toBeNull();
 });
+
+test("the same lot continues after the first install, never after cancellation or expiry",async({page,isMobile})=>{
+  const listing="https://microsoftedge.microsoft.com/addons/detail/"+testListingId;
+  await page.context().route(listing,r=>r.fulfill({body:"Test listing"}));
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-fixture-ready","true");
+  await page.addScriptTag({url:"/js/building-register-v6.js"});
+  await mockPublished(page,isMobile);
+  if(isMobile)await page.locator('[data-mobile-view="list"]').click();
+  await page.locator("#list .item .item-building-name").nth(1).click();
+  const button=page.locator(drawer).getByRole("button",{name:"대장",exact:true});
+  const guide=page.getByRole("dialog",{name:"세움터 주소 자동 입력"});
+  const connect=id=>page.evaluate(id=>{
+    window.dispatchEvent(new CustomEvent("js-realty-eais-connected",{detail:id}));
+  },id);
+  await page.evaluate(()=>{
+    window.addEventListener("js-realty-eais-address",e=>{
+      if(document.querySelector("dialog.js-eais-guide[open]")){
+        e.preventDefault();
+        window.requests.push(e.detail);
+      }
+    });
+  });
+  const install=async()=>{
+    const [store]=await Promise.all([page.waitForEvent("popup"),guide.getByRole("link",{name:"확장 설치"}).click()]);
+    await expect(store).toHaveURL(listing);
+    await store.close();
+    await expect(guide).toBeVisible();
+  };
+  await button.click();
+  await connect(testListingId);
+  if(isMobile){
+    await expect(guide).toHaveCount(0);
+    expect(await page.evaluate(()=>window.requests)).toEqual(["대전광역시 서구 탄방동 2-2",target]);
+    return;
+  }
+  await install();
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
+  await connect(testListingId);
+  await button.click();
+  await install();
+  await page.clock.install();
+  await page.clock.fastForward(601000);
+  await connect(testListingId);
+  expect(await page.evaluate(()=>window.requests)).toEqual([]);
+  await install();
+  await connect("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+  expect(await page.evaluate(()=>window.requests)).toEqual([]);
+  await connect(testListingId);
+  await connect(testListingId);
+  await expect(guide).toHaveCount(0);
+  expect(await page.evaluate(()=>window.requests)).toEqual(["대전광역시 서구 탄방동 2-2"]);
+  await expect(button).toBeVisible();
+});
