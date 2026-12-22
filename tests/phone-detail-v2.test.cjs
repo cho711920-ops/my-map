@@ -69,9 +69,19 @@ test('phone detail keeps property facts and original selection while removing ma
   assert.match(h.body.innerHTML, /권리금/);
   assert.match(h.body.innerHTML, /현장 확인 필요/);
   assert.match(h.body.innerHTML, /이 공간의 원본매물/);
-  assert.doesNotMatch(h.body.innerHTML, /대표 전체 합치기|원본 1개 합치기|별도 매물 분리|sale-management|>수정<|>대장</);
+  assert.doesNotMatch(h.body.innerHTML, /대표 전체 합치기|원본 1개 합치기|별도 매물 분리|sale-management|>수정</);
+  assert.match(h.body.innerHTML, /세움터 건축물대장 발급 열기.*runDetailAction\('register', 'P2'\)">대장</);
   assert.match(h.drawer.actions, />전화<.*>길찾기<.*>찜하기<.*>원본 ↗</);
   assert.equal(h.calls.length, 0, 'merely opening or refreshing a detail never closes the folder/detail');
+});
+
+test('register shortcut resolves the selected master even when two listings share the same key', () => {
+  const h = detailHarness(true);
+  h.window.openBuildingRegisterV640 = (key, item) => h.calls.push([key, item.propertyId]);
+  h.api.runDetailAction('register', 'P2');
+  h.api.runDetailAction('register', 'missing');
+  assert.deepEqual(h.calls, [['same-key', 'P2']]);
+  assert.match(h.alerts[0], /찾지 못했습니다/);
 });
 
 test('phone save action replaces the covering detail before opening the folder picker', () => {

@@ -1782,13 +1782,80 @@
     });
   }
 
-  window.openBuildingRegisterV640 = function (encodedKey) {
-    var item = findItem(encodedKey);
+  var eaisGuideSeen = false;
+  var eaisCopyVersion = 0;
+
+  function eaisHandheld() {
+    return window.JSPhoneDeviceV1?.isHandheld?.() || navigator.userAgentData?.mobile ||
+      /Android|iPhone|iPad|iPod|EdgiOS|EdgA/i.test(navigator.userAgent);
+  }
+
+  function openEaisIssuePage(address) {
+    var version = ++eaisCopyVersion;
+    // Keep both operations within the user's click. Never copy private listing notes.
+    function manualCopy() {
+      if (version !== eaisCopyVersion) return;
+      var notice = document.createElement("dialog");
+      notice.className = "js-eais-guide";
+      notice.setAttribute("aria-label", "주소 직접 복사");
+      notice.innerHTML = '<h2>주소를 직접 복사해 주세요</h2><p>브라우저가 자동 복사를 허용하지 않았습니다.</p>' +
+        '<input readonly aria-label="매물 주소"><form method="dialog"><button>닫기</button></form>';
+      notice.querySelector("input").value = address;
+      notice.addEventListener("close", function () { notice.remove(); }, {once:true});
+      document.body.append(notice);
+      notice.showModal();
+      notice.querySelector("input").select();
+    }
+    if (address) {
+      try {
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(address).catch(manualCopy);
+        else manualCopy();
+      } catch (_) { manualCopy(); }
+    }
+    window.open("https://www.eais.go.kr/moct/bci/aaa02/BCIAAA02L01", "_blank", "noopener,noreferrer");
+  }
+
+  function offerEaisExtension(address) {
+    if (eaisGuideSeen || !/\bEdg\//.test(navigator.userAgent)) return false;
+    var id = document.querySelector('meta[name="js-eais-edge-id"]')?.content || "";
+    if (!/^[a-p]{32}$/.test(id)) return false;
+    var key = "js-eais-intro-v1:" + id;
+    try { if (localStorage.getItem(key)) return false; } catch (_) { /* current tab only */ }
+    var guide = document.createElement("dialog");
+    guide.className = "js-eais-guide";
+    guide.setAttribute("aria-labelledby", "eais-guide-title");
+    guide.innerHTML = '<h2 id="eais-guide-title">세움터 주소 자동 입력</h2>' +
+      '<p>Edge 확장을 설치하면 대장을 누를 때 이 매물의 지번으로 검색합니다. 발급 신청은 직접 진행하세요.</p>' +
+      '<p>설치 후 지도를 새로고침하고 대장을 다시 눌러 주세요.</p>' +
+      '<div><button type="button">주소 복사 후 세움터 열기</button><a target="_blank" rel="noopener noreferrer">확장 설치</a></div>';
+    guide.querySelector("a").href = "https://microsoftedge.microsoft.com/addons/detail/" + id;
+    guide.querySelector("a").onclick = function () { guide.close(); };
+    guide.querySelector("button").onclick = function () { guide.close(); openEaisIssuePage(address); };
+    guide.addEventListener("close", function () { guide.remove(); }, {once:true});
+    document.body.append(guide);
+    guide.showModal();
+    eaisGuideSeen = true;
+    try { localStorage.setItem(key, "1"); } catch (_) { /* privacy mode */ }
+    return true;
+  }
+
+  window.openBuildingRegisterV640 = function (encodedKey, selectedItem) {
+    var item = selectedItem || findItem(encodedKey);
     if (!item) {
       alert("매물 정보를 찾지 못했습니다.");
       return;
     }
-    openBuildingRegisterForItemV313(item, false);
+    // Only the selected lot is eligible. Never substitute a nearby or merged parcel.
+    var parcel = window.JSParcelExternalLinksV1?.parseAddress(item.address);
+    var address = parcel ? parcel.query : String(item.address || "").trim();
+    if (parcel && !eaisHandheld()) {
+      // A live extension claims the action before any first-visit prompt.
+      if (!window.dispatchEvent(new CustomEvent("js-realty-eais-address", {
+        detail: address, cancelable: true
+      }))) return;
+      if (offerEaisExtension(address)) return;
+    }
+    openEaisIssuePage(address);
   };
 
   // Exact-parcel sale research never supplies a propertyId or persists a badge.

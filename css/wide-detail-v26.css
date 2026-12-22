@@ -97,7 +97,7 @@ html #unifiedDetailDrawerV8[data-wide-detail-v26] > .sale-dossier-nav-v3 { posit
   html #unifiedDetailDrawerV8[data-wide-detail-v26] .unified-detail-utility-actions-v8 button { font-size:12px; gap:5px; }
 }
 html.js-phone-app-v2 #unifiedDetailDrawerV8[data-wide-detail-v26] { width:100% !important; max-width:none; max-height:100dvh; bottom:0 !important; border-radius:0; }
-html.js-phone-app-v2 #unifiedDetailDrawerV8[data-wide-detail-v26] .unified-detail-utility-actions-v8 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+html.js-phone-app-v2 #unifiedDetailDrawerV8[data-wide-detail-v26] .unified-detail-utility-actions-v8 { grid-template-columns:repeat(3,minmax(0,1fr)); }
 html.js-phone-app-v2 #unifiedDetailDrawerV8[data-wide-detail-v26] .unified-detail-utility-actions-v8 > button:first-child { display:flex !important; }
 .unified-favorite-detail-host-v7 #unifiedDetailDrawerV8[data-wide-detail-v26] { width:100% !important; max-width:none; border:0; border-radius:0; box-shadow:none; }
 @media(prefers-reduced-motion:reduce) {
@@ -242,3 +242,15 @@ html #unifiedDetailDrawerV8[data-building-compact-v183] .building-calculator-ent
   html #unifiedDetailDrawerV8[data-building-compact-v183] .sale-overview-price-v2 strong { font-size:27px; }
   .building-money-grid-v183 dd { font-size:16px; }
 }
+
+dialog.js-eais-guide { box-sizing:border-box; margin:auto; width:min(410px,calc(100vw - 28px)); max-height:90dvh; border:1px solid #d4e0ed; border-radius:14px; padding:22px; color:#15334f; background:#fff; box-shadow:0 12px 40px #10284629; text-align:left; word-break:keep-all; }
+.js-eais-guide::backdrop { background:rgb(15 38 65 / 32%); }
+.js-eais-guide h2 { margin:0; color:#16334e; font-size:18px; line-height:1.4; }
+.js-eais-guide p { margin:10px 0; color:#415972; font-size:14px; line-height:1.55; }
+.js-eais-guide div,.js-eais-guide form { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin:18px 0 0; }
+.js-eais-guide button,.js-eais-guide a { display:inline-flex; align-items:center; justify-content:center; min-height:42px; padding:0 14px; border:1px solid #cbd9e6; border-radius:9px; font:inherit; font-weight:700; font-size:14px; background:white; color:#274763; text-decoration:none; cursor:pointer; }
+.js-eais-guide a { background:#0967cf; border-color:#0967cf; color:white; }
+.js-eais-guide button:hover { background:#f0f5fa; }
+.js-eais-guide a:hover { background:#0553ac; }
+.js-eais-guide :focus-visible { outline:2px solid #2169b1; outline-offset:2px; }
+.js-eais-guide input { width:100%; box-sizing:border-box; padding:10px; background:#f6f9ff; color:#15334f; border:1px solid #ccdaea; font-size:16px; border-radius:6px; user-select:text; }

@@ -2220,7 +2220,7 @@
       return;
     }
     if (action === "register" && typeof global.openBuildingRegisterV640 === "function") {
-      global.openBuildingRegisterV640(encodedKey);
+      global.openBuildingRegisterV640(encodedKey, item);
       return;
     }
     if (action === "edit" && typeof global.openPropertyEditModalV630 === "function") {
@@ -2451,8 +2451,8 @@
         '<div class="unified-detail-utility-actions-v8" aria-label="매물 바로가기">' +
           '<button type="button" onclick="JSUnifiedListingsV8.runDetailAction(\'navigation\', \'' + encodedActionPropertyId + '\')">내비</button>' +
           '<button type="button" onclick="JSUnifiedListingsV8.runDetailAction(\'roadview\', \'' + encodedActionPropertyId + '\')">로드뷰</button>' +
-          (!phoneDetail ? '<button type="button" onclick="JSUnifiedListingsV8.runDetailAction(\'register\', \'' + encodedActionPropertyId + '\')">대장</button>' +
-          '<button type="button" onclick="JSUnifiedListingsV8.runDetailAction(\'edit\', \'' + encodedActionPropertyId + '\')">수정</button>' : '') +
+          '<button type="button" title="세움터 건축물대장 발급 열기 (새 탭)" onclick="JSUnifiedListingsV8.runDetailAction(\'register\', \'' + encodedActionPropertyId + '\')">대장</button>' +
+          (!phoneDetail ? '<button type="button" onclick="JSUnifiedListingsV8.runDetailAction(\'edit\', \'' + encodedActionPropertyId + '\')">수정</button>' : '') +
         '</div>' +
         (selected.manualFinancialDisplayV106 ? '<p class="unified-detail-manual-condition-v106">직접 수정한 항목의 관리값을 표시합니다.</p>' : '') +
         (!phoneDetail ? '<div class="unified-detail-actions-v8" aria-label="원본매물 정리 작업">' +
