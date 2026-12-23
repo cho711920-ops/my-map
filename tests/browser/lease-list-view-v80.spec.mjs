@@ -220,7 +220,9 @@ test('v249 bottom More preserves all four existing actions, closes outside and r
   const more=page.locator('#mapMoreBtnV249'),menu=page.locator('#mapQuickPopoverMoreV249');
   for(const [selector,action] of [['.top-parcel-lookup-v1','parcel'],['.desktop-operations-action','operations'],['.quick-add-btn','add'],['#topLogoutBtnV1','logout']]){
     await more.click();await expect(menu).toBeVisible();await expect(menu).toBeInViewport({ratio:1});
-    await expect(menu.locator(':scope > button')).toHaveCount(6);
+    await expect(menu.locator(':scope > button')).toHaveCount(7);
+    await expect(menu.locator('.top-parcel-lookup-v1 + #buildCapacityBtn')).toBeVisible();
+    await expect(menu.locator('#buildCapacityBtn')).toHaveText('신축 규모 계산');
     await expect(menu.locator('#detailBtn')).toBeVisible();
     await expect(menu.locator('#mapSiteNotesV313')).toBeVisible();
     await menu.locator(selector).click();await expect(menu).toBeHidden();expect((await page.evaluate(()=>__managementV249)).at(-1)).toBe(action);

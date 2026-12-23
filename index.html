@@ -455,6 +455,11 @@ if (!document.getElementById('jsNavigationSessionV149')) {
           <svg class="top-action-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5 9.5 3l5 2.5L20 3v15.5L14.5 21l-5-2.5L4 21Z"></path><path d="M9.5 3v15.5M14.5 5.5V21"></path></svg>
           <span>토지조회</span>
         </button>
+        <button id="buildCapacityBtn" class="top-build-capacity-v1" type="button" aria-haspopup="dialog"
+          onclick="window.closeMapQuickPopoversV657?.(); openBuildCapacity(window.JSSaleWorkbenchV1?.selectedListingAddress?.())">
+          <svg class="top-action-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"></rect><path d="M8 6h8v3H8zM8 13h.5m3.5 0h.5m3.5 0v4M8 17h.5m3.5 0h.5"></path></svg>
+          <span>신축 규모 계산</span>
+        </button>
 <button class="v6-primary-action desktop-main-action desktop-operations-action" type="button"
           onclick="openOperationsCenter('dashboard')">
           <svg class="top-action-icon-v638" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="12.5" rx="2"></rect><path d="M8.5 7V4.5h7V7M3.5 11.5h17M10 11.5v2h4v-2"></path></svg>
@@ -830,7 +835,7 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <script data-auth-critical src="js/commercial-brokerage-v1.js?v=1.2.0-minimum-thresholds"></script>
 <script data-auth-critical src="js/listing-trade-ui-v1.js?v=1.5.0-workbench&amp;sale-card=357"></script>
 <script data-auth-critical src="js/parcel-external-links-v1.js?v=1.0.1-daejeon-dong-lot"></script>
-<script data-auth-critical src="js/sale-workbench-v1.js?v=1.0.5-account-precondition&amp;actions=358"></script>
+<script data-auth-critical src="js/sale-workbench-v1.js?v=1.0.5-account-precondition&amp;actions=358&amp;capacity=1"></script>
 <script data-auth-critical src="js/sale-review-enhancements-v8.js?v=8.0.0"></script>
 <script data-auth-critical src="js/sale-dossier-v9.js?v=9.0.0"></script>
 <script data-auth-critical src="js/sale-review-v10.js?v=10.0.0"></script>
@@ -844,9 +849,10 @@ if (!document.getElementById('jsNavigationSessionV149')) {
 <script data-auth-critical src="js/lease-list-view-v80.js?v=1.0.0"></script>
 <script data-auth-critical src="js/sale-property-workspace-v3.js?v=3.0.1"></script>
 <script data-auth-critical src="js/wide-detail-v26.js?v=26.0.0"></script>
+<script src="js/build-capacity-entry.js?v=1"></script>
 <script src="js/personal-listing-cover-v85.js?v=1.0.0"></script>
-<script data-auth-critical src="js/sale-public-review-v6.js?v=6.0.0"></script>
-<script data-auth-critical src="js/land-price-history-v39.js?v=39.0.0"></script>
+<script data-auth-critical src="js/sale-public-review-v6.js?v=6.0.0&amp;capacity=1"></script>
+<script data-auth-critical src="js/land-price-history-v39.js?v=39.0.1"></script>
 <script data-auth-critical src="js/listing-map-hover-v1.js?v=1.0.0"></script>
 <script data-auth-critical src="js/map-parking-v1.js?v=1.1.8"></script>
 <script data-auth-critical src="js/map-address-region-v1.js?v=1.0.0"></script>
@@ -874,7 +880,7 @@ if (!document.getElementById('jsNavigationSessionV149')) {
   <script src="js/operations-collection-v8.js?v=7.26.1-review-audit-contacts"></script>
   <script src="js/operations-admin-v1.js?v=1.2.0-linked-identity&amp;live-role-v1=1&amp;owner-local-v51=1&amp;issue-progress-v53=1"></script>
 <script src="js/announcement-v1.js?v=1.0.2-data-access"></script>
-<script data-auth-critical src="js/mobile-app-v1.js?v=1.0.5-tablet-logo-reload&amp;phone-v2=1&amp;handheld-layout-v1=1&amp;list-detail-filter=1"></script>
+<script data-auth-critical src="js/mobile-app-v1.js?v=1.0.5-tablet-logo-reload&amp;phone-v2=1&amp;handheld-layout-v1=1&amp;list-detail-filter=1&amp;capacity=1"></script>
 <script data-auth-critical src="js/lease-map-filters-v308.js?v=349"></script>
 <script data-auth-critical src="js/phone-app-v2.js?v=2.0.0-portrait&amp;handheld-layout-v1=1"></script>
 <script data-auth-critical src="js/phone-device-check-v1.js?v=1.2.0-desktop-fit"></script>

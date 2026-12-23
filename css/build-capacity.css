@@ -1,0 +1,74 @@
+/* 신축 규모 계산 창. 모든 규칙을 .bc-dialog 안으로 한정한다. */
+.bc-dialog {
+  --bc-ink: #17233c; --bc-muted: #56657a; --bc-line: #d6e0ec; --bc-blue: #1769e8; --bc-soft: #f5f8fc;
+  box-sizing: border-box; width: min(860px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px);
+  margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--bc-line); border-radius: 12px;
+  background: #fff; color: var(--bc-ink); font-family: var(--js-app-font, Pretendard, "Malgun Gothic", sans-serif);
+  font-size: 14px; line-height: 1.5; word-break: keep-all;
+}
+.bc-dialog[open] { display: flex; flex-direction: column; }
+.bc-dialog::backdrop { background: rgb(23 35 60 / .45); }
+.bc-dialog *, .bc-dialog *::before { box-sizing: border-box; }
+.bc-dialog [hidden] { display: none !important; }
+.bc-dialog :is(h2, h3, p, dl, dd, fieldset) { margin: 0; padding: 0; border: 0; }
+.bc-dialog :is(input, select, button) { font: inherit; color: inherit; letter-spacing: inherit; }
+.bc-dialog :focus-visible { outline: 2px solid var(--bc-blue); outline-offset: 1px; }
+.bc-dialog .bc-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 20px; border-bottom: 1px solid var(--bc-line); }
+.bc-dialog .bc-head h2 { font-size: 18px; font-weight: 700; }
+.bc-dialog .bc-close { width: 44px; height: 44px; border: 0; border-radius: 8px; background: none; font-size: 24px; line-height: 1; cursor: pointer; }
+.bc-dialog .bc-close:hover { background: var(--bc-soft); }
+.bc-dialog .bc-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0; overflow: auto; }
+.bc-dialog .bc-form { display: grid; align-content: start; gap: 16px; padding: 20px; }
+.bc-dialog .bc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; align-items: end; }
+.bc-dialog .bc-field { display: grid; gap: 5px; min-width: 0; }
+.bc-dialog .bc-field > span:first-child { color: var(--bc-muted); font-size: 13px; font-weight: 600; }
+.bc-dialog .bc-field :is(input, select) { width: 100%; min-width: 0; height: 44px; margin: 0; padding: 0 12px; border: 1px solid #b9c7d8; border-radius: 8px; background: #fff; font-size: 16px; }
+.bc-dialog .bc-field input::placeholder { color: #6b7890; font-size: 14px; }
+.bc-dialog .bc-unit { position: relative; display: block; }
+.bc-dialog .bc-unit input { padding-right: 34px; appearance: textfield; }
+.bc-dialog .bc-unit input::-webkit-inner-spin-button { appearance: none; }
+.bc-dialog .bc-unit i { position: absolute; right: 12px; top: 11px; color: var(--bc-muted); font-style: normal; pointer-events: none; }
+.bc-dialog .bc-address { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.bc-dialog .bc-address .bc-field { flex: 1 1 200px; }
+.bc-dialog .bc-lookup { height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--bc-blue); color: #fff; font-weight: 700; cursor: pointer; }
+.bc-dialog .bc-lookup:hover { background: #075bc7; }
+.bc-dialog .bc-lookup:disabled { opacity: .55; cursor: default; }
+.bc-dialog .bc-eum { display: inline-flex; align-items: center; height: 44px; padding: 0 4px; color: #075bc7; font-weight: 600; text-underline-offset: 3px; }
+.bc-dialog .bc-status { padding: 9px 12px; border-radius: 8px; background: var(--bc-soft); }
+.bc-dialog .bc-land { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.bc-dialog .bc-land .bc-unit input { padding-right: 12px; }
+.bc-dialog .bc-seg { display: flex; min-width: 0; height: 44px; border: 1px solid #b9c7d8; border-radius: 8px; overflow: hidden; }
+.bc-dialog .bc-seg legend, .bc-dialog .bc-seg input { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.bc-dialog .bc-seg label { position: relative; display: flex; cursor: pointer; }
+.bc-dialog .bc-seg label > span { display: grid; place-items: center; min-width: 44px; padding: 0 10px; }
+.bc-dialog .bc-seg input:checked + span { background: var(--bc-ink); color: #fff; font-weight: 700; }
+.bc-dialog .bc-seg input:focus-visible + span { outline: 2px solid var(--bc-blue); outline-offset: -3px; }
+.bc-dialog .bc-more { border-top: 1px solid var(--bc-line); }
+.bc-dialog .bc-more summary { padding: 11px 0; font-weight: 700; cursor: pointer; }
+.bc-dialog .bc-more h3 { margin: 20px 0 10px; font-size: 14px; font-weight: 700; }
+.bc-dialog .bc-result { padding: 20px; border-left: 1px solid var(--bc-line); background: var(--bc-soft); }
+.bc-dialog .bc-empty { color: var(--bc-muted); font-size: 15px; }
+.bc-dialog .bc-top { display: grid; }
+.bc-dialog .bc-top > span { color: var(--bc-muted); font-weight: 600; }
+.bc-dialog .bc-top strong { font-size: 44px; font-weight: 800; line-height: 1.15; }
+.bc-dialog .bc-top small { font-size: 14px; }
+.bc-dialog .bc-areas { display: grid; gap: 8px; margin: 16px 0; padding: 14px 0; border-block: 1px solid var(--bc-line); }
+.bc-dialog .bc-areas > div, .bc-dialog .bc-table > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.bc-dialog .bc-areas dt { font-weight: 600; }
+.bc-dialog .bc-areas b { font-size: 20px; }
+.bc-dialog .bc-areas dd span { margin-left: 6px; color: var(--bc-muted); }
+.bc-dialog .bc-alt { margin-bottom: 14px; font-weight: 600; }
+.bc-dialog .bc-table { display: grid; gap: 5px; font-variant-numeric: tabular-nums; }
+.bc-dialog .bc-table dt { flex: none; color: var(--bc-muted); }
+.bc-dialog .bc-table dd { text-align: right; }
+.bc-dialog .bc-note { margin-top: 10px; padding: 9px 12px; border-radius: 8px; background: #fff4e0; color: #6b3d00; font-size: 13px; }
+.bc-dialog .bc-table + .bc-note { margin-top: 16px; }
+.bc-dialog .bc-foot { margin-top: 16px; color: var(--bc-muted); font-size: 12px; }
+
+@media (max-width: 720px) {
+  .bc-dialog { width: 100vw; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
+  .bc-dialog .bc-body { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .bc-dialog .bc-form { padding: 16px; }
+  .bc-dialog :is(.bc-land, .bc-field:has(select)) { grid-column: 1 / -1; }
+  .bc-dialog .bc-result { padding: 20px 16px 32px; border-left: 0; border-top: 1px solid var(--bc-line); }
+}

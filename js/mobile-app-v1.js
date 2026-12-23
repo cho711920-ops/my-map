@@ -90,6 +90,7 @@
       more: '<circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle>',
       filter: '<path d="M4 6h16M7 12h10M10 18h4"></path>',
       heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z"></path>',
+      calculator: '<rect x="4" y="2" width="16" height="20" rx="2"></rect><path d="M8 6h8v3H8zM8 13h.5m3.5 0h.5m3.5 0v4M8 17h.5m3.5 0h.5"></path>',
       chart: '<path d="M3 3v18h18"></path><path d="m7 16 4-5 4 3 5-7"></path>',
       close: '<path d="M18 6 6 18M6 6l12 12"></path>'
     };
@@ -132,6 +133,7 @@
             moreButton("dashboard", "운영현황", "수집·검증 현황", "chart") +
             moreButton("filter", "상세 조건", "금액·평수·층", "filter") +
             moreButton("site-notes", "현장 메모 핀", "지도에 표시·숨기기", "map") +
+            moreButton("build-capacity", "신축 규모 계산", "건축면적·연면적·층수", "calculator") +
             moreButton("reset", "검색 초기화", "전체 매물 보기", "map") +
           '</div>' +
         '</section>' +
@@ -331,6 +333,10 @@
       chrome.querySelector('[data-mobile-view="more"]')?.focus({preventScroll: true});
       var detailButton = document.getElementById("detailBtn");
       if (detailButton) detailButton.click();
+    }
+    if (action === "build-capacity") {
+      closeMoreForNavigation();
+      document.getElementById("buildCapacityBtn")?.click();
     }
     if (action === "site-notes") {
       closeMoreForNavigation();

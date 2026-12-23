@@ -43,25 +43,29 @@
     if(!response.ok||!data.ok)throw Object.assign(Error(data.message||'공식 자료를 불러오지 못했습니다. 잠시 후 다시 조회해 주세요.'),{code:data.code||''});
     return data;
   }
-  function sameComparisonAddress(item,data){
+  function sameComparisonAddress(item,data,resolved){
     var parser=global.JSParcelExternalLinksV1&&global.JSParcelExternalLinksV1.parseAddress,a=parser&&parser(item.address),b=parser&&parser(data.address);
-    return !!a&&!!b&&a.query===b.query&&!item.referenceAddressChangedV8;
+    if(!a||!b||item.referenceAddressChangedV8)return false;
+    if(a.query===b.query)return true;
+    // 동·지번만 입력한 경우에도 지오코더가 한 필지로 확정한 대전 주소와 필지번호가 모두 일치해야 한다.
+    return !!(a.regionOmitted&&resolved&&resolved.pnu===data.pnu&&resolved.address===b.query&&
+      b.query.startsWith('대전광역시 ')&&a.town===b.town&&a.main===b.main&&a.sub===b.sub&&a.mountain===b.mountain);
   }
   function cachedLandForComparison(item){
     if(item.referenceAddressChangedV8)return null;
     var parcel=parcels.get(text(item.address)),data=parcel&&landFacts.get(parcel.result.pnu),age=data?Date.now()-Date.parse(data.fetchedAt):Infinity;
-    return data&&data.pnu===parcel.result.pnu&&age>=0&&age<6*3600000&&sameComparisonAddress(item,data)?data:null;
+    return data&&data.pnu===parcel.result.pnu&&age>=0&&age<6*3600000&&sameComparisonAddress(item,data,parcel.result)?data:null;
   }
   async function landForComparison(item){
     if(item.referenceAddressChangedV8)throw Error('광고 지번과 조회 지번을 먼저 확인해 주세요.');
     var result=await resolve(item),saved=landFacts.get(result.pnu),age=saved?Date.now()-Date.parse(saved.fetchedAt):Infinity;
-    if(saved&&age>=0&&age<6*3600000&&sameComparisonAddress(item,saved))return saved;
+    if(saved&&age>=0&&age<6*3600000&&sameComparisonAddress(item,saved,result))return saved;
     if(!landPending.has(result.pnu))landPending.set(result.pnu,read({action:'saleParcelFacts',pnu:result.pnu}).then(function(data){
       if(data.pnu!==result.pnu)throw Error('요청한 필지와 응답이 다릅니다.');
-      if(!sameComparisonAddress(item,data))throw Error('광고 지번과 공적자료 지번이 다릅니다.');
+      if(!sameComparisonAddress(item,data,result))throw Error('광고 지번과 공적자료 지번이 다릅니다.');
       if(data.complete)cache(landFacts,result.pnu,data);return data;
     }).finally(function(){landPending.delete(result.pnu);}));
-    var data=await landPending.get(result.pnu);if(!sameComparisonAddress(item,data))throw Error('광고 지번과 공적자료 지번이 다릅니다.');return data;
+    var data=await landPending.get(result.pnu);if(!sameComparisonAddress(item,data,result))throw Error('광고 지번과 공적자료 지번이 다릅니다.');return data;
   }
   // Print research is requested only by explicit selection printing. It never
   // persists badges or replaces an advertisement's conditions.
