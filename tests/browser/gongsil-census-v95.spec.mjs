@@ -43,14 +43,19 @@ async function setup(page,context,detailMode='') {
     if(url.pathname==='/api/maps/mmview') {
       const {guest,bidx,bfidx,adidx}=request.postDataJSON();details.push({guest,bfidx});
       if(detailMode==='expired'&&bfidx==='two')return route.fulfill({status:403,headers:{'access-control-allow-origin':'*'}});
-      return json({res:'success',data:{bidx,bfidx,adidx,floorinfo:{Tels:guest?[]:[{Tel:'010-0000-0017',Type:'S',Type2:'임차'}]}}});
+      return json({res:'success',data:{bidx,bfidx,adidx,floorinfo:{Tels:guest?[]:[{Tel:detailMode==='opaque'?'x'.repeat(71)+'01000000017':'010-0000-0017',Type:'S',Type2:'임차'}]}}});
     }
     if(url.hostname==='js-map.com'&&url.pathname==='/api/collector') {
       const body=request.postDataJSON();
       if(body.action==='mutationStatus')return json({ok:true,ready:true,result:receipts.get(body.requestId)});
       let result={ok:true};
       if(body.action==='classifySourceManifest')result={ok:true,needsDetail:[],refreshDetail:detailMode==='expired'?['one','two']:detailMode?['one']:[],unchanged:body.entries.length};
-      if(Array.isArray(body.records)){imports.push(...body.records);result={ok:true,received:body.records.length,updated:body.records.length};}
+      if(Array.isArray(body.records)){
+        imports.push(...body.records);
+        const deferred=body.records.filter(r=>r.preserveContacts).length;
+        result={ok:true,received:body.records.length,updated:body.records.length,
+          contactDeferred:deferred,contactConfirmed:body.records.length-deferred};
+      }
       if(body.action==='finalizeCollectionSession') {
         finalizations.push(body);result={ok:true,complete:true,completionValidated:true,censusValidatedV95:true,presenceTracking:true,
           presenceScopeEstablished:finalizations.length===1,deactivated:0,adsReappeared:0,newSourceAds:0,newSourceAdsReported:true};
@@ -65,7 +70,7 @@ async function setup(page,context,detailMode='') {
 test('bookmark installs manual scope capture; full collection sends independent census and remembers its bounds',async({page,context},info)=>{
   const data=await setup(page,context);
   await page.addScriptTag({content:loader});
-  await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_COLLECTOR__?.version)).toBe('2.3.9');
+  await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_COLLECTOR__?.version)).toBe('2.3.10');
   expect(data.scripts).toEqual(['gongsil-scope-capture.js','gongsil-census-v95.js','gongsil-collector.js']);
   await expect(page.locator('[data-role="census"]')).toContainText('수집창을 먼저');
   await page.getByRole('button',{name:'지도 확인',exact:true}).click();
@@ -101,22 +106,35 @@ test('opening updated bookmark during a busy or pending run loads no dependency 
   expect(data.scripts).toEqual([]);expect(data.circles).toEqual([]);expect(data.errors).toEqual([]);
 });
 
-for(const mode of ['verified','guest','expired']) test('automatic collection verifies the ordinary detail before saving deferred contacts: '+mode,async({page,context})=>{
+for(const mode of ['verified','opaque','guest','expired']) test('automatic collection verifies the ordinary detail before saving deferred contacts: '+mode,async({page,context})=>{
   const {imports,details,finalizations,errors}=await setup(page,context,mode);
   await page.addScriptTag({content:loader});
-  await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_COLLECTOR__?.version)).toBe('2.3.9');
+  await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_COLLECTOR__?.version)).toBe('2.3.10');
   await page.getByRole('button',{name:'지도 확인',exact:true}).click();
   const result=await page.evaluate(async()=>{
     try{return await window.__JS_GONGSIL_COLLECTOR__.runAutomatic({tradeType:'lease'});}
     catch(error){return {code:error.code,message:error.message};}
   });
-  if(mode==='verified') {
-    expect(result.version).toBe('2.3.9');
+  if(mode==='opaque') {
+    expect(details).toEqual([{guest:false,bfidx:'one'}]);
+    expect(imports).toHaveLength(1);
+    expect(imports[0].contactList).toBeUndefined();
+    expect(imports[0].values.slice(9,11)).toEqual(['','']);
+    expect(imports[0].preserveContacts).toBe(true);
+    expect(imports[0].contactUnavailable).toBe(true);
+    await expect(page.locator('[data-metric="contactConfirmed"]')).toHaveText('0');
+    await expect(page.locator('[data-metric="contactDeferred"]')).toHaveText('1');
+    expect(finalizations).toHaveLength(1);
+    expect(finalizations[0].contactDeferred).toBe(1);
+  } else if(mode==='verified') {
+    expect(result.version).toBe('2.3.10');
     expect(details).toEqual([{guest:false,bfidx:'one'}]);
     expect(imports).toHaveLength(1);
     expect(imports[0].externalId).toBe('one');
     expect(imports[0].contactList).toEqual([{phone:'010-0000-0017',role:'세'}]);
     expect(imports[0].preserveContacts).toBeUndefined();
+    await expect(page.locator('[data-metric="contactConfirmed"]')).toHaveText('1');
+    await expect(page.locator('[data-metric="contactDeferred"]')).toHaveText('0');
     expect(finalizations).toHaveLength(1);
     await expect(page.locator('#detailClose')).toBeHidden();
   } else {

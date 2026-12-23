@@ -95,7 +95,7 @@ vm.runInContext(collectorSource, context);
 
 const api = windowObject.__JS_GONGSIL_COLLECTOR__;
 assert.ok(api, "collector API should be exposed");
-assert.strictEqual(api.version, "2.3.9");
+assert.strictEqual(api.version, "2.3.10");
 assert(collectorSource.includes("classifySourceManifest"));
 assert(
   collectorSource.includes("position:fixed;left:var(--dock-left);bottom:16px")
@@ -170,6 +170,8 @@ assert.deepStrictEqual(JSON.parse(JSON.stringify(importTotals)), {
   refreshed: 0,
   review: 3,
   duplicate: 11,
+  contactConfirmed: 0,
+  contactCountsComplete: false,
   contactDeferred: 0,
   addressMissing: 1,
   failed: 1

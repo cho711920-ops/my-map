@@ -294,6 +294,36 @@ function memoWithVisit(value) {
   return `(임장가자)${memo ? ` ${memo}` : ""}`.slice(0, 1500);
 }
 
+// Match the map's display rules. Never turn a provider reference into a
+// phone number by discarding letters, masks or unrelated punctuation.
+function isGongsilPhone(value) {
+  const raw = clean(value);
+  return /^[0-9 ().-]+$/.test(raw) && /^(?:010\d{8}|02\d{7}|0\d{9})$/.test(raw.replace(/[ ().-]/g, ""));
+}
+
+function protectGongsilContacts(record) {
+  if (record.source !== "공실박스") return record;
+  const detail = record.raw?.detail;
+  // Older clients may already have discarded the letters before upload.
+  const opaque = [detail?.floorinfo?.Tels, detail?.floorinfo?.tels, detail?.bilinfo?.Tels, detail?.bilinfo?.tels]
+    .some(rows => Array.isArray(rows) && rows.some(row => {
+      const value = typeof row === "string" ? row : row?.Tel ?? row?.tel;
+      return clean(value) && !isGongsilPhone(value);
+    }));
+  const invalid = opaque || record.contacts.some(c => !clean(c.role) || !isGongsilPhone(c.phone));
+  if (!invalid && record.contacts.length && !record.preserveContacts && !record.contactUnavailable &&
+      record.contactCaptureStatus !== "deferred") {
+    return record;
+  }
+  // A partial/empty response cannot serve as a replacement inventory.
+  const unavailable = invalid || record.contactUnavailable === true ||
+    (!record.contacts.length && !record.preserveContacts && !record.contactCaptureStatus);
+  const safeWarning = record.collectionWarnings?.find(w => /^(상세 연락처 연결 실패|공실박스 연락처 역할 확인 실패|공실박스 동일 전화번호 역할 충돌)$/.test(w));
+  return { ...record, contacts: [], preserveContacts: true, contactCaptureStatus: "deferred",
+    contactUnavailable: unavailable,
+    collectionWarnings: [invalid || record.contactUnavailable ? "연락처 형식 확인 필요" : safeWarning || "연락처 미확인"] };
+}
+
 function gongsilRecord(record, advertisedOffer = null) {
   const values = Array.isArray(record?.values) ? record.values : [];
   const sourceId = clean(record?.externalId || record?.sourceId || record?.id);
@@ -317,7 +347,7 @@ function gongsilRecord(record, advertisedOffer = null) {
     : null;
   const saleCategory = providerSale.saleCategory !== "other" ? providerSale.saleCategory
     : collectorSaleCategory(record?.saleCategory || record?.sale_category, category);
-  return {
+  return protectGongsilContacts({
     source: "공실박스", sourceId, buildingName: clean(values[0]) || clean(record?.buildingName),
     address: gongsilExactSourceAddressV179(values[1] || record?.address, record?.raw?.detail?.bilinfo),
     room: tradeType === "sale" && providerSale.wholeBuilding ? "전체"
@@ -341,14 +371,15 @@ function gongsilRecord(record, advertisedOffer = null) {
       ? providerSale.area : number(values[8] ?? record?.area),
     memo: memoWithVisit(values[11] || record?.memo), link: clean(record?.url || record?.sourceUrl),
     listSnapshot: clean(record?.listSnapshot), images, contacts, raw: record?.raw || record,
-    preserveContacts: Boolean(record?.preserveContacts) && contacts.length === 0,
+    preserveContacts: Boolean(record?.preserveContacts),
+    contactUnavailable: record?.contactUnavailable === true,
     contactCaptureStatus: clean(record?.contactCaptureStatus),
     collectionWarnings: Array.isArray(record?.collectionWarnings)
       ? record.collectionWarnings.map(clean).filter(Boolean).slice(0, 10)
       : [],
     latitude: coordinate(record?.latitude ?? record?.lat ?? record?.mapY, -90, 90),
     longitude: coordinate(record?.longitude ?? record?.lng ?? record?.lon ?? record?.mapX, -180, 180)
-  };
+  });
 }
 
 function gongsilLeaseRoom(list, fallback) {
@@ -1802,7 +1833,7 @@ export function choosePendingReviewMatch(record, candidates = [], currentReview 
 export function normalizeReviewRecord(value = {}) {
   const rawTradeType = clean(value.tradeType || value.trade_type);
   const tradeType = collectorTradeType(rawTradeType, true) || rawTradeType;
-  return {
+  return protectGongsilContacts({
     ...value,
     originalId: clean(value.originalId),
     source: clean(value.source),
@@ -1836,7 +1867,7 @@ export function normalizeReviewRecord(value = {}) {
     raw: value.raw && typeof value.raw === "object" ? value.raw : {},
     latitude: coordinate(value.latitude ?? value.lat ?? value.mapY, -90, 90),
     longitude: coordinate(value.longitude ?? value.lng ?? value.lon ?? value.mapX, -180, 180)
-  };
+  });
 }
 
 function exactCandidate(record, candidates) {
@@ -1959,11 +1990,13 @@ async function attachSource(env, record, listingId, sessionId, existingSource = 
   const snapshot = unifiedSnapshot(record, sourceRowId, listingId, now, preserveRepresentative);
   snapshot.firstSeen = observed.firstObservedAt;
   if (record.preserveContacts) {
-    snapshot.contactCount = Math.max(
-      Number(previous?.contactCount || 0),
-      Array.isArray(existingAssets?.contacts) ? existingAssets.contacts.length : 0
-    );
-    snapshot.contactCaptureStatus = "deferred";
+    snapshot.contactCount = record.source === "공실박스"
+      ? (existingAssets?.contacts || []).filter(c => c.listing_id === listingId && c.status !== "deleted" &&
+        isGongsilPhone(c.normalized_phone || c.phone)).length
+      : Math.max(Number(previous?.contactCount || 0), existingAssets?.contacts?.length || 0);
+    // Only transient detail failures need an immediate retry. An unavailable
+    // number remains protected until a change or the regular refresh.
+    snapshot.contactCaptureStatus = record.contactUnavailable ? "unavailable" : "deferred";
     snapshot.collectionWarnings = record.collectionWarnings;
   }
   const snapshotHash = snapshotKey(record.listSnapshot || snapshot);
@@ -2251,7 +2284,6 @@ async function ingestRecords(env, source, values, metadata = {}) {
           if (errors.length < 20) errors.push({ sourceId: record.sourceId, message: "매매가 확인 필요" });
           continue;
         }
-        if (record.preserveContacts) totals.contactDeferred += 1;
         normalizedRecords.push(record);
       }
     } catch (error) {
@@ -2396,6 +2428,11 @@ async function ingestRecords(env, source, values, metadata = {}) {
     }
   }
   const sourcesSavedAt = Date.now();
+  if (source === "공실박스") {
+    // Only successfully processed offers, excluding failed or skipped ads.
+    totals.contactDeferred = salePublications.filter(({record}) => record.preserveContacts).length;
+    totals.contactConfirmed = salePublications.length - totals.contactDeferred;
+  }
   if (salePublications.length) await completePublishedSaleReviews(env, salePublications);
   const representatives = await refreshListingRepresentativesFromActiveSources(env,
     salePublications.map(entry => entry.listingId));
@@ -2407,6 +2444,10 @@ async function ingestRecords(env, source, values, metadata = {}) {
     totalMs: Date.now() - ingestStarted, records: records.length };
   const previous = await env.DB.prepare("SELECT totals_json FROM collector_sessions WHERE id=?1").bind(sessionId).first();
   const saved = parseJson(previous?.totals_json, {});
+  if (source === "공실박스") {
+    saved.contactConfirmed = countValue(saved.contactConfirmed) + totals.contactConfirmed;
+    saved.contactCountsComplete = saved.contactCountsComplete ?? !Number(saved.received || 0);
+  }
   if (source === "공실박스" || source === "네이버") {
     saved.serverFailureCountsComplete = saved.serverFailureCountsComplete ?? !Number(saved.failed || 0);
     saved.serverAddressMissing = countValue(saved.serverAddressMissing) + totals.addressMissing;
@@ -2759,7 +2800,13 @@ async function finalizeSessionWork(env, body) {
     Number(totals.requiredFieldRejected || 0),
     audit.requiredFieldRejected
   );
-  totals.contactDeferred = Math.max(Number(totals.contactDeferred || 0), audit.contactDeferred);
+  if (source === "공실박스" && totals.contactCountsComplete) {
+    audit.issues = audit.issues.filter(issue => !issue.startsWith("연락처 보류 "));
+    if (totals.contactDeferred) audit.issues.push(`연락처 보류 ${totals.contactDeferred}건(매물 저장 완료)`);
+    totals.completionIssues = audit.issues;
+  } else {
+    totals.contactDeferred = Math.max(Number(totals.contactDeferred || 0), audit.contactDeferred);
+  }
   if (Array.isArray(body.diagnostics)) {
     totals.diagnostics = collectorDiagnostics(body.diagnostics);
     totals.diagnosticsVersion = 1;

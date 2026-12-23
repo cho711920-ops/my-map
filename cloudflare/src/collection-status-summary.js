@@ -95,6 +95,11 @@ export function summarizeCollectionDay(rows, date, { source = "", tradeType = ""
     unchanged: 0, review: 0, duplicate: 0, failed: 0, addressDeferred: 0, requiredFieldExcluded: 0, legacyUnclassifiedFailures: 0,
     deactivated: 0, adsReappeared: 0, presenceReported: false, absenceDeferredScopes: 0, baselineScopes: 0 };
   for (const row of items) {
+    if (row.source === "공실박스") {
+      totals.contactCountsComplete = totals.contactCountsComplete !== false && row.contactCountsComplete === true;
+      totals.contactConfirmed = count(totals.contactConfirmed) + count(row.contactConfirmed);
+      totals.contactDeferred = count(totals.contactDeferred) + count(row.contactDeferred);
+    }
     totals.complete += row.complete ? 1 : 0;
     totals.unknownFound += row.foundKnown ? 0 : 1;
     if (row.newSourceAdsReported) {

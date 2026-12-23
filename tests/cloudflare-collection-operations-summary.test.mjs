@@ -243,6 +243,17 @@ test("Korean calendar date boundaries are explicit and invalid dates rejected", 
 });
 const row = (id, district, created, extra = {}) => ({sessionId: id, source: "당근", scope: `대전 ${district} 완전수집`, tradeType: "lease",
   startedAt: "2026-09-14T02:00:00.000Z", endedAt: "2026-09-14T03:00:00.000Z", complete: true, observed: 1000, created, ...extra});
+test("Gongsil contact counts use successful receipts, distinct from listing totals and older unrecorded runs", () => {
+  const current = { source: "공실박스", contactCountsComplete: true, contactConfirmed: 3, contactDeferred: 2 };
+  const rows = [row("a", "서구", 5, current), row("b", "중구", 7, {contactDeferred: 99})];
+  const totals = summarizeCollectionDay(rows, "2026-09-14").totals;
+  assert.equal(totals.created, 12);
+  assert.equal(totals.contactCountsComplete, true);
+  assert.equal(totals.contactConfirmed, 3);
+  assert.equal(totals.contactDeferred, 2);
+  rows.push(row("c", "유성구", 2, {source: "공실박스"}));
+  assert.equal(summarizeCollectionDay(rows, "2026-09-14").totals.contactCountsComplete, false);
+});
 test("five districts aggregate 22 new while latest retry replaces, never adds the same scope", () => {
   const rows = [row("1", "유성구", 3), row("2", "대덕구", 8), row("3", "중구", 2), row("4", "서구", 4), row("5", "동구", 5)];
   assert.equal(summarizeCollectionDay(rows, "2026-09-14").totals.created, 22);

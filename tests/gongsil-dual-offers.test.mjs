@@ -49,6 +49,60 @@ function database(t) {
   return { db, env, save, manifest, call };
 }
 
+test("opaque, partial and empty Gongsil contacts never replace existing contacts or manual edits", async t => {
+  const { db, save } = database(t);
+  const original = fixture("preserved");
+  const first = await save(original, "confirmed");
+  assert.equal(first.contactConfirmed, 2);
+  assert.equal(first.contactDeferred, 0);
+  db.exec("UPDATE listings SET landlord_phone='manual', contacts_json='[{\"removedTenantV255\":true}]'");
+  const rows = () => db.prepare("SELECT * FROM listing_contacts ORDER BY id").all();
+  const before = rows();
+  assert.equal(before.length, 2);
+  for (const [i, bad] of [
+    { contactList: [] },
+    { contactList: [{ role: "임", phone: "1".repeat(52) }] },
+    { raw: { ...original.raw, detail: { floorinfo: { Tels: [{Tel:"x".repeat(71) + "01000000000"}] } } } },
+    { contactList: [...original.contactList, { role: "관", phone: "010-****-0000" }] },
+    { preserveContacts: true, contactList: [{role: "남", phone: "01000000001"}] }
+  ].entries()) {
+    const result = await save({ ...original, ...bad }, "deferred-" + i);
+    assert.equal(result.failed, 0);
+    assert.equal(result.contactDeferred, 2);
+    assert.equal(result.contactConfirmed, 0);
+    assert.deepEqual(rows(), before);
+    for (const row of db.prepare("SELECT * FROM listings").all()) {
+      assert.equal(row.landlord_phone, "manual");
+      assert.equal(JSON.parse(row.contacts_json)[0].removedTenantV255, true);
+    }
+    for (const row of db.prepare("SELECT list_snapshot_json FROM listing_sources").all()) {
+      assert.equal(JSON.parse(row.list_snapshot_json).contactCount, 1);
+    }
+  }
+});
+
+test("a new ad can be published without exposing a bogus phone and can later receive valid data", async t => {
+  const { db, save } = database(t);
+  const record = fixture("new-contact");
+  const result = await save({ ...record, contactList: [{role:"남", phone:"ref-01000000000"}] }, "new");
+  assert.equal(result.created, 2);
+  assert.equal(result.contactDeferred, 2);
+  assert.equal(result.contactConfirmed, 0);
+  assert.equal(db.prepare("SELECT count(*) n FROM listing_contacts").get().n, 0);
+  const totals = JSON.parse(db.prepare("SELECT totals_json FROM collector_sessions WHERE id='new'").get().totals_json);
+  assert.equal(totals.contactCountsComplete, true);
+  assert.equal(totals.contactDeferred, 2);
+  for (const row of db.prepare("SELECT list_snapshot_json FROM listing_sources").all()) {
+    const snapshot = JSON.parse(row.list_snapshot_json);
+    assert.equal(snapshot.contactCount, 0);
+    assert.equal(snapshot.contactCaptureStatus, "unavailable");
+  }
+  const updated = await save(record, "subsequent");
+  assert.equal(updated.contactConfirmed, 2);
+  assert.equal(updated.contactDeferred, 0);
+  assert.equal(db.prepare("SELECT count(*) n FROM listing_contacts").get().n, 2);
+});
+
 test("explicit sale and rent become two independent offers with common media/contact/address", () => {
   const offers = gongsilOfferRecords(fixture());
   assert.equal(offers.length, 2);

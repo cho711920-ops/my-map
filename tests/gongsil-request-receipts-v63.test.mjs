@@ -97,6 +97,8 @@ test('a mixed batch retains its successful advertisements and reports invalid ad
   const response=await f.call(request);
   assert.equal(response.result.ok,true);assert.equal(response.result.received,3);
   assert.equal(response.result.failed,1);assert.equal(response.result.created,2);
+  assert.equal(response.result.contactConfirmed,0);
+  assert.equal(response.result.contactDeferred,2, 'failed ad must not count as saved without a contact');
   assert.equal(response.result.errors.length,1);assert.match(response.result.errors[0].message,/지번주소/);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM listings').get().n,2);
   assert.deepEqual((await f.call(request)).result,response.result);

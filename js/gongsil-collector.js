@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "2.3.9";
+  var VERSION = "2.3.10";
   var MAX_ITEMS = 5000;
   /*
    * 공실박스 목록 API는 선택 ID가 많아도 한 응답을 약 400개에서
@@ -300,6 +300,7 @@
           '<div class="jsg-metric"><span>검증대기</span><b data-metric="review">0</b></div>' +
           '<div class="jsg-metric"><span>상세 중복</span><b data-metric="detailedDuplicates">0</b></div>' +
           '<div class="jsg-metric"><span>기존 동일 생략</span><b data-metric="skippedUnchanged">0</b></div>' +
+          '<div class="jsg-metric"><span>연락처 확인</span><b data-metric="contactConfirmed">0</b></div>' +
           '<div class="jsg-metric"><span>연락처 보류</span><b data-metric="contactDeferred">0</b></div>' +
           '<div class="jsg-metric"><span>주소 보류</span><b data-metric="addressMissing">0</b></div>' +
           '<div class="jsg-metric"><span>필수정보 제외</span><b data-metric="requiredFieldExcluded">0</b></div>' +
@@ -366,7 +367,9 @@
       var rows = Array.from(grid.querySelectorAll("[data-metric]"));
       rows.forEach(function (node) {
         var key = node.getAttribute("data-metric");
-        var show = (visibleIssues.includes(key)) && metric(key) > 0;
+        var show = key === "contactConfirmed"
+          ? metric(key) > 0 || (done && metric("contactDeferred") > 0)
+          : visibleIssues.includes(key) && metric(key) > 0;
         node.parentElement.hidden = !show;
       });
       grid.hidden = !rows.some(function (node) { return !node.parentElement.hidden; });
@@ -977,7 +980,7 @@
 
       setStatus(
         "JS부동산 매물현황으로 전송 중입니다.",
-        transformed.length + "개 저장 · 연락처 보류 " + contactDeferred.length +
+        transformed.length + "개 저장 예정 · 연락처 보류 " + contactDeferred.length +
         "개 · 필수정보 제외 " + rejected.length + "개"
       );
 
@@ -1025,7 +1028,7 @@
         ? result.message
         : "공실박스 매물 전송을 완료했습니다.";
       message += saveMetadata.complete
-        ? "\n목록 " + items.length + "개를 확인하고 상세·연락처 " + detailItems.length + "개를 차등 갱신했습니다."
+        ? "\n목록 " + items.length + "개를 확인하고 매물 상세 " + detailItems.length + "개를 차등 갱신했습니다."
         : "\n전체 " + totalItemCount + "개 중 기존 동일 " +
           classification.unchanged + "개는 상세조회를 생략했습니다." +
           (listFailures.length
@@ -1048,7 +1051,8 @@
           ? result.detailedDuplicates
           : result.duplicate,
         skippedUnchanged: unchangedItemCount,
-        contactDeferred: contactDeferred.length,
+        contactConfirmed: result.contactConfirmed,
+        contactDeferred: result.contactDeferred,
         addressMissing: result.addressMissing,
         requiredFieldExcluded: result.requiredFieldExcluded,
         failed: result.failed
@@ -1061,8 +1065,8 @@
           ? "\n이미 저장된 묶음은 유지되며 완전수집 판정은 실행하지 않았습니다."
           : "") + (rejected.length
             ? "\n필수정보 제외 " + rejected.length + "개\n" + rejectedSummary(rejected)
-            : "") + (contactDeferred.length
-            ? "\n연락처 보류 " + contactDeferred.length + "개 · 매물은 정상 저장됨\n" +
+          : "") + (result.contactDeferred && result.contactCountsComplete && !result.failed
+            ? "\n연락처 보류 " + result.contactDeferred + "개 · 매물은 정상 저장됨\n" +
               rejectedSummary(contactDeferred)
             : "")
       );
@@ -1185,9 +1189,8 @@
       skippedUnchanged: Number(
         pending.metadata && pending.metadata.unchanged || 0
       ),
-      contactDeferred: Number(
-        pending.metadata && pending.metadata.contactDeferredCount || 0
-      ),
+      contactConfirmed: Number(savedProgress && savedProgress.totals && savedProgress.totals.contactConfirmed || 0),
+      contactDeferred: Number(savedProgress && savedProgress.totals && savedProgress.totals.contactDeferred || 0),
       addressMissing: Number(pending.metadata && pending.metadata.addressMissingCount || 0) +
         Number(savedProgress && savedProgress.totals && savedProgress.totals.addressMissing || 0),
       requiredFieldExcluded: Math.max(0, rejected.length - Number(pending.metadata && pending.metadata.addressMissingCount || 0)),
@@ -1238,9 +1241,8 @@
         skippedUnchanged: result.skippedUnchanged !== undefined
           ? result.skippedUnchanged
           : Number(pending.metadata && pending.metadata.unchanged || 0),
-        contactDeferred: Number(
-          pending.metadata && pending.metadata.contactDeferredCount || 0
-        ),
+        contactConfirmed: result.contactConfirmed,
+        contactDeferred: result.contactDeferred,
         addressMissing: result.addressMissing,
         requiredFieldExcluded: result.requiredFieldExcluded,
         failed: result.failed
@@ -1807,6 +1809,7 @@
     if (warnings.length) {
       record.preserveContacts = true;
       record.contactCaptureStatus = "deferred";
+      if (warnings.includes("연락처 형식 확인 필요")) record.contactUnavailable = true;
       record.collectionWarnings = warnings.slice(0, 5);
     } else {
       record.contactList = phones.contacts;
@@ -2211,7 +2214,9 @@
       });
       return;
     }
-    if (normalizePhone(value)) target.push({Tel: value, Role: inheritedRole || ""});
+    if (normalizePhone(value) || text(value).replace(/\D/g, "").length >= 9) {
+      target.push({Tel: value, Role: inheritedRole || ""});
+    }
   }
 
   function appendNestedContactFields(target, source, inheritedRole, depth) {
@@ -2293,20 +2298,18 @@
       var candidateInfo = candidates[index] || {};
       var candidate = candidateInfo.value || {};
       var tidx = text(pick(candidate, ["Tidx", "tidx", "Tid", "id"]));
+      var rawPhone = pick(candidate, CONTACT_PHONE_KEYS);
+      var phone = normalizePhone(rawPhone);
+      if (text(rawPhone) && !phone) throw new Error("연락처 형식 확인 필요");
       if (tidx && seenTidx[tidx]) continue;
       if (tidx) seenTidx[tidx] = true;
-
-      var phone = normalizePhone(pick(candidate, CONTACT_PHONE_KEYS));
       var label = text(pick(candidate, CONTACT_ROLE_KEYS));
       var tenantHint = isTenantLabel(label);
       var resolvedLabel = contactLabel(tenantHint ? "S" : label);
 
       if (!phone) continue;
       if (!resolvedLabel) {
-        throw new Error(
-          "공실박스 연락처 역할 확인 실패: " +
-          (label || "빈 역할") + " / " + phone
-        );
+        throw new Error("공실박스 연락처 역할 확인 실패");
       }
       contacts.push({
         phone: phone,
@@ -2325,10 +2328,7 @@
       if (!existing || (!existing.tenant && contact.tenant)) {
         byPhone[contact.phone] = contact;
       } else if (existing && existing.label !== contact.label) {
-        throw new Error(
-          "공실박스 동일 전화번호 역할 충돌: " +
-          contact.phone + " (" + existing.label + " / " + contact.label + ")"
-        );
+        throw new Error("공실박스 동일 전화번호 역할 충돌");
       }
     });
 
@@ -2590,6 +2590,7 @@
       refreshed: 0,
       review: 0,
       duplicate: 0,
+      contactConfirmed: 0,
       contactDeferred: 0,
       addressMissing: 0,
       failed: 0
@@ -2637,7 +2638,16 @@
       var batchSize = pendingBatch && pendingBatch.requestId === expectedRequest &&
         Number.isInteger(pendingBatch.size) && pendingBatch.size >= 1 && pendingBatch.size <= MAX_SAVE_BATCH_SIZE
         ? pendingBatch.size : SAVE_BATCH_SIZE;
-      var batch = records.slice(offset, offset + batchSize);
+      var batch = records.slice(offset, offset + batchSize).map(function(record) {
+        // An older saved batch can predate input validation. Never rewrite
+        // local history or reuse a pending receipt under a different digest.
+        var values = Array.isArray(record.values) ? record.values.slice() : [];
+        var phones = (record.contactList || []).map(function(c) { return c.phone; }).concat(values.slice(9, 11));
+        if (!phones.some(function(p) { return p && !normalizePhone(p); })) return record;
+        values[9] = values[10] = "";
+        return Object.assign({}, record, { values: values, contactList: [], preserveContacts: true,
+          contactCaptureStatus: "deferred", contactUnavailable: true, collectionWarnings: ["연락처 형식 확인 필요"] });
+      });
       var batchStartedAt = Date.now();
       var saveWaitTimer = window.setInterval(function () {
         showGongsilSaveWait(offset, batch.length, records.length, batchStartedAt);
@@ -2730,7 +2740,8 @@
         duplicate: totals.duplicate,
         detailedDuplicates: totals.duplicate,
         skippedUnchanged: Number(metadata.unchanged || 0),
-        contactDeferred: Number(metadata.contactDeferredCount || totals.contactDeferred || 0),
+        contactConfirmed: totals.contactConfirmed,
+        contactDeferred: Number(totals.contactDeferred || 0),
         addressMissing: Number(metadata.addressMissingCount || 0) + totals.addressMissing,
         failed: listFailedCount + Math.max(0, totals.failed - totals.addressMissing)
       });
@@ -2788,6 +2799,11 @@
       "원본광고 재등장 " + Number(finalization.adsReappeared) + "건";
     // Resumed sessions can include earlier batches: only the authoritative
     // finalized server total may label the whole run's newly seen ads.
+    var contactTotals = finalization && finalization.contactCountsComplete ? finalization :
+      finalization && finalization.totals && finalization.totals.contactCountsComplete ? finalization.totals : totals;
+    var confirmedCount = contactTotals.contactCountsComplete ? Number(contactTotals.contactConfirmed || 0) : null;
+    var deferredCount = Number(contactTotals.contactCountsComplete
+      ? contactTotals.contactDeferred || 0 : metadata.contactDeferredCount || totals.contactDeferred || 0);
     var adCounts = newSourceAdCounts(Object.assign({}, finalization && finalization.totals || {}, finalization || {}));
     var clientAddressMissing = Number(metadata.addressMissingCount || 0);
     var serverAddressMissing = Math.max(totals.addressMissing, Number(finalization && finalization.serverAddressMissing || 0));
@@ -2809,7 +2825,9 @@
       duplicate: totals.duplicate,
       detailedDuplicates: totals.duplicate,
       skippedUnchanged: Number(metadata.unchanged || 0),
-      contactDeferred: Number(metadata.contactDeferredCount || totals.contactDeferred || 0),
+      contactConfirmed: confirmedCount,
+      contactCountsComplete: contactTotals.contactCountsComplete === true,
+      contactDeferred: deferredCount,
       addressMissing: clientAddressMissing + serverAddressMissing,
       requiredFieldExcluded: Math.max(0, Number(metadata.rejectedCount || 0) - clientAddressMissing),
       failed: failed,
@@ -2833,7 +2851,7 @@
         "개, 검증대기 " + totals.review +
         "개, 상세중복 " + totals.duplicate +
         "개, 기존 동일 생략 " + Number(metadata.unchanged || 0) +
-        "개, 연락처 보류 " + Number(metadata.contactDeferredCount || totals.contactDeferred || 0) +
+        "개, 연락처 확인 " + (confirmedCount == null ? "미집계" : confirmedCount + "개") + ", 연락처 보류 " + deferredCount +
         "개, 주소 보류 " + (clientAddressMissing + serverAddressMissing) + "개, 조회·저장 실패 " + failed + "개" +
         (failed
           ? " · 실패 원본은 다음 수집에서 자동 재확인"
@@ -3151,7 +3169,9 @@
         ? Number(result.duplicate || 0) + Number(result.duplicateSnapshots || 0)
         : Number(result.duplicates || 0) + Number(result.unchanged || 0)
     );
+    totals.contactConfirmed = Number(totals.contactConfirmed || 0) + Number(result.contactConfirmed || 0);
     totals.contactDeferred += Number(result.contactDeferred || 0);
+    totals.contactCountsComplete = totals.contactCountsComplete !== false && result.contactConfirmed != null;
     totals.addressMissing = Number(totals.addressMissing || 0) + Number(result.addressMissing || 0);
     totals.failed += Number(
       result.failed !== undefined ? result.failed : result.rejected || 0
@@ -3286,7 +3306,7 @@
               ? " · 필수정보 제외 " + Number(metadata.rejectedCount) + "개 노출ID 보호"
               : "") +
             (Number(metadata.contactDeferredCount || 0)
-              ? " · 연락처 보류 " + Number(metadata.contactDeferredCount) + "개 매물 저장"
+              ? " · 연락처 보류 대상 " + Number(metadata.contactDeferredCount) + "개"
               : "")
           : "선택클러스터 수집 완료")
     }, {
@@ -3474,6 +3494,7 @@
       duplicate: 0,
       detailedDuplicates: 0,
       skippedUnchanged: 0,
+      contactConfirmed: 0,
       contactDeferred: 0,
       addressMissing: 0,
       requiredFieldExcluded: 0,
@@ -3505,9 +3526,10 @@
         if (adNode) adNode.textContent = state.dashboard.newSourceAdsReported ? formatNumber(state.dashboard.newSourceAds) : "미기록";
         return;
       }
-      if (values[key] !== undefined) state.dashboard[key] = Number(values[key]) || 0;
+      if (values[key] !== undefined) state.dashboard[key] = key === "contactConfirmed" && values[key] === null
+        ? null : Number(values[key]) || 0;
       var node = panel.querySelector('[data-metric="' + key + '"]');
-      if (node) node.textContent = formatNumber(state.dashboard[key]);
+      if (node) node.textContent = state.dashboard[key] === null ? "미집계" : formatNumber(state.dashboard[key]);
     });
   }
 
@@ -3689,8 +3711,10 @@
   }
 
   function normalizePhone(value) {
-    var digits = text(value).replace(/[^0-9]/g, "");
-    if (digits.length < 9) return "";
+    var raw = text(value);
+    if (!/^[0-9 ().-]+$/.test(raw)) return "";
+    var digits = raw.replace(/[ ().-]/g, "");
+    if (!/^(?:010\d{8}|02\d{7}|0\d{9})$/.test(digits)) return "";
     if (/^02\d{7,8}$/.test(digits)) {
       return digits.replace(/^(02)(\d{3,4})(\d{4})$/, "$1-$2-$3");
     }

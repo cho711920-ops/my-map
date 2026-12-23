@@ -158,6 +158,10 @@
       '<div class="new"><b>' + newSourceAdsText(result) + '</b><small>신규광고</small></div>' +
       '<div><b>' + number(result.created).toLocaleString("ko-KR") + '</b><small>신규통합매물</small></div>' +
       '<div><b>' + (number(result.merged) + number(result.updated)).toLocaleString("ko-KR") + '</b><small>통합·갱신</small></div>' +
+      (result.contactCountsComplete === true ?
+        '<div><b>' + number(result.contactConfirmed).toLocaleString("ko-KR") + '</b><small>공실박스 연락처 확인</small></div>' +
+        '<div class="review"><b>' + number(result.contactDeferred).toLocaleString("ko-KR") + '</b><small>공실박스 연락처 보류</small></div>' :
+        result.contactCountsComplete === false ? '<div><b>미기록</b><small>공실박스 연락처 집계</small></div>' : '') +
       '<div class="review"><b>' + number(result.review).toLocaleString("ko-KR") + '</b><small>검증</small></div>' +
       '<div><b>' + (result.presenceReported ? number(result.deactivated).toLocaleString("ko-KR") : '미기록') + '</b><small>원본광고 미노출</small></div>' +
       '<div><b>' + (result.presenceReported ? number(result.adsReappeared).toLocaleString("ko-KR") : '미기록') + '</b><small>광고 재등장</small></div>' +
