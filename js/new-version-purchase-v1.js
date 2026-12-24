@@ -1,10 +1,11 @@
 /* Purchase review beside an open building for sale (/new, computers). It adds
  * up the rooms a landlord sends and compares the cash a purchase needs with
- * what the customer has. Amounts are in 만원. It never changes the listing:
- * a review is kept in the account's own cloud state, one per listing. */
+ * what the customer has. Amounts are in 만원. A review is kept in the account's
+ * own cloud state, one per listing. The listing changes only through
+ * "매물에 반영", which fills in and saves the existing edit form. */
 (function(global) {
   'use strict';
-  var SCOPE = 'purchaseReviewV1', MAX_ROOMS = 100, WIDTH = 408;
+  var SCOPE = 'purchaseReviewV1', MAX_ROOMS = 100, WIDTH = 392, NARROW = 330, GAP = 12;
 
   function clean(value) { return String(value == null ? '' : value).trim(); }
   function esc(value) { return clean(value).replace(/[&<>"']/g, function(char) { return '&#' + char.charCodeAt(0) + ';'; }); }
@@ -116,7 +117,7 @@
       '<label class="nv-buy-full" hidden><input type="checkbox" data-buy-full> 공실도 찬 것으로 계산</label>' +
       '<details><summary>이자율 · 취득비용 · 운영비</summary><div class="nv-buy-grid">' + field('rate', '대출 이자율', '연 %') + field('costRate', '취득비용', '매매가의 %') + field('expense', '월 운영비', '만원') + '</div>' +
       '<p class="nv-buy-help">취득비용은 취득세, 중개보수, 등기비를 합친 비율입니다. 세율은 건물과 손님에 따라 달라 직접 넣습니다.</p></details></div>' +
-      '<footer data-buy-status role="status"></footer>';
+      '<footer><span data-buy-status role="status"></span><button type="button" data-buy-act="apply">매물에 반영</button></footer><dialog id="nvPurchaseApply" aria-labelledby="nvPurchaseApplyTitle"></dialog>';
     tab = document.createElement('button'); tab.id = 'nvPurchaseTab'; tab.type = 'button'; tab.hidden = true; tab.dataset.buyAct = 'open'; tab.textContent = '매입검토';
     document.body.append(panel, tab);
     panel.addEventListener('input', edited);
@@ -168,8 +169,35 @@
       note.textContent = name === 'costRate' ? (now.costRate ? won(result.cost) : '') : name === 'rate' ? (now.loan && now.rate ? '월 이자 ' + won(result.interest) : '') :
         now.counted && (name === 'deposit' || name === 'rent') ? '호실 합계' : notes[name] >= 10000 ? won(notes[name]) : '';
     });
+    out('[data-buy-act=apply]').disabled = !changes().length;
     out('[data-buy-act=save]').disabled = state.version == null || !state.changed || !!state.saving;
-    out('[data-buy-status]').textContent = state.failed || (state.saving ? '저장하는 중' : state.version == null ? '저장한 검토를 불러오는 중' : state.changed ? '아직 저장하지 않았습니다' : state.savedAt ? '내 계정에 저장됨 · ' + state.savedAt : '입력한 내용은 매물 정보를 바꾸지 않습니다');
+    out('[data-buy-status]').textContent = state.failed || (state.saving ? '저장하는 중' : state.version == null ? '저장한 검토를 불러오는 중' : state.changed ? '아직 저장하지 않았습니다' : state.savedAt ? '내 계정에 저장됨 · ' + state.savedAt : '반영을 눌러야 매물 정보가 바뀝니다');
+  }
+  // What the calculator holds that differs from the listing.
+  function changes() {
+    var now = values(), state = draft();
+    return [['price', 'salePrice', '매매가'], ['deposit', 'totalDeposit', '보증금 합계'], ['rent', 'monthlyIncome', '월세 합계'], ['loan', 'loanAmount', '융자금']].filter(function(one) {
+      return now[one[0]] != null && now[one[0]] !== now.ad[one[0]] && !(one[0] === 'price' && !now.price);
+    }).map(function(one) { return {field: one[1], label: one[2], before: now.ad[one[0]], after: now[one[0]], borrowed: one[0] === 'loan' && !!state.borrowed}; });
+  }
+  // The existing form checks for newer values, works out the investment and
+  // recovers a failed save. It opens by itself only when it has something to say.
+  function saveToListing(chosen) {
+    var name = key, target = item.propertyId, tries = 0;
+    root.dataset.nvApplying = '';
+    function done() { root.removeAttribute('data-nv-applying'); }
+    global.openPropertyEditModalV630(encodeURIComponent('id:' + target));
+    (function fill() {
+      var dialog = document.querySelector('dialog.sale-property-edit-v1[open]'), form = dialog && dialog.querySelector('form[data-sale-edit-form]');
+      if (name !== key || ++tries > 200) { done(); return; }
+      if (!form) { global.setTimeout(fill, 50); return; }
+      chosen.forEach(function(one) {
+        var input = form.querySelector('[data-sale-edit="' + one.field + '"]');
+        input.value = String(one.after); input.dispatchEvent(new Event('input', {bubbles: true}));
+      });
+      form.requestSubmit(); done();
+      if (draft().changed) acts.save();
+    })();
   }
   function changed(state) { state.changed = true; state.edits = (state.edits || 0) + 1; state.failed = ''; }
   function edited(event) {
@@ -188,14 +216,16 @@
     if (input.dataset.buy === 'funds') remembered('sessionStorage', 'nv-purchase-funds', value == null ? null : String(value));
     else {
       if (input.dataset.buy === 'rate') remembered('sessionStorage', 'nv-purchase-rate', value == null ? null : String(value));
+      if (input.dataset.buy === 'loan') state.borrowed = false;
       state.own[input.dataset.buy] = value; changed(state);
     }
     drawResult();
   }
   function redraw() { drawRooms(); drawFields(); drawResult(); }
   var acts = {
-    open: function() { remembered('localStorage', 'nv-purchase-closed', null); placed = ''; show(true); },
-    close: function() { remembered('localStorage', 'nv-purchase-closed', '1'); show(false); tab.focus({preventScroll: true}); },
+    open: function() { show(true); },
+    // Closed for this building only: the next one opens with it again.
+    close: function() { show(false); tab.focus({preventScroll: true}); },
     add: function() {
       var state = draft(); if (state.rooms.length >= MAX_ROOMS) return;
       state.rooms.push({name: '', deposit: null, rent: null, vacant: false}); changed(state); redraw(); panel.querySelector('tbody tr:last-child input').focus();
@@ -217,13 +247,25 @@
       if (found.rooms.length) changed(state);
       redraw();
     },
-    borrow: function() { var state = draft(), now = values(), result = review(now); state.own.loan = Math.ceil((now.loan || 0) - result.left); changed(state); drawFields(); drawResult(); },
+    borrow: function() { var state = draft(), now = values(), result = review(now); state.own.loan = Math.ceil((now.loan || 0) - result.left); state.borrowed = true; changed(state); drawFields(); drawResult(); },
+    apply: function() {
+      var list = changes(), dialog = out('#nvPurchaseApply'); if (!list.length) return;
+      dialog.innerHTML = '<form method="dialog"><h3 id="nvPurchaseApplyTitle">매물 정보를 바꿀까요?</h3><p>' + esc(item.address) + '</p>' + list.map(function(one, index) {
+        return '<label><input type="checkbox" value="' + index + '"' + (one.borrowed ? '' : ' checked') + '><span>' + one.label + '</span><b><s>' + (one.before == null ? '미제공' : won(one.before)) + '</s> ' + won(one.after) + '</b></label>' +
+          (one.field === 'loanAmount' ? '<small>주인이 지금 갖고 있는 융자금입니다. 손님이 새로 받을 대출이면 체크를 빼 주세요.</small>' : '');
+      }).join('') + '<div><button value="cancel">취소</button><button value="ok">체크한 항목 바꾸기</button></div></form>';
+      dialog.onclose = function() {
+        var chosen = list.filter(function(_, index) { return dialog.querySelector('input[value="' + index + '"]').checked; });
+        if (dialog.returnValue === 'ok' && chosen.length) saveToListing(chosen);
+      };
+      dialog.returnValue = ''; dialog.showModal();
+    },
     save: function() {
       var state = draft(), name = key, edits = state.edits, owner = account();
       if (state.version == null || state.saving) return;
       state.saving = true; state.failed = ''; drawResult();
       global.JSDataAccessV6.mutate('saveCloudState', {scope: SCOPE, recordKey: name, expectedAccountEmail: owner, expectedVersion: state.version,
-        data: {rooms: state.rooms, own: state.own, full: state.full, address: clean(item.address), savedAt: new Date().toISOString()}}).then(function(result) {
+        data: {rooms: state.rooms, own: state.own, full: state.full, borrowed: !!state.borrowed, address: clean(item.address), savedAt: new Date().toISOString()}}).then(function(result) {
         state.version = result.version; state.savedAt = when(new Date()); if (state.edits === edits) state.changed = false;
       }).catch(function(error) { state.failed = '저장하지 못했습니다. ' + clean(error && error.message); }).then(function() { state.saving = false; if (name === key) drawResult(); });
     }
@@ -238,18 +280,18 @@
       state.version = result.version || 0;
       if (result.found) state.savedAt = when(new Date(data.savedAt || result.updatedAt));
       // What was typed while this was loading is newer than the saved review.
-      if (!state.changed) { state.rooms = Array.isArray(data.rooms) ? data.rooms : []; state.own = data.own || {}; state.full = !!data.full; if (name === key) { drawRooms(); drawFields(); } }
+      if (!state.changed) { state.rooms = Array.isArray(data.rooms) ? data.rooms : []; state.own = data.own || {}; state.full = !!data.full; state.borrowed = !!data.borrowed; if (name === key) { drawRooms(); drawFields(); } }
     }).catch(function() { state.failed = '저장한 검토를 불러오지 못했습니다. 계산은 되지만 저장은 잠겨 있습니다.'; }).then(function() { state.loading = false; if (name === key) drawResult(); });
   }
 
   function place() {
     if (!item || !watched) return;
     var detail = watched.getBoundingClientRect(), list = document.getElementById('sidebar').getBoundingClientRect(), room = detail.left - Math.max(0, list.right), open = !panel.hidden;
-    var width = Math.min(WIDTH, room >= 340 ? room : WIDTH);
-    panel.style.top = watched.style.top; panel.style.right = tab.style.right = Math.round(root.clientWidth - detail.left) + 'px'; panel.style.width = width + 'px';
-    // The map tools stand beside the calculator, or wait until there is room.
-    root.style.setProperty('--nv-detail', Math.round(root.clientWidth - detail.left + (open ? width : 0)) + 'px');
-    var free = room - width;
+    var width = Math.min(WIDTH, room - 2 * GAP >= NARROW ? room - 2 * GAP : WIDTH), top = parseFloat(watched.style.top) || 0, side = Math.round(root.clientWidth - detail.left);
+    // A card of its own on the map, as tall as its content.
+    panel.style.top = top + GAP + 'px'; panel.style.right = side + GAP + 'px'; tab.style.right = side + 'px'; panel.style.width = width + 'px'; panel.style.maxHeight = global.innerHeight - top - 2 * GAP + 'px';
+    // The map's own buttons wait until there is room.
+    var free = room - width - GAP;
     if (open && free < 180) root.dataset.nvMapCovered = free < 100 ? 'all' : 'part'; else root.removeAttribute('data-nv-map-covered');
     return room;
   }
@@ -261,13 +303,13 @@
     var next = null; try { next = data ? JSON.parse(data) : null; } catch (_) { next = null; }
     var nextKey = next ? clean(next.originalId || next.propertyId) : '';
     if (!nextKey) {
-      if (item) { item = null; key = placed = shown = ''; panel.hidden = tab.hidden = true; root.removeAttribute('data-nv-map-covered'); root.style.setProperty('--nv-detail', visible ? Math.round(watched.offsetWidth) + 'px' : '0px'); }
+      if (item) { item = null; key = placed = shown = ''; panel.hidden = tab.hidden = true; root.removeAttribute('data-nv-map-covered'); }
       return;
     }
     if (!panel) build();
     var other = nextKey !== key || data !== shown; item = next; key = nextKey; shown = data;
     if (other) { out('[data-buy-address]').textContent = clean(item.address); out('[data-buy-paste]').value = ''; out('[data-buy-paste-note]').textContent = ''; redraw(); load(); }
-    if (placed !== key) { placed = key; show(place() >= 340 && remembered('localStorage', 'nv-purchase-closed') !== '1'); } else place();
+    if (placed !== key) { placed = key; show(place() >= NARROW + 2 * GAP); } else place();
   }
   function queue() { if (!queued) { queued = true; requestAnimationFrame(sync); } }
   global.JSPurchaseReviewV1.watch = function(drawer) {

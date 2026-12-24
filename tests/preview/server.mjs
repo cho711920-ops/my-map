@@ -171,10 +171,17 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
     if (body.action === 'updateProperty' && conflict) { Object.assign(item, conflict); conflict = null; stamp(); return [409, {ok: false, code: 'PROPERTY_EDIT_CONFLICT', message: 'PROPERTY_EDIT_CONFLICT', retryable: false}]; }
     if (body.action === 'updateProperty') {
       Object.assign(item, body.updated); const updated = {...body.updated};
+      if (body.saleEdit) {
+        const {salePrice, ...details} = body.saleEdit.patch;
+        if (salePrice !== undefined) updated.salePrice = item.salePrice = salePrice;
+        updated.saleDetails = item.saleDetails = {...item.saleDetails, ...details, manualSaleFieldsV1: [...new Set([...(item.saleDetails.manualSaleFieldsV1 || []), ...Object.keys(details)])]};
+      }
       if (body.holdReason || (item.holdReason && body.updated.state && body.updated.state !== '보류')) updated.holdReason = item.holdReason = body.holdReason || '';
       if (body.holdNote !== undefined) { updated.holdNote = item.holdNote = body.holdNote || ''; updated.holdNotePresent = !!item.holdNote; }
       const names = {rent: 'monthly_rent', room: 'room', fee: 'maintenance_fee', premium: 'premium', area: 'area_m2', deposit: 'deposit', landlordPhone: 'landlord_phone'};
-      const changed = (body.editedFields || []).map(field => names[field]).filter(Boolean); item.manual = changed.join(','); stamp();
+      const changed = (body.editedFields || []).map(field => names[field]).filter(Boolean);
+      if (body.saleEdit) changed.push(...(updated.saleDetails ? ['sale_details_json'] : []), ...(updated.salePrice === undefined ? [] : ['sale_price']));
+      item.manual = changed.join(','); stamp();
       return {ok: true, persisted: true, queued: false, propertyId: id, updated, changedFields: changed};
     }
     return [400, {ok: false, message: '미리보기에 연결하지 않은 저장입니다.'}];

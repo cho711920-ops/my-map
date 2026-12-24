@@ -109,6 +109,51 @@ test('conditions sit in the middle and open their window under the pressed butto
   }
 });
 
+test('the calculator writes its totals and the loan into that one listing after a confirmation', async ({page}, info) => {
+  test.skip(isPhone(info), 'the calculator is for computers');
+  const sent = []; page.on('request', request => { if (request.method() === 'POST' && /updateProperty"/.test(request.postData() || '')) sent.push(JSON.parse(request.postData())); });
+  await open(page, info);
+  await page.setViewportSize({width: 1612, height: 1000});
+  await page.locator('.market-tabs-v249 button', {hasText: '건물매매'}).click();
+  const card = page.locator('#list .sale-photo-card-v356').first(), panel = page.locator('#nvPurchase'), apply = panel.locator('[data-buy-act=apply]'), ask = page.locator('#nvPurchaseApply');
+  await expect(card).toBeVisible(); const id = await card.getAttribute('data-property-id');
+  await card.click({position: {x: 250, y: 30}});
+  await expect(panel).toBeVisible(); await expect(apply).toBeDisabled();
+  await panel.locator('[data-buy-paste]').fill('101호 3000/111\n102호 4000/222'); await panel.locator('[data-buy-act=paste]').click();
+  await panel.locator('[data-buy=loan]').fill('2억'); await panel.locator('[data-buy=funds]').fill('1000');
+  await apply.click();
+  await expect(ask.locator('label')).toHaveCount(3); await expect(ask).toContainText('7,000만원'); await expect(ask).toContainText('333만원'); await expect(ask).toContainText('2억원');
+  await ask.locator('button[value=cancel]').click(); await page.waitForTimeout(300); expect(sent).toEqual([]);
+  // A loan worked out for this customer is not the owner's, so it starts unticked.
+  await panel.locator('[data-buy-act=borrow]').click(); await apply.click();
+  await expect(ask.locator('label', {hasText: '융자금'}).locator('input')).not.toBeChecked();
+  await ask.locator('button[value=cancel]').click();
+  await panel.locator('[data-buy=loan]').fill('2억'); await apply.click();
+  await expect(ask.locator('input:checked')).toHaveCount(3);
+  await ask.locator('button[value=ok]').click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].key).toEqual({propertyId: id});
+  expect(sent[0].saleEdit.patch).toMatchObject({totalDeposit: 7000, monthlyIncome: 333, loanAmount: 20000});
+  expect(sent[0].updated).toEqual({});
+  await expect(page.locator('dialog.sale-property-edit-v1[open]')).toHaveCount(0);
+  await expect(page.locator('html')).not.toHaveAttribute('data-nv-applying');
+  await expect(page.locator(`#list .item[data-property-id="${id}"]`)).toContainText('7,000만원');
+  await expect(page.locator(`#list .item[data-property-id="${id}"]`)).toContainText('333만원');
+  // The list and the investment follow the new amounts: 333 x 12 / (price - 7,000), price - 7,000 - 20,000.
+  const price = sent[0].saleEdit.patch.salePrice;
+  await expect(page.locator(`#list .item[data-property-id="${id}"]`)).toContainText((333 * 12 / (price - 7000) * 100).toFixed(2) + '%');
+  expect(sent[0].saleEdit.patch.investmentAmount).toBe(price - 27000);
+  await expect(panel.locator('[data-buy-status]')).toContainText('내 계정에 저장됨');
+  await expect(apply).toBeDisabled();
+  // The open detail shows them too, also after it is opened again; the advertisement keeps its own.
+  const detail = page.locator('#unifiedDetailDrawerV8');
+  const facts = () => detail.evaluate(node => { const text = node.innerText.replace(/\s+/g, ' '); return [/보증금 합계 ([\d,]+)/.exec(text)?.[1], /월 임대수입 ([\d,]+)/.exec(text)?.[1], /단순 연 수익률 ([\d.]+)/.exec(text)?.[1]]; });
+  const edited = ['7,000', '333', (333 * 12 / (price - 7000) * 100).toFixed(2)];
+  await expect.poll(facts).toEqual(edited);
+  await page.locator('#unifiedDetailDrawerV8 > header button').last().click(); await card.click({position: {x: 250, y: 30}});
+  await expect(panel).toBeVisible(); await expect.poll(facts).toEqual(edited); await expect(apply).toBeDisabled();
+});
+
 test('the edit window has even rows and deletes the tenant number inside its field', async ({page}, info) => {
   await open(page, info);
   await showList(page, info);
@@ -278,7 +323,7 @@ test('a row advertised several times stands out from one with a single link', as
   expect(looks.wide).toBeLessThanOrEqual(0);
   expect(looks.height).toBeLessThanOrEqual(28);
 });
-test('the map tools stand on the right edge, step aside for a listing, and unused menus are gone', async ({page}, info) => {
+test('the map tools continue the rail under the land lookup, and unused menus are gone', async ({page}, info) => {
   await open(page, info);
   await expect(page.locator('#brokerageFeeFilter')).toBeHidden();
   if (isPhone(info)) {
@@ -307,30 +352,36 @@ test('the map tools stand on the right edge, step aside for a listing, and unuse
   await expect(page.locator('#buildCapacityDialog, dialog[open]').first()).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
-  for (const width of [1920, 1400, 1200, 1024, 800]) {
-    await page.setViewportSize({width, height: 850});
+  // The map tools continue the rail under 토지조회 and never reach the buttons at its foot.
+  const onRail = () => page.locator('.map-quick-tools-inner .map-quick-tool-btn').evaluateAll(all => all.filter(one => one.offsetWidth && !one.closest('.map-quick-popover, .map-quick-layer-tools')).map(one => one.textContent.trim()));
+  for (const [width, height] of [[1920, 1000], [1400, 850], [1200, 768], [1024, 700], [800, 560]]) {
+    await page.setViewportSize({width, height});
+    await expect.poll(onRail).toEqual(['보기', '로드뷰', '다중선택', '주변정보']);
     await expect.poll(() => page.evaluate(() => {
-      const map = document.querySelector('#map').getBoundingClientRect(), bar = document.querySelector('.map-quick-tools-inner').getBoundingClientRect();
-      return bar.left >= map.left && Math.round(map.right - bar.right) === 14 && bar.height > bar.width && bar.bottom <= innerHeight;
+      const box = selector => document.querySelector(selector).getBoundingClientRect(), rail = box('#nvRail'), bar = box('.map-quick-tools-inner');
+      return bar.left >= rail.left && bar.right <= rail.right && bar.top >= box('#nvRail [data-nv=parcel]').bottom && bar.bottom <= box('#nvRail [data-nv=add]').top;
     }), {message: 'width ' + width}).toBe(true);
   }
   await page.setViewportSize({width: 1280, height: 720});
-  for (const [button, menu] of [['#mapQuickViewBtn', '#mapQuickPopoverView'], ['#mapMeasureBtnV243', '#mapQuickPopoverMeasureV243'], ['#saleMapViewsBtnV45', '#saleMapViewsV3'], ['.nv-around-btn', '.map-quick-layer-tools']]) {
+  for (const [button, menu, inside] of [['#mapQuickViewBtn', '#mapQuickPopoverView'], ['#mapQuickViewBtn', '#mapQuickPopoverMeasureV243', 'measure'], ['#mapQuickViewBtn', '#saleMapViewsV3', 'mapType'], ['.nv-around-btn', '.map-quick-layer-tools']]) {
     await page.locator(button).click();
+    if (inside) { await page.locator(`#mapQuickPopoverView [data-nv=${inside}]`).click(); await expect(page.locator('#mapQuickPopoverView')).toBeHidden(); }
     await expect(page.locator(menu)).toBeVisible();
     expect(await page.locator(menu).evaluate(node => {
-      const box = node.getBoundingClientRect(), bar = document.querySelector('.map-quick-tools-inner').getBoundingClientRect();
-      return box.right <= bar.left && box.top >= 120 && box.bottom <= innerHeight;
-    }), button).toBe(true);
-    await page.locator(button).click();
+      const box = node.getBoundingClientRect(), top = document.elementFromPoint(box.left + box.width / 2, box.top + 20);
+      return box.left >= document.querySelector('#nvRail').getBoundingClientRect().right && box.top >= 64 && box.bottom <= innerHeight && node.contains(top);
+    }), menu).toBe(true);
+    await page.locator('#map').click({position: {x: 700, y: 300}});
+    await expect(page.locator(menu)).toBeHidden();
   }
-  const gap = () => page.evaluate(() => { const drawer = document.querySelector('#unifiedDetailDrawerV8'), open = drawer?.getAttribute('aria-hidden') === 'false', bar = document.querySelector('.map-quick-tools-inner').getBoundingClientRect(); return Math.round((open ? drawer.getBoundingClientRect().left : innerWidth) - bar.right); });
+  // The office is only a mark on the map; my location stands with the zoom buttons.
+  await expect(page.locator('#mapOfficeV313')).toBeHidden();
+  await page.evaluate(() => { window.__located = 0; document.querySelector('#mapCurrentLocationBtnV96').addEventListener('click', event => { window.__located++; event.stopImmediatePropagation(); }, true); });
+  await page.locator('#nvZoom [data-nv=locate]').click();
+  expect(await page.evaluate(() => window.__located)).toBe(1);
   await page.locator('#list .item .item-address-text').first().click();
   await expect(page.locator('#unifiedDetailDrawerV8.open')).toBeVisible();
-  await expect.poll(gap).toBe(14);
-  await page.evaluate(() => JSUnifiedListingsV8.close());
-  await expect(page.locator('#unifiedDetailDrawerV8.open')).toHaveCount(0);
-  await expect.poll(gap).toBe(14);
+  expect(await onRail()).toEqual(['보기', '로드뷰', '다중선택', '주변정보']);
 });
 test('the floor is one short label, and a building for sale shows its unit instead of its height', async ({page}, info) => {
   await open(page, info);
@@ -626,9 +677,10 @@ test('a building for sale opens with the purchase calculator beside it', async (
   await expect(panel).toBeVisible();
   expect(await page.evaluate(() => {
     const box = id => document.getElementById(id).getBoundingClientRect();
-    return Math.abs(box('nvPurchase').right - box('unifiedDetailDrawerV8').left) < 2 && box('nvPurchase').left >= box('sidebar').right;
+    const card = box('nvPurchase'), detail = box('unifiedDetailDrawerV8');
+    return [detail.left - card.right, card.top - detail.top].every(gap => Math.abs(gap - 12) < 2) && card.left >= box('sidebar').right + 11 && card.bottom <= innerHeight - 11;
   })).toBe(true);
-  await expect(panel.locator('footer')).toHaveText('입력한 내용은 매물 정보를 바꾸지 않습니다');
+  await expect(panel.locator('[data-buy-status]')).toHaveText('반영을 눌러야 매물 정보가 바뀝니다');
   await field('price').fill('10억'); await field('loan').fill('4억'); await panel.locator('summary').click(); await field('rate').fill('6'); await field('funds').fill('3억');
   await panel.locator('[data-buy-paste]').fill('101호 5000/100\n102호 전세 1억\n201호 공실 5000/100\n알 수 없는 줄 1');
   await panel.locator('[data-buy-act=paste]').click();
@@ -665,8 +717,13 @@ test('a building for sale opens with the purchase calculator beside it', async (
   await panel.locator('[data-buy-act=close]').click();
   await expect(panel).toBeHidden();
   await cards.nth(2).click({position: {x: 250, y: 30}});
-  await expect(page.locator('#nvPurchaseTab')).toBeVisible(); await expect(panel).toBeHidden();
+  // Closing it once does not keep it away from the next building.
+  await expect(panel).toBeVisible(); await panel.locator('[data-buy-act=close]').click(); await expect(panel).toBeHidden();
   await page.locator('#nvPurchaseTab').click(); await expect(panel).toBeVisible();
+  // An ordinary laptop still has room for it.
+  await page.locator('#unifiedDetailDrawerV8 > header button').last().click(); await page.setViewportSize({width: 1366, height: 768});
+  await cards.nth(1).click({position: {x: 250, y: 30}}); await expect(panel).toBeVisible();
+  expect(await page.evaluate(() => document.getElementById('nvPurchase').getBoundingClientRect().left - document.getElementById('sidebar').getBoundingClientRect().right)).toBeGreaterThanOrEqual(11);
   await page.locator('#unifiedDetailDrawerV8 > header button').last().click();
   await expect(panel).toBeHidden(); await expect(page.locator('#nvPurchaseTab')).toBeHidden();
 });

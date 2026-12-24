@@ -14,6 +14,9 @@
     parcel: '<path d="M4 6.5 20 4v13.5L4 20zM4 13.5 20 11M11.5 5.5v13.5"/>',
     basic: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
     logout: '<path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10M15 8l4 4-4 4M8 12h11"/>',
+    measure: '<path d="m5 17 12-12 3 3L8 20l-3-3Z"/><path d="m10 12 2 2M13 9l2 2M7 15l2 2"/>',
+    mapType: '<path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16M15 5v16"/>',
+    locate: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
     around: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><path d="M9.5 10h5M12 7.5v5"/>'
   };
   function byId(id) { return document.getElementById(id); }
@@ -39,6 +42,10 @@
     logout: function() { byId('topLogoutBtnV1').click(); },
     zoomIn: function() { if (global.map) global.map.setLevel(global.map.getLevel() - 1, {animate: true}); },
     zoomOut: function() { if (global.map) global.map.setLevel(global.map.getLevel() + 1, {animate: true}); },
+    // Rarely used, so they open from "보기"; the first click must not close them again.
+    measure: function(event) { event.stopPropagation(); byId('mapMeasureBtnV243').click(); },
+    mapType: function(event) { event.stopPropagation(); byId('saleMapViewsBtnV45').click(); },
+    locate: function() { byId('mapCurrentLocationBtnV96').click(); },
     around: function() {
       var open = !around.hasAttribute('data-open');
       call('closeMapQuickPopoversV657');
@@ -72,12 +79,15 @@
     var work = document.createElement('div');
     work.id = 'nvWork';
     var zoom = document.createElement('div');
-    zoom.id = 'nvZoom'; zoom.setAttribute('role', 'group'); zoom.setAttribute('aria-label', '지도 확대와 축소');
-    zoom.innerHTML = '<button type="button" data-nv="zoomIn" aria-label="지도 확대">+</button><button type="button" data-nv="zoomOut" aria-label="지도 축소">−</button>';
+    zoom.id = 'nvZoom'; zoom.setAttribute('role', 'group'); zoom.setAttribute('aria-label', '현위치, 지도 확대와 축소');
+    zoom.innerHTML = '<button type="button" data-nv="locate" aria-label="현위치로 이동" title="현위치로 이동"><svg viewBox="0 0 24 24" aria-hidden="true">' + icons.locate + '</svg></button><button type="button" data-nv="zoomIn" aria-label="지도 확대">+</button><button type="button" data-nv="zoomOut" aria-label="지도 축소">−</button>';
     wrap.prepend(rail, work); byId('map').after(zoom);
 
     // Favourites opens from the rail, so its map button steps aside.
     var hearts = byId('mapQuickListBtn'); if (hearts) hearts.parentNode.classList.add('nv-in-rail');
+
+    var view = byId('mapQuickPopoverView');
+    if (view) view.insertAdjacentHTML('beforeend', item('measure', '측정') + item('mapType', '지도 종류'));
 
     // Say so when the settled result of this map and these conditions is empty.
     var list = byId('list'), count = byId('mapListingCountV825');
@@ -291,20 +301,45 @@
     return '<b>' + safe(price) + '</b>' + (note ? '<small>' + safe(note) + '</small>' : '');
   }
 
-  var detailWatch = null;
+  // The card of a sale shows what was edited while its detail kept the figures
+  // of the advertisement. The detail gets a copy with the edited ones on top;
+  // the advertisement itself, listed below it, stays as it was collected.
+  function managed(ad) {
+    var trade = global.JSListingTradeV1;
+    if (!ad || !ad.propertyId || !trade.isSale(ad)) return ad;
+    var row = (global.allItems || []).find(function(one) { return one.propertyId === ad.propertyId; }), details = row && row.saleDetails || {}, fields = details.manualSaleFieldsV1 || [];
+    var price = row && String(ad.manualDisplayFields || '').split(',').concat(row.manualFinancialFieldsV106 || []).indexOf('sale_price') >= 0 && Number(row.salePrice) > 0;
+    if (!fields.length && !price) return ad;
+    var copy = Object.assign({}, ad);
+    if (price) copy.salePrice = row.salePrice;
+    if (fields.length) ['saleDetails', 'saleSummary'].forEach(function(name) {
+      if (!ad[name]) return;
+      var values = copy[name] = Object.assign({}, ad[name], {manualSaleFieldsV1: fields.slice()});
+      fields.forEach(function(field) { if (Object.hasOwn(details, field)) values[field] = details[field]; });
+      if (fields.indexOf('monthlyIncome') >= 0) delete values.monthlyIncomeConflict;
+    });
+    return copy;
+  }
+  function watchSaleDetail() {
+    [['JSListingTradeV1', 'saleOverviewHtml', 0], ['JSListingTradeV1', 'saleDetailsHtml', 0], ['JSSaleWorkbenchV1', 'detailTools', 0], ['JSWideDetailV26', 'mount', 1]].forEach(function(one) {
+      var owner = global[one[0]], original = owner && owner[one[1]];
+      if (!original || original.nvManaged) return;
+      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); return original.apply(this, args); };
+      owner[one[1]].nvManaged = true;
+    });
+  }
   function positionDetail(drawer) {
+    watchSaleDetail();
     var list = byId('sidebar').getBoundingClientRect(), top = byId('nvWork').getBoundingClientRect().bottom;
     var viewport = root.clientWidth || global.innerWidth, room = viewport - Math.max(0, list.right);
     // A window as narrow as a phone gives the whole width to the detail.
     var width = root.classList.contains('js-mobile-app-v1') ? viewport : Math.min(drawer.hasAttribute('data-sale-presentation-v2') ? 560 : 448, room > 360 ? room : viewport - 84);
+    // On a smaller screen a building gives up some width, so that the purchase review fits beside it.
+    if (width === 560 && room - width < 354 && room - 448 >= 354) width = 448;
     drawer.style.right = '0px'; drawer.style.top = Math.round(top) + 'px'; drawer.style.bottom = '0px';
     drawer.style.setProperty('--wide-detail-max-height-v26', Math.max(120, global.innerHeight - top) + 'px');
     drawer.style.setProperty('--wide-detail-width-v26', Math.floor(width) + 'px');
     drawer.dataset.wideLayoutV26 = 'stack';
-    // The map tools move beside an open listing and return when it closes.
-    var aside = function() { root.style.setProperty('--nv-detail', drawer.getAttribute('aria-hidden') === 'true' ? '0px' : Math.floor(width) + 'px'); };
-    if (detailWatch) detailWatch.disconnect();
-    detailWatch = new MutationObserver(aside); detailWatch.observe(drawer, {attributes: true, attributeFilter: ['aria-hidden']}); aside();
     if (global.JSPurchaseReviewV1) global.JSPurchaseReviewV1.watch(drawer);
     return true;
   }

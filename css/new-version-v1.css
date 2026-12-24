@@ -8,7 +8,7 @@
   --js-app-font: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
 body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular-nums; }
-#nvRail, #nvWork, #nvZoom { display: none; }
+#nvRail, #nvWork, #nvZoom, #mapQuickPopoverView > [data-nv] { display: none; }
 
 /* ---------- Computer: frame ---------- */
 @media (min-width: 769px) {
@@ -45,8 +45,10 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     #nvBasic:hover { background: var(--nv-frame2); }
     .async-mutation-status-v1:not([hidden]) { position: fixed; z-index: 10030; left: calc(var(--nv-rail) + 16px); bottom: 16px; border: 0; border-radius: 12px; background: #fff; color: var(--nv-ink); box-shadow: 0 6px 20px rgb(20 61 52 / .24); }
 
-    #nvRail { position: fixed; z-index: 9300; top: var(--nv-top); left: 0; bottom: 0; width: var(--nv-rail); display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: var(--nv-frame);
-      button { flex: none; display: grid; justify-items: center; align-content: center; gap: 3px; height: 62px; padding: 0; border: 0; border-radius: 12px; background: none; color: #c9dad3; font: 600 14px/1.3 var(--js-app-font); cursor: pointer; }
+    /* Twelve places from top to bottom: five for the map tools, which sit under 토지조회. */
+    --nv-step: min(62px, calc((100vh - var(--nv-top) - 28px) / 12));
+    #nvRail { position: fixed; z-index: 9300; top: var(--nv-top); left: 0; bottom: 0; width: var(--nv-rail); display: flex; flex-direction: column; padding: 8px 10px; background: var(--nv-frame);
+      button { flex: none; display: grid; justify-items: center; align-content: center; gap: 3px; height: calc(var(--nv-step) - 2px); margin-bottom: 2px; padding: 0; border: 0; border-radius: 12px; background: none; color: #c9dad3; font: 600 14px/1.3 var(--js-app-font); cursor: pointer; }
       button:hover { background: var(--nv-frame2); color: #fff; }
       svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
       i { flex: 1; }
@@ -64,26 +66,26 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     .lease-filter-panel-v308[data-view="all"] { width: min(680px, calc(100vw - var(--nv-rail) - 40px)); }
 
     /* ---------- Computer: map tools ---------- */
-    /* One column on the right edge; it steps aside while a listing is open. */
-    #mapQuickTools { position: absolute; z-index: 8900; top: 14px; right: min(calc(14px + var(--nv-detail, 0px)), calc(100vw - var(--nv-rail) - var(--nv-list) - 78px)); bottom: auto; left: auto; display: block; width: 64px; min-width: 0; max-width: none; height: auto; padding: 0; border: 0; background: none; box-shadow: none; pointer-events: none; overflow: visible; }
-    .map-quick-tools-inner { display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 64px; height: auto; max-height: none; padding: 0; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px rgb(20 61 52 / .18); overflow: visible; pointer-events: auto; transform: none; }
-    .map-quick-tools-inner > * + * { border-top: 1px solid var(--nv-line); }
-    .map-quick-group-divider-v1, .map-quick-location-gap-v243, .map-quick-tool-wrap.nv-in-rail { display: none; }
+    #mapQuickTools { position: fixed; z-index: 9301; top: calc(var(--nv-top) + 8px + var(--nv-step) * 4); left: 10px; right: auto; bottom: auto; display: block; width: calc(var(--nv-rail) - 20px); min-width: 0; max-width: none; height: auto; padding: 0; border: 0; background: none; box-shadow: none; pointer-events: none; overflow: visible; }
+    .map-quick-tools-inner { display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; height: auto; max-height: none; padding: 5px 0 0; border: 0; border-top: 1px solid rgb(255 255 255 / .2); border-radius: 0; background: none; box-shadow: none; overflow: visible; pointer-events: auto; transform: none; }
+    .map-quick-group-divider-v1, .map-quick-location-gap-v243, .map-quick-tool-wrap.nv-in-rail, #mapMeasureBtnV243, #saleMapViewsBtnV45, #mapCurrentLocationBtnV96, #mapOfficeV313 { display: none; }
     .map-quick-tool-wrap { position: relative; display: block; width: auto; height: auto; margin: 0; }
-    .map-quick-tools-inner > .map-quick-tool-btn, .map-quick-tools-inner > .map-quick-tool-wrap > .map-quick-tool-btn:not(#mapMoreBtnV249) { position: static; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; min-width: 0; max-width: none; height: 54px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--nv-ink); box-shadow: none; transform: none;
-      > svg { display: block; flex: none; width: 20px; height: 20px; margin: 0; color: inherit; }
-      > span { position: static; display: inline; width: auto; max-width: none; margin: 0; padding: 0; opacity: 1; visibility: visible; clip-path: none; color: inherit; font: 600 12px/1 var(--js-app-font); white-space: nowrap; transform: none; }
-      &:hover { background: var(--nv-paper); }
+    .map-quick-tool-wrap:not(.nv-around) { position: static; }
+    .map-quick-tools-inner > .map-quick-tool-btn:not(#mapCurrentLocationBtnV96, #mapOfficeV313, #saleMapViewsBtnV45), .map-quick-tools-inner > .map-quick-tool-wrap > .map-quick-tool-btn:not(#mapMoreBtnV249, #mapMeasureBtnV243) { position: static; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 100%; min-width: 0; max-width: none; height: calc(var(--nv-step) - 2px); min-height: 0; margin: 0 0 2px; padding: 0; border: 0; border-radius: 12px; background: none; color: #c9dad3; box-shadow: none; transform: none;
+      > svg { display: block; flex: none; width: 24px; height: 24px; margin: 0; color: inherit; }
+      > span { position: static; display: inline; width: auto; max-width: none; margin: 0; padding: 0; opacity: 1; visibility: visible; clip-path: none; color: inherit; font: 600 14px/1.3 var(--js-app-font); white-space: nowrap; transform: none; }
+      &:hover { background: var(--nv-frame2); color: #fff; }
       &:is(.on, [aria-pressed="true"], [aria-expanded="true"]) { background: var(--nv-pale); color: #0a4f3f; }
       &::before, &::after { display: none; }
       &[hidden] { display: none; }
     }
-    .map-quick-tools-inner > :first-child > .map-quick-tool-btn { border-radius: 12px 12px 0 0; }
-    #mapOfficeV313 { border-radius: 0 0 12px 12px; }
-    .map-quick-tool-wrap > .map-quick-popover, .nv-around > .map-quick-layer-tools { position: absolute; top: 0; left: auto; right: calc(100% + 8px); bottom: auto; width: 208px; max-width: none; max-height: calc(100vh - 200px); padding: 8px; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 14px 36px rgb(20 61 52 / .28); overflow: auto; }
+    .map-quick-tool-wrap > .map-quick-popover, .nv-around > .map-quick-layer-tools { position: absolute; top: 6px; left: calc(100% + 14px); right: auto; bottom: auto; width: 208px; max-width: none; max-height: calc(100vh - 200px); padding: 8px; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 14px 36px rgb(20 61 52 / .28); overflow: auto; }
     .map-quick-tool-wrap > .map-quick-popover:not([hidden]) { display: grid; gap: 2px; }
     .map-quick-tool-wrap > .map-quick-popover::before { display: none; }
     .nv-around > .map-quick-layer-tools { display: none; gap: 2px; top: auto; bottom: 0; }
+    #mapQuickPopoverView > [data-nv] { display: flex; }
+    #mapQuickPopoverView > [data-nv="measure"] { margin-top: 7px; box-shadow: 0 -4px 0 #fff, 0 -5px 0 var(--nv-line); }
+    #mapQuickPopoverView > [data-nv] svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .nv-around[data-open] > .map-quick-layer-tools { display: grid; }
     :is(.map-quick-popover, .map-quick-layer-tools) button { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; height: auto; min-height: 42px; margin: 0; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--nv-ink); box-shadow: none; font: 600 14px/1.3 var(--js-app-font); text-align: left; transform: none;
       svg { flex: none; display: block; width: 18px; height: 18px; color: var(--nv-sub); }
@@ -97,12 +99,13 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     /* Everything of the More menu is in the rail, the top row or under a right click. */
     .map-quick-tools-inner > .map-more-wrap-v249 { display: none; }
     #nvRail [data-nv="basic"] { display: none; }
-    #saleMapViewsV3:not([hidden]) { left: auto; }
-    #mapMeasureStatusV657:not([hidden]) { position: fixed; top: calc(var(--nv-top) + var(--nv-work) + 14px); left: calc(var(--nv-rail) + var(--nv-list) + 14px); right: auto; bottom: auto; width: 420px; max-width: calc(100vw - var(--nv-rail) - var(--nv-list) - 106px); padding: 12px 14px; transform: none; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 6px 20px rgb(20 61 52 / .24); pointer-events: auto; }
+    #saleMapViewsV3:not([hidden]) { position: fixed; z-index: 9310; top: calc(var(--nv-top) + 14px + var(--nv-step) * 4); left: calc(var(--nv-rail) + 4px); right: auto; }
+    #mapMeasureStatusV657:not([hidden]) { position: fixed; top: calc(var(--nv-top) + var(--nv-work) + 14px); left: calc(var(--nv-rail) + var(--nv-list) + 14px); right: auto; bottom: auto; width: 420px; max-width: calc(100vw - var(--nv-rail) - var(--nv-list) - 28px); padding: 12px 14px; transform: none; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 6px 20px rgb(20 61 52 / .24); pointer-events: auto; }
     #nvZoom { position: absolute; z-index: 8800; left: calc(var(--nv-list) + 14px); bottom: 16px; display: grid; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px rgb(20 61 52 / .18); overflow: hidden;
       button { width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--nv-ink); font: 500 22px/1 var(--js-app-font); cursor: pointer; }
       button:hover { background: var(--nv-paper); }
       button + button { border-top: 1px solid var(--nv-line); }
+      svg { display: block; width: 22px; height: 22px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
     }
     #mapListingCountV825 { left: calc(var(--nv-list) + 70px); right: auto; top: auto; bottom: 16px; }
 
@@ -151,19 +154,18 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     .js-brand-name-v1 { font-size: 19px; }
     .listing-trade-mode-v1 { margin-right: 10px; }
     .market-tabs-v249 button { padding: 0 11px; font-size: 15px; }
-    #nvRail { padding: 6px; }
+    #nvRail { padding: 8px 6px; }
+    #mapQuickTools { left: 6px; width: calc(var(--nv-rail) - 12px); }
     #nvBasic { display: none; }
     #nvRail [data-nv="basic"] { display: grid; }
   }
 }
 
 /* A low window keeps every map tool in view. */
-@media (min-width: 769px) and (max-height: 640px) {
-  :root:not(.js-phone-app-v2) #nvRail { gap: 2px; button { height: 52px; } }
-}
-@media (min-width: 769px) and (max-height: 600px) {
-  :root:not(.js-phone-app-v2) :is(.map-quick-tools-inner > .map-quick-tool-btn, .map-quick-tools-inner > .map-quick-tool-wrap > .map-quick-tool-btn:not(#mapMoreBtnV249)) { height: 38px;
-    > svg { display: none; }
+@media (min-width: 769px) and (max-height: 700px) {
+  :root:not(.js-phone-app-v2) :is(#nvRail button, .map-quick-tools-inner > .map-quick-tool-btn:not(#mapCurrentLocationBtnV96, #mapOfficeV313, #saleMapViewsBtnV45), .map-quick-tools-inner > .map-quick-tool-wrap > .map-quick-tool-btn:not(#mapMoreBtnV249, #mapMeasureBtnV243)) { gap: 1px;
+    > svg { width: 18px; height: 18px; }
+    > span { font-size: 13px; line-height: 1.25; }
   }
 }
 
@@ -546,7 +548,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 /* ---------- Computer: purchase review beside a building for sale ---------- */
 #nvPurchase[hidden], #nvPurchaseTab[hidden] { display: none; }
 #nvPurchaseTab { position: fixed; z-index: 9210; bottom: 84px; padding: 14px 9px; border: 0; border-radius: 12px 0 0 12px; background: var(--nv-go); color: #fff; box-shadow: -3px 3px 12px rgb(20 61 52 / .28); font: 700 14px/1.25 var(--js-app-font); writing-mode: vertical-rl; cursor: pointer; }
-#nvPurchase { position: fixed; z-index: 9210; bottom: 0; display: flex; flex-direction: column; box-sizing: border-box; background: #fff; color: var(--nv-ink); box-shadow: -6px 0 20px rgb(20 61 52 / .16); border-right: 1px solid var(--nv-line); font: 500 14px/1.45 var(--js-app-font); }
+#nvPurchase { position: fixed; z-index: 9210; display: flex; flex-direction: column; box-sizing: border-box; background: #fff; color: var(--nv-ink); box-shadow: 0 10px 34px rgb(20 61 52 / .28); border-radius: 16px; overflow: hidden; font: 500 14px/1.45 var(--js-app-font); }
 #nvPurchase * { box-sizing: border-box; }
 #nvPurchase > header { flex: none; display: flex; align-items: center; gap: 6px; min-height: 56px; padding: 6px 8px 6px 18px; }
 #nvPurchase > header > div { flex: 1; min-width: 0; }
@@ -571,7 +573,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #nvPurchase dd[data-tone="short"] { color: #ffb4a1; }
 #nvPurchase [data-buy-warning] { display: block; margin-top: 8px; color: #c9dad3; font-size: 12px; line-height: 1.45; }
 #nvPurchase [data-buy-warning]:empty { display: none; }
-#nvPurchase .nv-buy-body { flex: 1; min-height: 0; padding: 14px 18px 20px; overflow-y: auto; }
+#nvPurchase .nv-buy-body { flex: 0 1 auto; min-height: 0; padding: 14px 18px 20px; overflow-y: auto; }
 #nvPurchase h3 { margin: 10px 0 8px; font: 700 15px/1.4 var(--js-app-font); }
 #nvPurchase textarea { display: block; width: 100%; min-height: 86px; padding: 10px 12px; border: 1.5px solid var(--nv-edge); border-radius: 10px; background: #fff; color: var(--nv-ink); font: 500 14px/1.5 var(--js-app-font); resize: vertical; }
 #nvPurchase :is(textarea, input)::placeholder { color: #6d7f78; opacity: 1; }
@@ -606,5 +608,21 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #nvPurchase .nv-buy-input:focus-within, #nvPurchase tbody input:focus, #nvPurchase textarea:focus { outline: 2.5px solid var(--nv-sun); outline-offset: 0; }
 #nvPurchase input[readonly] { color: var(--nv-sub); }
 #nvPurchase input[aria-invalid] { color: var(--nv-red); }
-#nvPurchase > footer { flex: none; padding: 9px 18px; border-top: 1px solid var(--nv-line); color: var(--nv-sub); font-size: 12.5px; }
-[data-nv-map-covered] #mapListingCountV825, [data-nv-map-covered="all"] :is(#mapQuickTools, #nvZoom) { visibility: hidden; }
+#nvPurchase > footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 18px; border-top: 1px solid var(--nv-line); color: var(--nv-sub); font-size: 12.5px; }
+#nvPurchase [data-buy-act="apply"] { flex: none; border-color: var(--nv-go); color: #0a4f3f; }
+#nvPurchaseApply { width: 400px; max-width: calc(100vw - 32px); margin: auto; padding: 22px 24px; border: 0; border-radius: 16px; background: #fff; color: var(--nv-ink); box-shadow: 0 18px 50px rgb(20 61 52 / .35);
+  &::backdrop { background: rgb(20 61 52 / .5); }
+  h3 { margin: 0; font-size: 18px; }
+  p { margin: 2px 0 12px; color: var(--nv-sub); font-size: 13px; }
+  label { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--nv-line); cursor: pointer; }
+  label > b { margin-left: auto; font-size: 15px; }
+  s { margin-right: 4px; color: var(--nv-sub); font-size: 13px; font-weight: 500; }
+  small { display: block; margin: -4px 0 9px 28px; color: var(--nv-sub); font-size: 12.5px; line-height: 1.45; }
+  form > div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  button { min-height: 42px; border-radius: 21px; }
+  button[value="ok"] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
+}
+/* The edit form works unseen while the chosen amounts are saved through it. */
+[data-nv-applying] dialog.sale-property-edit-v1 { opacity: 0; pointer-events: none; }
+[data-nv-applying] dialog.sale-property-edit-v1::backdrop { opacity: 0; }
+[data-nv-map-covered] #mapListingCountV825, [data-nv-map-covered="all"] #nvZoom { visibility: hidden; }
