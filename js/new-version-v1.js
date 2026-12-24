@@ -289,7 +289,7 @@
     watchMemo(); watchTenant(); markMemo(card, row);
     card.toggleAttribute('data-nv-several', !!card.querySelector('.unified-expand-btn-v8'));
     delete card.dataset.nvFloor;
-    if (row.tradeType === 'sale') { watchUnits(); markUnit(card); return; }
+    if (row.tradeType === 'sale') { watchUnits(); markUnit(card); markLand(card); return; }
     var floor = floorOf(row), total = Math.round(Number(row.totalFloors) || 0);
     if (floor == null) return;
     var name = floor < 0 ? 'B' + Math.ceil(-floor) : String(Math.floor(floor));
@@ -373,11 +373,103 @@
       if (tool) description.after(tool);
     });
   }
+  // Advertisements of land carry the land use as their name: said once is enough.
+  function markLand(card) {
+    var name = card.querySelector('.item-building-name'), use = card.querySelector('.land-use-badge-v1');
+    if (name && use) name.hidden = use.textContent.replace('지목:', '').trim() === name.textContent.trim();
+  }
+  function part(tag, name, html) { var node = document.createElement(tag); node.className = name; node.innerHTML = html || ''; return node; }
+  function plainText(value) { return String(value).replace(/[&<>"']/g, function(char) { return '&#' + char.charCodeAt(0) + ';'; }); }
+  function rounded(value) { return Number(value).toLocaleString('ko-KR', {maximumFractionDigits: 1}); }
+  // The detail of land in the order of a building's: photo, price, facts,
+  // description, tools, official records. The original parts keep working.
+  function landDetail(body, item) {
+    var drawer = body && body.closest('#unifiedDetailDrawerV8'), trade = global.JSListingTradeV1;
+    if (!drawer) return;
+    var land = !!item && trade.isSale(item) && trade.normalizedSaleCategory(item) === 'land';
+    drawer.toggleAttribute('data-nv-land', land);
+    var primary = body.querySelector('.wide-detail-primary-v26'), summary = body.querySelector('.unified-detail-summary-v8');
+    if (!land || !primary || !summary) return;
+    var facts = trade.saleSummary(item), area = Number(facts.landAreaM2) || 0, price = Number(trade.displayPrice(item)) || 0, address = String(item.address || '');
+    function known(name) { var value = String(facts[name] == null ? '' : facts[name]).trim(); return /^(?:-|—|미확인|확인\s*필요)$/.test(value) ? '' : value; }
+    var title = byId('unifiedDetailTitleV8'), under = drawer.querySelector('.wide-detail-address-v35'), name = title.textContent.trim();
+    if (address && (!name || name === known('landUse') || name === address)) { title.textContent = title.title = address; if (under) under.remove(); }
+    else if (under) under.textContent = under.title = address;
+
+    var amount = primary.querySelector('.sale-overview-price-v2');
+    if (amount && area > 0 && price > 0) amount.append(part('span', 'nv-land-unit', '평당 <b>' + rounded(price / (area / 3.305785)) + '만원</b>'));
+    var rows = [['토지면적', area > 0 ? global.JSSaleDossierV9.areaHtml(area) : ''], ['용도지역', plainText([known('zoning'), known('secondaryZoning')].filter(Boolean).join(', '))], ['지목', plainText(known('landUse'))],
+      ['도로접면', plainText(known('roadAccess'))], ['토지 형상', plainText(known('parcelShape'))], ['현재 이용', plainText(known('currentUse'))], ['추천 용도', plainText(known('recommendedUse'))]];
+    var missing = rows.slice(0, 5).filter(function(row) { return !row[1]; }).map(function(row) { return row[0]; });
+    var section = part('section', 'nv-land-facts', '<header><h3>토지 정보</h3></header><dl>' + rows.filter(function(row) { return row[1]; }).map(function(row) { return '<div><dt>' + row[0] + '</dt><dd>' + row[1] + '</dd></div>'; }).join('') + '</dl>' +
+      (missing.length ? '<p class="nv-land-missing">광고에 없음: ' + missing.join(', ') + (missing.indexOf('도로접면') >= 0 ? '. <b>길에 닿은 땅인지 확인하세요.</b>' : '') + '</p>' : '') + '<p class="nv-land-official" role="status" hidden></p>');
+    var units = primary.querySelector('.sale-unit-switch-v9');
+    if (units) section.querySelector('header').append(units);
+    primary.append(section);
+
+    var description = summary.querySelector('.wide-detail-description-v35'), publicData = body.querySelector('.sale-public-review-v6');
+    var tools = part('section', 'nv-land-tools', '<button type="button" data-nv-parcel="valuemap">밸류맵 ↗</button><button type="button" data-nv-parcel="eum">토지이음 ↗</button><button type="button" data-nv-capacity>신축 규모 계산</button><button type="button" data-nv-review>매입검토 계산</button><p role="status" aria-live="polite"></p>');
+    tools.setAttribute('aria-label', '토지 검토 도구');
+    tools.querySelectorAll('[data-nv-parcel]').forEach(function(button) { button.addEventListener('click', function() { openParcel(button, address, tools); }); });
+    tools.querySelector('[data-nv-capacity]').addEventListener('click', function() { global.openBuildCapacity(address); });
+    var review = body.querySelector('.sale-tools-v1 [data-sale-action="worksheet"]'), reviewed = tools.querySelector('[data-nv-review]');
+    if (review) reviewed.addEventListener('click', function() { review.click(); }); else reviewed.remove();
+    if (description) { summary.prepend(description); description.after(tools); } else summary.prepend(tools);
+    if (publicData) {
+      tools.after(publicData);
+      // The lot is asked for only where the advertisement does not give it.
+      var links = global.JSParcelExternalLinksV1, form = publicData.querySelector('.sale-public-query-v6');
+      if (form) form.hidden = !!(links && links.parseAddress(address));
+    }
+    var more = part('details', 'nv-land-more', '<summary>추가 정보</summary>'), sheet = body.querySelector('.sale-evidence-calculation-v36 .sale-tools-v1');
+    if (sheet) { sheet.querySelectorAll('button').forEach(function(button) { if (button === review || button.textContent === '선택 매물 비교') off(button); }); more.append(sheet); }
+    var origin = summary.querySelector('.sale-secondary-tools-v10'), told = summary.querySelector('.listing-sale-details-v1');
+    if (origin) { origin.querySelector('summary').textContent = '광고 출처·호가 이력'; origin.querySelectorAll(':scope > button').forEach(off); more.append(origin); }
+    if (told) {
+      var shown = rows.map(function(row) { return row[0].replace(/\s/g, ''); }).concat('매매범위', '대지면적', '추가용도지역', '추가지정·지역'), left = 0;
+      told.querySelectorAll('.sale-fact-group-v2').forEach(function(group) {
+        var kept = 0;
+        group.querySelectorAll('dl > div').forEach(function(row) { if (shown.indexOf(row.querySelector('dt').textContent.replace(/\s/g, '')) >= 0) off(row); else kept += 1; });
+        if (kept) left += kept; else off(group);
+      });
+      if (left) more.append(told); else off(told);
+    }
+    (publicData || tools).after(more);
+    landOfficial(body);
+  }
+  // What the official record of this very lot adds, once it has been looked up.
+  function landOfficial(body) {
+    var line = body && body.querySelector('.nv-land-official'), item = body && body._saleCalculationItemV38, found = line && (body._saleCalculationReferencesV38 || {}).land;
+    if (!line) return;
+    var data = found && found.data, links = global.JSParcelExternalLinksV1, here = data && links && links.parseAddress(item.address), there = here && links.parseAddress(data.address), told = [];
+    if (there && here.query === there.query && !(found.item && found.item.referenceAddressChangedV8)) {
+      var trade = global.JSListingTradeV1, area = Number(trade.saleSummary(item).landAreaM2) || 0, price = Number(trade.displayPrice(item)) || 0, official = Number(data.areaM2) || 0, won = data.price && data.price.available ? Number(data.price.wonPerM2) || 0 : 0;
+      if (won) told.push('공시지가 평당 <b>' + rounded(won * 3.305785 / 10000) + '만원</b>' + (area && price ? ', 매매가는 공시지가의 <b>' + rounded(price * 10000 / area / won) + '배</b>' : ''));
+      if (official && area) told.push(Math.abs(official - area) > 1 ? '<b>공부면적 ' + rounded(official / 3.305785) + '평</b>으로 광고면적과 다릅니다' : '공부면적은 광고면적과 같습니다');
+    }
+    line.innerHTML = told.join('<br>'); line.hidden = !told.length;
+  }
+  // The same rules as the buttons of a building: only this exact lot is opened.
+  function openParcel(button, address, tools) {
+    var service = global.JSParcelExternalLinksV1, status = tools.querySelector('[role=status]'), kind = button.dataset.nvParcel, account = global.JSAuthenticatedAccountEmail, popup = null;
+    function current() { return tools.isConnected && byId('unifiedDetailDrawerV8').classList.contains('open') && account === global.JSAuthenticatedAccountEmail; }
+    if (!service || !service.parseAddress(address)) { status.textContent = '정확한 지번이 없어 바로 열 수 없습니다. 매물 주소를 확인해 주세요.'; return; }
+    popup = global.open('about:blank', '_blank');
+    if (!popup) { status.textContent = '새 탭 열기가 차단되었습니다. 팝업을 허용한 뒤 다시 눌러 주세요.'; return; }
+    popup.opener = null; button.disabled = true; status.textContent = '해당 지번을 확인하고 있습니다…';
+    service.resolve(address).then(function(parcel) {
+      if (!current()) { popup.close(); return; }
+      if (popup.closed) throw Error('새 탭이 닫혔습니다. 다시 눌러 주세요.');
+      popup.location.replace(service.links(parcel.pnu)[kind]); status.textContent = '';
+    }).catch(function(error) { if (!popup.closed) popup.close(); if (current()) status.textContent = error.message; }).finally(function() { button.disabled = false; });
+  }
   function watchSaleDetail() {
+    var wide = global.JSWideDetailV26, refer = wide && wide.referenceArea;
+    if (refer && !refer.nvLand) { wide.referenceArea = function(body) { var result = refer.apply(this, arguments); landOfficial(body); return result; }; wide.referenceArea.nvLand = true; }
     [['JSListingTradeV1', 'saleOverviewHtml', 0], ['JSListingTradeV1', 'saleDetailsHtml', 0], ['JSSaleWorkbenchV1', 'detailTools', 0], ['JSWideDetailV26', 'mount', 1]].forEach(function(one) {
       var owner = global[one[0]], original = owner && owner[one[1]];
       if (!original || original.nvManaged) return;
-      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions].forEach(function(step) { step(args[0]); }); return result; };
+      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail].forEach(function(step) { step(args[0], args[1]); }); return result; };
       owner[one[1]].nvManaged = true;
     });
   }

@@ -619,24 +619,20 @@ test('one line of search fills the conditions and keeps the place as keyword', a
   expect(errors).toEqual([]);
 });
 
-test('reset clears the keyword together with the conditions', async ({page}, info) => {
+for (const [way, line, all] of [['with conditions', '둔산동 월세 200 이하', false], ['alone', '둔산동', false], ['from the window of all conditions', '둔산동 월세 200 이하', true]]) test('reset clears the keyword ' + way, async ({page}, info) => {
   const errors = await open(page, info);
   await showMap(page, info);
   const before = await count(page), box = page.locator(isPhone(info) ? '#jsMobileKeywordV1' : '#keyword');
   await expect(page.locator('#keyword')).toHaveAttribute('autocomplete', 'off');
-  // With conditions, with the keyword alone, and from the window of all conditions.
-  for (const [line, all] of [['둔산동 월세 200 이하', false], ['둔산동', false], ['둔산동 월세 200 이하', true]]) {
-    await box.fill(line); await box.press('Enter');
-    await expect(box).toHaveValue('둔산동');
-    await showMap(page, info);
-    await expect.poll(() => count(page)).toBeLessThan(before);
-    if (all) { await page.locator('[data-lease-open=all]').click(); await page.locator('#leaseMapFilterPanelV308 [data-clear]').click(); }
-    else await page.locator('[data-lease-reset]').first().click();
-    await expect(box).toHaveValue(''); await expect(page.locator('#keyword')).toHaveValue('');
-    await expect(page.locator('#maxRent')).toHaveValue('');
-    await expect.poll(() => count(page)).toBe(before);
-    if (all) await page.locator('#leaseMapFilterPanelV308 [data-close]').click();
-  }
+  await box.fill(line); await box.press('Enter');
+  await expect(box).toHaveValue('둔산동');
+  await showMap(page, info);
+  await expect.poll(() => count(page)).toBeLessThan(before);
+  if (all) { await page.locator('[data-lease-open=all]').click(); await page.locator('#leaseMapFilterPanelV308 [data-clear]').click(); }
+  else await page.locator('[data-lease-reset]').first().click();
+  await expect(box).toHaveValue(''); await expect(page.locator('#keyword')).toHaveValue('');
+  await expect(page.locator('#maxRent')).toHaveValue('');
+  await expect.poll(() => count(page)).toBe(before);
   expect(errors).toEqual([]);
 });
 
@@ -706,6 +702,70 @@ test('several kinds of building are chosen at once, in the list, on the map and 
   await page.locator('[data-lease-reset]').first().click();
   await expect.poll(() => count(page)).toBe(wanted(...kinds).length);
   await button.click(); await expect(kind('전체')).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('land is read like a building: photo, price, facts, description, tools and official records', async ({page}, info) => {
+  const lands = server.listings.filter(item => item.saleCategory === 'land' && item.state !== '계약완료');
+  lands.forEach((item, index) => { item.name = item.saleDetails.landUse; if (index % 2) Object.assign(item.saleDetails, {roadAccess: '진입도로 있음', currentUse: '교회'}); });
+  const errors = await open(page, info);
+  if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('land_sale'); else await page.locator('[data-market-v249=land_sale]').click();
+  await expect(page.locator('#list .listing-land-card-v4').first()).toBeVisible();
+  const drawer = page.locator('#unifiedDetailDrawerV8'), show = id => page.evaluate(one => JSUnifiedListingsV8.toggleCardDetail(one), id);
+  // A card says the land use once and leaves out what the advertisement does not tell.
+  const known = lands.find((item, index) => index % 2 && item.photos), bare = lands.find((item, index) => index % 2 === 0);
+  const card = page.locator('#list .listing-land-card-v4').first();
+  await expect(card.locator('.item-building-name')).toBeHidden();
+  await expect(card.locator('.land-use-badge-v1')).toBeVisible();
+  await expect(card.locator('.land-facts-v93 > .unavailable').first()).toBeHidden();
+
+  await show(known.propertyId);
+  await expect(drawer.locator('.nv-land-facts')).toBeVisible();
+  await expect(page.locator('#unifiedDetailTitleV8')).toHaveText(known.address);
+  for (const gone of ['.sale-detail-pager-v12', '.sale-dossier-nav-v3', '.sale-land-basics-v93', '.sale-evidence-calculation-v36']) await expect(drawer.locator(gone)).toBeHidden();
+  const tops = await drawer.evaluate(node => ['.wide-detail-media-v26', '.sale-overview-price-v2', '.nv-land-facts', '.wide-detail-description-v35', '.nv-land-tools', '.sale-public-review-v6', '.nv-land-more'].map(part => node.querySelector(part).getBoundingClientRect().top));
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+  await decoded(drawer.locator('.unified-detail-gallery-v8 img').first());
+  const unit = known.salePrice / (known.saleDetails.landAreaM2 / 3.305785);
+  await expect(drawer.locator('.nv-land-unit')).toContainText(unit.toLocaleString('ko-KR', {maximumFractionDigits: 1}) + '만원');
+  await expect(drawer.locator('.nv-land-facts dl')).toContainText('진입도로 있음');
+  await expect(drawer.locator('.nv-land-missing')).not.toContainText('길에 닿은');
+  await expect(drawer.locator('.nv-land-facts .sale-unit-switch-v9')).toBeVisible();
+
+  // Each button opens this very lot, never another one.
+  await page.evaluate(() => { window.asked = []; window.openBuildCapacity = address => window.asked.push(address); window.open = () => ({closed: false, close() {}, location: {replace: url => window.asked.push(url)}}); JSParcelExternalLinksV1.resolve = async address => { window.asked.push(address); return {pnu: '3017010700104190037'}; }; });
+  for (const name of ['밸류맵 ↗', '토지이음 ↗', '신축 규모 계산']) await drawer.locator('.nv-land-tools').getByRole('button', {name}).click();
+  const asked = await page.evaluate(() => window.asked);
+  expect(asked.filter(one => one === known.address)).toHaveLength(3);
+  expect(asked.filter(one => /^https:\/\/www\.(valueupmap\.com|eum\.go\.kr)\/.*3017010700104190037$/.test(one))).toHaveLength(2);
+  await drawer.locator('[data-nv-review]').click();
+  await expect(page.locator('dialog[open]')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Where the road is not told, the detail says so.
+  if (await page.locator('dialog[open]').count()) await page.locator('dialog[open]').evaluate(node => node.close());
+  await show(bare.propertyId);
+  await expect(page.locator('#unifiedDetailTitleV8')).toHaveText(bare.address);
+  await expect(drawer.locator('.nv-land-missing')).toContainText('길에 닿은 땅인지 확인하세요');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('the official price of the lot is set against the asking price', async ({page}, info) => {
+  const errors = await open(page, info);
+  if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('land_sale'); else await page.locator('[data-market-v249=land_sale]').click();
+  const id = await page.locator('#list .listing-land-card-v4').first().getAttribute('data-property-id'), item = server.listings.find(one => one.propertyId === id);
+  await page.evaluate(one => JSUnifiedListingsV8.toggleCardDetail(one), id);
+  const line = page.locator('.nv-land-official');
+  await expect(page.locator('.nv-land-facts')).toBeVisible(); await expect(line).toBeHidden();
+  const answer = (address, areaM2) => page.evaluate(([place, area]) => { const body = document.getElementById('unifiedDetailBodyV8'); JSWideDetailV26.referenceArea(body, body._saleCalculationItemV38, 'land', {address: place, areaM2: area, price: {available: true, wonPerM2: 1000000}, complete: true}); }, [address, areaM2]);
+  await answer(item.address, item.saleDetails.landAreaM2);
+  await expect(line).toContainText('매매가는 공시지가의 ' + (item.salePrice / 100 / item.saleDetails.landAreaM2).toLocaleString('ko-KR', {maximumFractionDigits: 1}) + '배');
+  await expect(line).toContainText('330.6만원'); await expect(line).toContainText('광고면적과 같습니다');
+  await answer(item.address, item.saleDetails.landAreaM2 / 2);
+  await expect(line).toContainText('광고면적과 다릅니다');
+  await answer('대전 서구 둔산동 1', item.saleDetails.landAreaM2);
+  await expect(line).toBeHidden();
   expect(errors).toEqual([]);
 });
 

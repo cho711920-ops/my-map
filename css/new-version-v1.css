@@ -337,6 +337,14 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #list .sale-identity-v356 > .building-sale-target-v203[data-nv-height] { display: inline-flex; font-size: 0; white-space: nowrap;
   &::after { content: attr(data-nv-height); order: -1; font-size: 13px; }
 }
+/* Land: how large, which use, then what may be built and the road. */
+#list .listing-land-card-v4 {
+  .item-building-name[hidden], .land-facts-v93 > .unavailable { display: none; }
+  .item-compact-main-v650 > .item-compact-head-v650 { order: -3; }
+  .item-compact-main-v650 > .item-compact-price-v650 { order: -2; }
+  .item-compact-main-v650 > .sale-list-metrics-v16 { order: -1; }
+  .land-facts-v93 > div:nth-child(-n + 2) > dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 #list .sale-photo-card-v356[data-nv-floor]::after { top: 10px; }
 #list .sale-photo-card-v356[data-nv-floor] .item-compact-price-v650 { margin-top: 5px; }
 #list .item[data-nv-several] .item-action-row button { padding: 0 6px; }
@@ -528,6 +536,43 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 :root[data-sale-area-unit-v9="py"] #unifiedDetailDrawerV8 .sale-unit-switch-v9 [data-sale-unit="py"],
 :root[data-sale-area-unit-v9="m2"] #unifiedDetailDrawerV8 .sale-unit-switch-v9 [data-sale-unit="m2"] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
 .sale-land-basics-v93 { padding: 16px 0; border: 0; border-top: 4px solid var(--nv-frame); border-radius: 0; background: none; box-shadow: none; }
+
+/* Land, in the order of a building: photo, price, facts, description, tools, official records. */
+.sale-detail-pager-v12 { display: none; }
+#unifiedDetailDrawerV8[data-nv-land] {
+  > .sale-dossier-nav-v3, .sale-land-basics-v93, .sale-fixed-summary-v9, .sale-evidence-heading-v36, .sale-evidence-calculation-v36, .sale-overview-label-v2, .unified-detail-source-address-v827 > strong { display: none; }
+  .sale-overview-v2 > :not(.sale-overview-price-v2) { display: none; }
+  .wide-detail-media-v26 { grid-row: 1; }
+  .wide-detail-primary-v26 { grid-row: 2; }
+  .wide-detail-media-v26[data-wide-empty-v26="true"] :is(.unified-detail-gallery-v8, .unified-gallery-empty-v8) { height: 96px; min-height: 0; display: grid; place-items: center; }
+  .unified-detail-source-address-v827 { padding: 12px 0 0; border-top: 0; }
+  .sale-overview-v2 { padding: 10px 0 14px; }
+  .sale-overview-price-v2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .nv-land-unit { margin-left: auto; }
+  .nv-land-unit b { color: var(--nv-go); font: 800 19px/1.3 var(--js-app-font); }
+}
+.nv-land-facts { padding: 14px 0 16px; border-top: 4px solid var(--nv-frame);
+  > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  h3 { margin: 0; }
+  dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
+  dt { color: var(--nv-sub); font: 500 13px/1.4 var(--js-app-font); }
+  dd { margin: 0; color: var(--nv-ink); font: 700 16px/1.4 var(--js-app-font); overflow-wrap: anywhere; }
+  > p { margin: 12px 0 0; color: var(--nv-sub); font: 500 13px/1.6 var(--js-app-font); }
+  > p b { color: var(--nv-ink); font-weight: 700; }
+  > .nv-land-official { padding: 10px 14px; border-radius: 10px; background: var(--nv-pale); color: var(--nv-ink); }
+  > [hidden] { display: none; }
+}
+.unified-detail-summary-v8 > .nv-land-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+  > p { grid-column: 1 / -1; margin: 0; color: var(--nv-sub); font: 500 13px/1.5 var(--js-app-font); }
+  > p:empty { display: none; }
+}
+#unifiedDetailDrawerV8[data-nv-land] .sale-public-review-v6 {
+  .sale-public-query-v6[hidden], .sale-public-intro-v6, .sale-evidence-tag-v10, .sale-public-panel-v6 > header span, [data-public-guidance], [data-public-content] > :is(.sale-public-label-v6, .sale-public-facts-v6) { display: none; }
+  .sale-public-panel-v6 { margin: 0; padding: 0 0 14px; border: 0; background: none; box-shadow: none; }
+  .sale-public-panel-v6 > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 0; border: 0; background: none; }
+  .sale-public-panel-v6 > header h3 { margin: 0; color: var(--nv-ink); font: 800 16px/1.4 var(--js-app-font); }
+}
+.nv-land-more > :not(summary) { margin: 10px 0 0; }
 
 /* Status, contact and hold windows */
 .lease-popup-v283 { border: 0; border-radius: 16px; color: var(--nv-ink); box-shadow: 0 18px 48px rgb(20 61 52 / .32); }
