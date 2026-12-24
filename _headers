@@ -12,6 +12,12 @@
 /index.html
   Cache-Control: no-cache, no-store, must-revalidate
 
+/new
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/new.html
+  Cache-Control: no-cache, no-store, must-revalidate
+
 /phone-check
   Cache-Control: no-cache, no-store, must-revalidate
 

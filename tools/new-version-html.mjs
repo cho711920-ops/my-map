@@ -1,0 +1,78 @@
+// /new is the same application document as "/" with its own stylesheets and two
+// extra scripts. Listing reads, saves, roles and login stay in one place.
+const HEAD = ['new-version-v1', 'new-version-windows-v1'].map(name => '<link rel="stylesheet" href="css/' + name + '.css?v=1">').join('\n');
+export const THEME_PREFIX = 'new-theme-';
+const EARLY = '<link rel="stylesheet" href="css/new-version-login-v1.css?v=1">';
+const BODY = '<script data-auth-critical src="js/new-version-v1.js?v=1"></script><script data-auth-critical src="js/new-version-search-v1.js?v=1"></script>';
+
+export function newVersionHtml(index) {
+  const replace = (html, search, value) => {
+    if (html.split(search).length !== 2) throw new Error('The application document changed: ' + search);
+    return html.replace(search, () => value);
+  };
+  let html = replace(index, '<html class="auth-pending">', '<html class="auth-pending" data-ui="new">');
+  html = replace(html, '<template id="jsAuthenticatedHeadAssets">', EARLY + '\n<template id="jsAuthenticatedHeadAssets">');
+  const end = html.indexOf('</template>', html.indexOf('<template id="jsAuthenticatedHeadAssets">'));
+  // Copies of the existing sheets with the blue family repainted (see
+  // new-version-palette.mjs). "/" keeps loading the originals.
+  html = html.slice(0, end).replace(/(<link rel="stylesheet" href=")css\/(?!auth-gate|new-)([\w.-]+\.css)/g, '$1css/' + THEME_PREFIX + '$2') + HEAD + '\n' + html.slice(end);
+  html = replace(html, 'name="theme-color" content="#0568e8"', 'name="theme-color" content="#143d31"');
+  // First in the body, so the frame exists before the map and list are drawn.
+  return replace(html, '<template id="jsAuthenticatedBodyAssets">', '<template id="jsAuthenticatedBodyAssets">\n' + BODY);
+}
+
+function splitOutside(text, separator) {
+  const parts = ['']; let depth = 0;
+  for (const char of text) {
+    if (char === '(' || char === '[') depth++; else if (char === ')' || char === ']') depth--;
+    if (!depth && separator.test(char)) parts.push(''); else parts[parts.length - 1] += char;
+  }
+  return parts;
+}
+const weight = selector => [/#[\w-]+/g, /\.[\w-]+|\[[^\]]*\]|:(?!is|where|not|:)[\w-]+/g, /(?:^|[\s>+~(])[a-z][\w-]*/g].map(kind => (selector.match(kind) || []).length).join();
+
+// Browsers file a rule under the class, id or tag of the element it paints. A
+// rule ending in :is(.a, .b) has none, so it is tried on every element of the
+// page. ":is(.a), :is(.b)" means the same and is filed properly. Lists whose
+// members weigh differently stay as written, since splitting would change them.
+export function splitSubjects(selector) {
+  if (/^@/.test(selector)) return selector;
+  return splitOutside(selector, /,/).flatMap(one => {
+    one = one.trim();
+    const subject = splitOutside(one, /[\s>+~]/).pop(), list = /^:(is|where)\(/.exec(subject);
+    if (!list) return one;
+    let end = list[0].length;
+    for (let depth = 1; depth; end++) if (subject[end] === '(') depth++; else if (subject[end] === ')') depth--;
+    const members = splitOutside(subject.slice(list[0].length, end - 1), /,/).map(member => member.trim());
+    if (list[1] === 'is' && new Set(members.map(weight)).size > 1) return one;
+    const before = one.slice(0, one.length - subject.length), after = subject.slice(end);
+    return members.map(member => before + ':' + list[1] + '(' + member + ')' + after);
+  }).join(', ');
+}
+
+// The older sheets carry many !important rules. Rules marked important inside
+// a cascade layer win over important rules outside one, so the new design does
+// not need longer selectors, and "/" never loads this file.
+export function newVersionCss(source) {
+  let depth = 0, keyframes = -1, text = '', out = '';
+  const flush = end => {
+    const declaration = text.trim();
+    if (declaration) out += keyframes < 0 && /^[-\w]+\s*:/.test(declaration) && !/!important$/.test(declaration) && !declaration.startsWith('--')
+      ? declaration + '!important' + end : declaration + end;
+    else if (end !== ';') out += end;
+    text = '';
+  };
+  source = source.replace(/\/\*[\s\S]*?\*\//g, '');
+  let quote = '', parens = 0;
+  for (const char of source) {
+    if (quote) { text += char; if (char === quote) quote = ''; continue; }
+    if (char === '"' || char === "'") { quote = char; text += char; continue; }
+    if (char === '(') parens++; else if (char === ')') parens--;
+    if (parens) { text += char; continue; }
+    if (char === '{') { if (/^@(?:-webkit-)?keyframes/.test(text.trim()) && keyframes < 0) keyframes = depth; out += (keyframes < 0 ? splitSubjects(text.trim()) : text.trim()) + '{'; text = ''; depth++; }
+    else if (char === '}') { flush(''); out += '}\n'; depth--; if (depth === keyframes) keyframes = -1; }
+    else if (char === ';') flush(';');
+    else text += char;
+  }
+  return '@layer js-new-version{\n' + out + '}\n';
+}

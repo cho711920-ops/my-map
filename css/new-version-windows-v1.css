@@ -1,0 +1,344 @@
+/* Windows of /new: one header, one close button, one set of fields and buttons.
+ * Colours come from the repainted copies (new-theme-*.css). Like
+ * new-version-v1.css, this sheet is layered and made important by
+ * tools/new-version-html.mjs, so never set display on something that the
+ * scripts show and hide, or a property that they write inline. */
+
+/* ---------- Shared parts ---------- */
+/* Page-wide on purpose: asking every list button whether it sits in one of the windows below slowed each change of the list. */
+:where(button, input, select, textarea, a, strong, h2, h3) { font-family: var(--js-app-font); }
+:where(h2, h3) { letter-spacing: 0; }
+:where(.operations-center, .property-edit-modal-v630, #propertyEditModalV630, #quickAddModal, .sale-workbench-dialog, .bc-dialog, .lease-popup-v283, .list-contact-dialog-v654, #tellModalV8,
+  #selectedMergeDialogV99, .unified-favorite-dialog-v7, .js-eais-guide, .building-register-dialog, #roadviewModal, .aiv-modal, .aiv-workspace, #jsAnnouncementModal, .parking-detail-v1, .history-restore-dialog-v1,
+  #operationsQualityDialog, #reviewDecisionModal, #propertyTimelineModal, .hold-notes-popup-v333, .cover-editor-v85, #listingAttachmentsDialogV181, #attachmentPreviewDialogV194, #visitKakaoShareDialogV101) {
+  font-family: var(--js-app-font); letter-spacing: 0; word-break: keep-all; font-variant-numeric: tabular-nums;
+  ::placeholder { color: #61716a; opacity: 1; }
+  :is(button, a, input, select, textarea, summary):focus-visible { outline: 3px solid var(--nv-sun); outline-offset: 1px; }
+}
+:where(.operations-center-backdrop, .property-edit-backdrop-v630, .tell-backdrop-v8, .building-register-backdrop, .unified-favorite-backdrop-v7, .list-contact-backdrop-v654, .aiv-modal-backdrop) { background: rgb(20 61 52 / .5); backdrop-filter: none; }
+:where(.sale-workbench-dialog, .bc-dialog, .lease-popup-v283, .js-eais-guide, #selectedMergeDialogV99, #operationsQualityDialog, .history-restore-dialog-v1, #listingAttachmentsDialogV181, #attachmentPreviewDialogV194, #visitKakaoShareDialogV101, .cover-editor-v85, .hold-notes-popup-v333)::backdrop { background: rgb(20 61 52 / .5); backdrop-filter: none; }
+:where(.operations-center-dialog, .property-edit-dialog-v630, .quick-add-box, .sale-workbench-dialog, .bc-dialog, .lease-popup-v283, .list-contact-dialog-v654, #tellModalV8 > section, #selectedMergeDialogV99, .unified-favorite-dialog-v7,
+  .js-eais-guide, .building-register-dialog, #operationsQualityDialog, .history-restore-dialog-v1, #listingAttachmentsDialogV181, #visitKakaoShareDialogV101, .hold-notes-popup-v333, .cover-editor-v85) {
+  border: 0; border-radius: 16px; background: #fff; color: var(--nv-ink); box-shadow: 0 20px 60px rgb(20 61 52 / .35);
+}
+/* Close: the same round button in every window. */
+:where(.operations-center-close, .property-edit-close-v630, .lease-popup-close-v283, .list-contact-close-v654, #tellModalV8 > section > header > button, .unified-favorite-close-v7, .bc-close, .building-register-x, .aiv-icon-close, .js-announcement-close, .roadview-modal-close, #operationsQualityDialog > header > button, .hold-notes-popup-v333 > header > button) {
+  flex: none; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0 0 2px; border: 0; border-radius: 50%; background: var(--nv-paper); color: var(--nv-ink); font-size: 24px; font-weight: 400; line-height: 1; box-shadow: none;
+}
+:where(.operations-center-close, .property-edit-close-v630, .lease-popup-close-v283, .list-contact-close-v654, #tellModalV8 > section > header > button, .unified-favorite-close-v7, .bc-close, .building-register-x, .aiv-icon-close, .roadview-modal-close):hover { background: var(--nv-pale); }
+
+/* ---------- Edit a listing ---------- */
+.property-edit-dialog-v630 {
+  .property-edit-header-v630 { padding: 16px 16px 14px 24px; border-bottom: 1px solid var(--nv-line);
+    strong { font-size: 20px; font-weight: 800; color: var(--nv-ink); }
+  }
+  .property-edit-identity-v630 { margin-top: 2px; color: var(--nv-sub); font-size: 14px; }
+  .property-edit-body-v135 { padding: 18px 24px 20px; }
+  label { color: var(--nv-sub); font-size: 13px; font-weight: 600; }
+  :is(input, select, textarea) { border: 1.5px solid var(--nv-edge); border-radius: 8px; background: #fff; color: var(--nv-ink); font-size: 16px; font-weight: 600; box-shadow: none; }
+  :is(input, select) { height: 44px; }
+  textarea { font-weight: 500; line-height: 1.6; background: #fff; }
+  :is(input, select, textarea):focus { border-color: var(--nv-go); box-shadow: 0 0 0 3px var(--nv-pale); outline: 0; }
+  :is(input, textarea):is([readonly], :disabled) { border-color: var(--nv-line); background: var(--nv-paper); color: var(--nv-sub); }
+  :is(.building-name-controls-v247, #buildingContactControlsV164) button { height: 34px; border: 0; border-radius: 17px; background: var(--nv-pale); color: var(--nv-go); font-size: 13px; font-weight: 700; }
+  .property-edit-actions-v630 { padding: 14px 24px; border-top: 1px solid var(--nv-line); background: #fff;
+    button { height: 46px; padding: 0 22px; border-radius: 23px; font-size: 15px; font-weight: 700; box-shadow: none; }
+    .property-edit-cancel-v630 { border: 1.5px solid var(--nv-edge); background: #fff; color: var(--nv-ink); }
+    .property-edit-save-v630 { min-width: 112px; border: 0; background: var(--nv-go); color: #fff; font-weight: 800; }
+    .property-edit-save-v630:hover { background: #0a5645; }
+    .property-edit-delete-v648 { border: 0; padding: 0 14px; background: none; color: var(--nv-red); }
+    .property-edit-delete-v648:hover { background: var(--nv-redwash); }
+    button:disabled { opacity: .55; }
+  }
+  .property-edit-status-v630:not(:empty) { flex: none; margin-top: 12px; padding: 12px 14px; border: 0; border-radius: 10px; background: var(--nv-sunwash); color: var(--nv-ink); font-size: 14px; font-weight: 600; }
+}
+
+/* ---------- Register a listing ---------- */
+#quickAddModal { background: rgb(20 61 52 / .5); }
+.quick-add-box { padding: 0 28px;
+  .quick-add-title { position: sticky; z-index: 2; top: 0; margin: 0 -28px; padding: 20px 28px 14px; border-bottom: 1px solid var(--nv-line); background: #fff; color: var(--nv-ink); font-size: 0; }
+  .quick-add-title::after { content: "매물 등록"; font-size: 20px; font-weight: 800; line-height: 1.4; }
+  .quick-add-desc { margin: 16px 0; padding: 0; border: 0; background: none; color: var(--nv-sub); font-size: 14px; line-height: 1.6; }
+  .quick-add-grid { gap: 14px 12px; }
+  .quick-add-grid label { margin-bottom: 5px; color: var(--nv-sub); font-size: 13px; font-weight: 600; }
+  .quick-add-grid :is(input, select, textarea) { padding: 0 12px; border: 1.5px solid var(--nv-edge); border-radius: 8px; background: #fff; color: var(--nv-ink); font-size: 16px; }
+  .quick-add-grid :is(input, select) { height: 44px; }
+  .quick-add-grid textarea { padding: 10px 12px; line-height: 1.6; }
+  .quick-add-grid :is(input, select, textarea):focus { border-color: var(--nv-go); box-shadow: 0 0 0 3px var(--nv-pale); outline: 0; }
+  #qaRaw { min-height: 96px; border-color: var(--nv-sun); background: var(--nv-sunwash); }
+  .quick-add-preview { margin: 18px 0 0; padding: 14px 16px; border: 0; border-radius: 10px; background: var(--nv-paper); color: var(--nv-ink); font-size: 14px; line-height: 1.7; }
+  .quick-add-tip { margin: 0; padding: 0 0 20px; color: var(--nv-sub); font-size: 13px; line-height: 1.7; }
+  .quick-add-actions { position: sticky; z-index: 2; bottom: 0; margin: 18px -28px 14px; padding: 14px 28px; border-top: 1px solid var(--nv-line); border-bottom: 1px solid var(--nv-line); background: #fff; gap: 8px;
+    button { flex: none; width: auto; min-width: 0; height: 46px; padding: 0 20px; border: 1.5px solid var(--nv-edge); border-radius: 23px; background: #fff; color: var(--nv-ink); font-size: 15px; font-weight: 700; box-shadow: none; }
+    button:hover { background: var(--nv-paper); }
+    .parse-btn { border-color: var(--nv-go); color: var(--nv-go); }
+    .auto-save-btn { border-color: var(--nv-go); background: var(--nv-go); color: #fff; font-weight: 800; }
+    .auto-save-btn:hover { background: #0a5645; }
+    .reset-quick-btn { border-color: transparent; color: var(--nv-sub); }
+    .close-quick-btn { margin-left: auto; }
+  }
+}
+
+/* ---------- Small choices: state, hold, contacts, phone search ---------- */
+.lease-popup-v283 { padding: 0 20px 20px;
+  > header { min-height: 0; margin: 0 -20px; padding: 12px 12px 8px 20px; border: 0; h2 { font-size: 18px; font-weight: 800; } }
+  > p { margin: 0 0 12px; color: var(--nv-sub); font-size: 14px; }
+  .lease-state-choices-v283 { gap: 8px; }
+  .lease-state-choices-v283 button { height: 48px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--nv-paper); color: var(--nv-ink); font-size: 15px; font-weight: 700; text-align: left; }
+  .lease-state-choices-v283 button:hover { background: var(--nv-pale); }
+  .lease-state-choices-v283 button:is([aria-pressed="true"], [aria-current="true"], .active) { background: var(--nv-go); color: #fff; }
+}
+.list-contact-dialog-v654 {
+  > header { padding: 14px 14px 12px 22px; border-bottom: 1px solid var(--nv-line); background: #fff; strong { font-size: 18px; font-weight: 800; color: var(--nv-ink); } p { color: var(--nv-sub); font-size: 14px; } }
+  .list-contact-body-v654 { padding: 16px 22px; }
+  .list-contact-empty-v654 { padding: 28px 16px; border: 0; border-radius: 10px; background: var(--nv-paper); color: var(--nv-sub); font-size: 15px; }
+  .list-contact-note-v654 { padding: 0 22px 18px; color: var(--nv-sub); font-size: 13px; }
+}
+#tellModalV8 > section {
+  > header { padding: 14px 14px 12px 22px; border-bottom: 1px solid var(--nv-line); strong { font-size: 18px; font-weight: 800; } span { color: var(--nv-sub); font-size: 13px; } }
+  > form { padding: 16px 22px 8px; gap: 8px;
+    input { height: 46px; padding: 0 16px; border: 1.5px solid var(--nv-edge); border-radius: 23px; background: #fff; font-size: 16px; }
+    input:focus { border-color: var(--nv-go); box-shadow: 0 0 0 3px var(--nv-pale); outline: 0; }
+    button { height: 46px; padding: 0 22px; border-radius: 23px; background: var(--nv-go); font-size: 15px; font-weight: 800; }
+  }
+  .tell-results-v8 { padding: 4px 22px 18px;
+    > a { min-height: 58px; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--nv-line); border-radius: 0; background: none; box-shadow: none; }
+    > a:hover { background: var(--nv-sunwash); }
+    a b { font-size: 15px; font-weight: 700; } a small { color: var(--nv-sub); font-size: 13px; } a > strong { color: var(--nv-go); font-size: 17px; font-weight: 800; }
+  }
+}
+.js-eais-guide { padding: 24px; h2 { font-size: 18px; font-weight: 800; } p { color: var(--nv-sub); }
+  :is(button, a) { min-height: 44px; padding: 0 18px; border: 1.5px solid var(--nv-edge); border-radius: 22px; }
+  a { border-color: var(--nv-go); background: var(--nv-go); }
+  input { height: 46px; border: 1.5px solid var(--nv-edge); border-radius: 8px; }
+}
+
+/* ---------- Saved listings, merge ---------- */
+.unified-favorite-dialog-v7 {
+  .unified-favorite-head-v7 { padding: 16px 16px 14px 24px; border-bottom: 1px solid var(--nv-line); background: #fff; strong { font-size: 20px; font-weight: 800; color: var(--nv-ink); } span { color: var(--nv-sub); font-size: 13px; font-weight: 500; } }
+  #unifiedFavoriteSelectedV7:empty { padding: 0; background: none; }
+  .unified-favorite-create-v7 { padding: 14px 24px; border: 0; background: var(--nv-paper);
+    label { color: var(--nv-sub); font-size: 13px; font-weight: 600; }
+    input { height: 44px; border: 1.5px solid var(--nv-edge); border-radius: 8px; font-size: 16px; }
+    button { height: 44px; border-radius: 22px; font-size: 15px; font-weight: 800; }
+  }
+  .unified-favorite-body-v7 { padding: 16px 24px 24px; background: #fff; }
+  .unified-favorite-empty-v7 { min-height: 200px; border: 0; border-radius: 12px; background: var(--nv-paper); strong { font-size: 16px; } span { color: var(--nv-sub); font-size: 14px; } }
+}
+#selectedMergeDialogV99 { padding: 24px;
+  h2 { font-size: 20px; font-weight: 800; } > p { color: var(--nv-sub); font-size: 14px; }
+  .merge-choices-v99 label { border: 1.5px solid var(--nv-line); border-radius: 12px; background: #fff; }
+  .merge-choices-v99 label:has(input:checked) { border-color: var(--nv-go); background: var(--nv-sunwash); box-shadow: none; }
+  .merge-choices-v99 input { accent-color: var(--nv-go); }
+  .merge-position-v102 { color: var(--nv-go); }
+  > footer button { height: 46px; padding: 0 22px; border: 1.5px solid var(--nv-edge); border-radius: 23px; background: #fff; color: var(--nv-ink); font-size: 15px; font-weight: 700; }
+  > footer button:last-child { border-color: var(--nv-go); background: var(--nv-go); color: #fff; font-weight: 800; }
+}
+
+/* ---------- Sale review, comparison, sale edit ---------- */
+.sale-workbench-dialog {
+  > header { padding: 14px 16px 14px 24px; border-bottom: 1px solid var(--nv-line); background: #fff; h2 { color: var(--nv-ink); font-size: 20px; font-weight: 800; }
+    > button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--nv-paper); color: var(--nv-ink); font-size: 14px; font-weight: 700; }
+    > button:hover { background: var(--nv-pale); }
+  }
+  .sale-unit-switch-v9 { padding: 3px; border: 0; border-radius: 22px; background: #e2eae4; button { min-width: 44px; min-height: 36px; border: 0; border-radius: 18px; background: none; color: var(--nv-sub); font-weight: 700; } button[aria-pressed="true"] { background: #fff; color: var(--nv-ink); } }
+  .sale-workbench-body { color: var(--nv-ink); font-size: 14px;
+    > p { color: var(--nv-sub); }
+    h3 { font-size: 16px; font-weight: 800; }
+    :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { border: 1.5px solid var(--nv-edge); border-radius: 8px; background: #fff; color: var(--nv-ink); font-size: 16px; font-weight: 600; box-shadow: none; }
+    :is(input:not([type="checkbox"], [type="radio"]), select) { height: 44px; }
+    :is(input, select, textarea):focus { border-color: var(--nv-go); outline: 0; box-shadow: 0 0 0 3px var(--nv-pale); }
+    label { color: var(--nv-sub); font-size: 13px; font-weight: 600; }
+    :is(.sale-tools-v1, .sale-review-toolbar-v2, .sale-compare-controls-v2, details) button { min-height: 42px; padding: 0 18px; border: 1.5px solid var(--nv-edge); border-radius: 21px; background: #fff; color: var(--nv-ink); font-size: 14px; font-weight: 700; }
+    .sale-tools-v1 button:first-child { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
+    .sale-saved-diff-v12 { border: 0; border-radius: 10px; background: var(--nv-paper); }
+    > output { border: 0; border-radius: 12px; background: var(--nv-paper); }
+    > output .sale-result-grid-v2 strong { font-size: 20px; font-weight: 800; }
+    table { border-color: var(--nv-line); }
+    thead th { border: 0; border-bottom: 2px solid var(--nv-frame); background: #fff; color: var(--nv-ink); font-weight: 800; }
+    tbody :is(th, td) { border: 0; border-bottom: 1px solid var(--nv-line); background: #fff; }
+    tbody th { color: var(--nv-sub); font-weight: 600; }
+    tr.sale-compare-different-v5 :is(th, td) { background: var(--nv-sunwash); }
+  }
+  .sale-edit-actions-v1 { border-top: 1px solid var(--nv-line); background: #fff;
+    button { min-height: 46px; padding: 0 22px; border: 1.5px solid var(--nv-edge); border-radius: 23px; background: #fff; color: var(--nv-ink); font-size: 15px; font-weight: 700; }
+    button:first-child { border-color: transparent; padding: 0 14px; color: var(--nv-red); }
+    button:last-child { min-width: 112px; border-color: var(--nv-go); background: var(--nv-go); color: #fff; font-weight: 800; }
+  }
+  .sale-edit-control-v186 { border: 1.5px solid var(--nv-edge); border-radius: 8px; background: #fff; overflow: hidden; small { font-size: 13px; color: var(--nv-go); } }
+  .sale-edit-control-v186:focus-within { border-color: var(--nv-go); box-shadow: 0 0 0 3px var(--nv-pale); }
+  .sale-workbench-body .sale-edit-control-v186 input:not([type="checkbox"], [type="radio"]) { height: 41px; border: 0; background: none; box-shadow: none; outline: 0; }
+  .sale-edit-notice-v1 { border: 0; border-radius: 10px; background: var(--nv-paper); color: var(--nv-sub); }
+}
+
+/* ---------- New building size ---------- */
+.bc-dialog {
+  --bc-ink: #1b2a25 !important; --bc-muted: #53635c !important; --bc-line: #d6dfd8 !important; --bc-blue: #0c6752 !important; --bc-soft: #f0f4f0 !important;
+  .bc-head { padding: 12px 14px 12px 24px; } .bc-head h2 { font-size: 20px; font-weight: 800; }
+  :is(.bc-field input, .bc-field select) { border: 1.5px solid var(--nv-edge); border-radius: 8px; font-weight: 600; }
+  .bc-lookup { border-radius: 22px; padding: 0 20px; background: var(--nv-go); font-weight: 800; }
+  .bc-eum { color: var(--nv-go); }
+  .bc-seg input:checked + span { background: var(--nv-go); color: #fff; }
+  .bc-result { background: var(--nv-paper); }
+}
+
+/* ---------- Building record ---------- */
+.building-register-dialog {
+  .building-register-header { border-bottom: 1px solid var(--nv-line); background: #fff; }
+  .building-register-footer { border-top: 1px solid var(--nv-line); background: #fff; button { min-height: 44px; border-radius: 22px; font-weight: 700; } }
+}
+
+/* ---------- Road view: a dark frame, so that the photo leads ---------- */
+#roadviewModal .roadview-modal-dialog { border: 0; background: var(--nv-frame);
+  .roadview-modal-header { border: 0; background: var(--nv-frame); color: #fff; }
+  .roadview-view-tabs { gap: 4px;
+    button { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: none; color: #d3e1db; box-shadow: none; font-size: 14px; font-weight: 600; }
+    button:hover:not(:disabled) { background: var(--nv-frame2); color: #fff; }
+    button.active { background: #fff; color: var(--nv-frame); font-weight: 800; }
+    button:disabled { opacity: 1; color: #8fb0a4; }
+  }
+  .roadview-header-divider-v667 { background: #3c6c5f; }
+  .roadview-modal-title { color: #fff; font-size: 16px; font-weight: 800; }
+  :is(.roadview-modal-address, .naver-roadview-capture-info-v653) { color: #c9dad3; }
+  .roadview-modal-close { background: var(--nv-frame2); color: #fff; }
+}
+
+/* ---------- Operations center ---------- */
+.operations-center-dialog { background: var(--nv-paper);
+  .operations-center-eyebrow { font-size: 0; }
+  .operations-center-header .operations-center-close { background: #fff; }
+  .operations-center-header { border: 0; background: none; h2 { margin: 0; color: var(--nv-ink); font-size: 24px; font-weight: 800; } }
+  .operations-center-message { min-height: 20px; border: 0; background: none; font-size: 13px; }
+  .operations-stat-card { border: 0; border-radius: 12px; background: #fff; box-shadow: none; span { color: var(--nv-sub); font-size: 14px; font-weight: 600; } strong { color: var(--nv-ink); font-size: 30px; font-weight: 800; } small { color: var(--nv-sub); font-size: 13px; } }
+  .operations-stat-card.primary { background: var(--nv-go); :is(span, small, strong) { color: #fff; } }
+  .operations-stat-card.warning { background: var(--nv-sunwash); strong { color: var(--nv-ink); } }
+  .operations-stat-card.actionable:hover { box-shadow: inset 0 0 0 2px var(--nv-sun); }
+  .operations-stat-card.actionable em { color: var(--nv-go); font-size: 13px; font-weight: 700; }
+  :is(.operations-workflow-card, .operations-guidance) { border: 0; border-radius: 12px; box-shadow: none; }
+  .operations-transaction-candidates-v1 { border: 0; border-radius: 12px; background: var(--nv-sunwash); }
+  .operations-empty { border-radius: 12px; background: #fff; }
+  .review-existing-panel { border: 2px solid var(--nv-frame); border-radius: 12px; background: #fff; }
+  .review-new-panel { border: 0; border-radius: 12px; background: #fff; }
+  .review-existing-badge { background: var(--nv-frame); color: #fff; }
+  .review-existing-panel .review-compact-values span { background: var(--nv-paper); }
+  .operations-center-tabs button::after { content: none; }
+  :is(input:not([type="checkbox"], [type="radio"]), select) { min-height: 40px; border: 1.5px solid var(--nv-edge); border-radius: 8px; background: #fff; color: var(--nv-ink); }
+}
+
+/* ---------- Computer sizes ---------- */
+@media (min-width: 769px) {
+  :root:not(.js-phone-app-v2) {
+    #propertyEditModalV630 .property-edit-dialog-v630 { width: min(720px, calc(100vw - 48px)); height: auto; max-height: calc(100dvh - 48px); }
+    #propertyEditModalV630 .property-edit-fields-v237 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 12px; }
+    #propertyEditModalV630 .property-edit-fields-v237 > label { min-width: 0; }
+    #propertyEditModalV630 .property-edit-fields-v237 > :is(.property-edit-wide-v630, .property-edit-contact-v136) { grid-column: span 2; }
+    #propertyEditModalV630 .property-edit-grid-v630 .property-edit-memo-v136 { flex: none; margin-top: 14px; }
+    #propertyEditModalV630 .property-edit-memo-v136 textarea { height: 180px; min-height: 120px; }
+    .quick-add-box { width: min(980px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); }
+    .lease-popup-v283 { width: 340px; }
+    .bc-dialog { width: min(960px, calc(100vw - 48px)); }
+
+    /* Work on the left, the answer stays in view on the right. */
+    .sale-workbench-dialog[data-sale-review] { width: min(1180px, calc(100vw - 48px)); }
+    .sale-workbench-dialog[data-sale-review] .sale-workbench-body { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px 28px; align-items: start;
+      > * { grid-column: 1; min-width: 0; margin-block: 0; }
+      > output { grid-column: 2; grid-row: 1 / span 6; padding: 20px; }
+      > .sale-scenarios-v8 { grid-column: 1 / -1; }
+    }
+
+    /* The menu stands at the left, like the main screen. */
+    .operations-center-dialog { display: grid; grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr);
+      > * { grid-column: 2; }
+      > .operations-center-header { grid-row: 1; padding: 20px 20px 2px 28px; }
+      > .operations-center-message { grid-row: 2; padding: 0 28px 12px; }
+      > .operations-panel { grid-row: 3; padding: 4px 28px 28px; }
+      > .operations-center-tabs { grid-column: 1; grid-row: 1 / -1; flex-direction: column; gap: 4px; padding: 24px 12px; background: var(--nv-frame);
+        button { width: 100%; height: 46px; padding: 0 16px; border-radius: 23px; background: none; color: #d3e1db; font-size: 15px; font-weight: 600; text-align: left; }
+        button:hover { background: var(--nv-frame2); color: #fff; }
+        button.active { background: #fff; color: var(--nv-frame); font-weight: 800; }
+        #operationsTabDashboard.active ~ button.active { background: none; color: #d3e1db; font-weight: 600; }
+      }
+    }
+  }
+}
+
+/* ---------- Phone: full screen for work, a sheet for one choice ---------- */
+:root.js-phone-app-v2 {
+  :is(.quick-add-box, .property-edit-dialog-v630, .sale-workbench-dialog, .bc-dialog, .operations-center-dialog, .unified-favorite-dialog-v7) { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+  :is(#quickAddModal, #propertyEditModalV630) { padding: 0; }
+  .quick-add-box { padding: 0 16px;
+    .quick-add-title { margin: 0 -16px; padding: 18px 16px 14px; }
+    .quick-add-grid { grid-template-columns: 1fr 1fr; }
+    .quick-add-actions { flex-wrap: nowrap; margin: 16px -16px 14px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); overflow-x: auto; button { padding: 0 16px; } .close-quick-btn { order: -1; margin-left: 0; } }
+  }
+  .property-edit-dialog-v630 { .property-edit-header-v630 { padding-left: 16px; } .property-edit-body-v135 { padding: 16px; } .property-edit-actions-v630 { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); } }
+  .sale-workbench-dialog > header { padding: 12px 12px 12px 16px; }
+  .sale-workbench-dialog .sale-edit-actions-v1 { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .sale-calculator-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .operations-center-dialog { inset: 0; transform: none;
+    > .operations-center-header { padding: 14px 12px 6px 16px; }
+    > .operations-center-tabs { display: flex; flex: none; flex-wrap: nowrap; gap: 6px; padding: 6px 16px; background: none; overflow-x: auto; scrollbar-width: none;
+      button { flex: none; width: auto; height: 40px; padding: 0 16px; border-radius: 20px; background: #fff; color: var(--nv-ink); font-size: 14px; font-weight: 600; }
+      button.active { background: var(--nv-go); color: #fff; font-weight: 700; }
+      #operationsTabDashboard.active ~ button.active { background: #fff; color: var(--nv-ink); font-weight: 600; }
+    }
+    > .operations-panel { padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); }
+  }
+  .collection-overview { grid-template-columns: minmax(0, 1fr); > * { min-width: 0; }
+    .collection-toolbar { flex-wrap: wrap; > * { min-width: 0; flex: 1 1 auto; } }
+    .collection-filter-controls { flex-wrap: wrap; }
+    .collection-result-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .collection-day-summary { overflow-x: auto; }
+  }
+  .review-candidate-compact { display: flex; flex-direction: column; align-items: stretch; gap: 8px; > * { width: auto; min-width: 0; margin: 0; } }
+  .lease-popup-v283 { width: 100vw; max-width: 100vw; margin: auto 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; }
+}
+
+/* Attachments, favourite folders and the review queue */
+.listing-attachments-v181 [data-add] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
+.unified-favorite-folder-actions-v7 button.visit { border-color: var(--nv-go); background: var(--nv-pale); color: var(--nv-go); }
+.js-phone-app-v2 #operationsReviewsPanel .review-queue { max-height: 340px; }
+
+/* Restore window: the text and table keep clear of the edges, wide tables scroll inside the window. */
+.history-restore-dialog-v1 > form > *, .history-restore-dialog-v1 > :not(header, form) { margin-left: 20px; margin-right: 20px; }
+.history-restore-dialog-v1 table { width: 100%; min-width: 0; table-layout: auto; }
+.history-restore-dialog-v1 :is(th, td) { width: auto; min-width: 0; }
+.history-restore-dialog-v1 pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.history-restore-dialog-v1 [data-apply] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
+.js-phone-app-v2 .history-restore-dialog-v1 :is(th, td) { padding: 10px 6px; font-size: 13px; }
+
+/* Someone else saved first: choose which of your entries to keep. */
+#propertyEditConflictV1 { margin: 8px 0 0; padding: 16px; border-radius: 12px; background: var(--nv-sunwash); color: var(--nv-ink); font-size: 14px; line-height: 1.6;
+  p { margin: 0 0 8px; font-weight: 700; }
+  label { padding: 9px 0; border-top: 1px solid rgb(27 42 37 / .12); color: var(--nv-ink); font-size: 14px; font-weight: 600; }
+  input { width: 18px; height: 18px; margin: 0 6px 0 0; vertical-align: -3px; accent-color: var(--nv-go); }
+  button { min-height: 42px; margin-top: 10px; padding: 0 18px; border: 0; border-radius: 21px; background: var(--nv-go); color: #fff; font-size: 14px; font-weight: 700; }
+}
+
+/* Release a public hold, share a visit note */
+#operationsQualityDialog { width: min(520px, calc(100vw - 24px)); margin: auto; padding: 24px;
+  h3 { margin: 0 0 6px; font-size: 20px; font-weight: 800; }
+  p { margin: 10px 0; color: var(--nv-sub); font-size: 14px; line-height: 1.6; }
+  label { display: block; color: var(--nv-sub); font-size: 13px; font-weight: 600; }
+  :is(select, textarea) { width: 100%; margin-top: 5px; padding: 0 12px; border: 1.5px solid var(--nv-edge); border-radius: 8px; background: #fff; color: var(--nv-ink); font-size: 16px; }
+  input[type="number"] { width: 100%; height: 44px; margin-top: 5px; padding: 0 12px; border: 1.5px solid var(--nv-edge); border-radius: 8px; background: #fff; color: var(--nv-ink); font-size: 16px; }
+  select { height: 44px; }
+  textarea { min-height: 92px; padding: 10px 12px; line-height: 1.6; }
+  input[type="checkbox"] { width: 18px; height: 18px; margin: 0 8px 0 0; vertical-align: -3px; accent-color: var(--nv-go); }
+  button { min-height: 46px; padding: 0 20px; border: 1.5px solid var(--nv-edge); border-radius: 23px; background: #fff; color: var(--nv-ink); font-size: 15px; font-weight: 700; }
+  button[type="submit"] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
+}
+#visitKakaoShareDialogV101 { padding: 24px;
+  h2 { margin: 0 0 8px; font-size: 20px; font-weight: 800; }
+  p { color: var(--nv-sub); font-size: 14px; }
+  textarea { border: 1.5px solid var(--nv-edge); border-radius: 10px; background: var(--nv-paper); color: var(--nv-ink); font-size: 16px; }
+  button { min-height: 44px; padding: 0 18px; border: 1.5px solid var(--nv-edge); border-radius: 22px; background: #fff; color: var(--nv-ink); font-size: 14px; font-weight: 700; }
+  button[data-share] { border-color: #fee500; background: #fee500; color: #292015; }
+}
+
+/* Device check */
+#jsPhoneDeviceCheckV1 { border: 0; background: #fff; color: var(--nv-ink); box-shadow: 0 0 0 100vmax rgb(20 61 52 / .5);
+  pre { background: var(--nv-paper); }
+  button { padding: 0 18px; border: 1.5px solid var(--nv-edge); border-radius: 22px; background: #fff; color: var(--nv-ink); font-weight: 700; }
+  button[data-device-check-copy] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
+}

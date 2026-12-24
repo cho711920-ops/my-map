@@ -118,7 +118,7 @@
   function printStylesheet() {
     // Use the already loaded current rules: about:blank previews need no
     // second stylesheet request and cannot retain an older cached layout.
-    var link=document.querySelector('link[rel="stylesheet"][href*="css/print-v2.css"]');
+    var link=document.querySelector('link[rel="stylesheet"][href*="print-v2.css"]');
     try { if(link&&link.sheet&&link.sheet.cssRules.length)return '<style>'+Array.from(link.sheet.cssRules).map(function(rule){return rule.cssText;}).join('\n')+'</style>'; } catch (_) {}
     return '<link rel="stylesheet" href="'+esc(link?link.href:'css/print-v2.css?v=2.1.0')+'">';
   }

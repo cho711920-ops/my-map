@@ -292,6 +292,7 @@
   function makeButton(className,label){var button=document.createElement('button');button.type='button';button.className=className;button.textContent=label;return button;}
   function decorate(card,item){
     if(!item)return;
+    global.JSNewVersionV1?.markFloor(card,item);
     if(card.classList.contains('sale-photo-card-v356')){
       var controls=card.querySelector('.item-action-left');
       if(controls)decorateState(card,item,controls);

@@ -3725,6 +3725,8 @@ function buildClusterOverlayContentV655(cluster, classNames) {
       ' onclick="' + handler + '\'' + key + '\')">' + holdClusterIconV333(holdReason) +
       (!isMemo && count > 1 ? '<span class="cluster-hold-count-v333" aria-hidden="true">' + count + '</span>' : '') + '</button>';
   }
+  var banner = typeof window !== "undefined" && window.JSNewVersionV1 ? window.JSNewVersionV1.banner(cluster) : "";
+  if (banner) return '<div class="' + classes + ' nv-banner" onclick="openCluster(\'' + key + '\')">' + banner + '</div>';
   return '<div class="' + classes + '"' + densityStyle +
     ' onclick="openCluster(\'' + key + '\')">' + count + '</div>';
 }

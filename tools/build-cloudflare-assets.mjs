@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { resolve, relative, sep } from "node:path";
 import { transform } from "esbuild";
 import { bundleStartupStylesV347 } from "./startup-styles-v347.mjs";
+import { newVersionCss, newVersionHtml, THEME_PREFIX } from "./new-version-html.mjs";
+import { newVersionPalette } from "./new-version-palette.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const output = resolve(root, ".cloudflare-assets");
@@ -123,23 +125,36 @@ export async function buildCloudflareAssets() {
     let contents = await readFile(file);
     if (/^(?:js\/.*\.js|css\/.*\.css)$/.test(path)) {
       sourceBytes += contents.byteLength;
-      contents = Buffer.from(await minifyPublicAsset(contents.toString("utf8"), path));
+      const source = contents.toString("utf8");
+      contents = Buffer.from(await minifyPublicAsset(/^css\/new-version-/.test(path) ? newVersionCss(source) : source, path));
       minifiedBytes += contents.byteLength;
       await writeFile(file, contents);
+      const sheet = path.match(/^css\/(?!new-)([\w.-]+\.css)$/)?.[1];
+      if (sheet) {
+        const themed = newVersionPalette(contents.toString("utf8")), themedPath = "css/" + THEME_PREFIX + sheet;
+        await writeFile(resolve(output, themedPath), themed);
+        digests.set(themedPath, assetDigest(themed));
+      }
     }
     digests.set(path, assetDigest(contents));
   }));
 
   const versionedUrls = new Set();
   const startupProjection=new Map(await Promise.all(['css/auth-gate-v1.css','js/auth-gate-v1.js',...startupModules].map(async path=>[path,await readFile(resolve(output,path),'utf8')])));
-  await Promise.all(paths.filter((path) => path.endsWith(".html")).map(async (path) => {
-    const html = await readFile(resolve(output, path), "utf8");
-    const prepared=path==='index.html'?await bundleStartupStylesV347(html,output,digests):html;
-    const versioned = versionHtmlAssets(prepared, digests);
-    const content=path==='index.html'?inlineStartupProjectionV228(versioned.content,startupProjection):versioned.content;
+  const publishHtml = async (path, html, application) => {
+    const versioned = versionHtmlAssets(html, digests);
+    const content=application?inlineStartupProjectionV228(versioned.content,startupProjection):versioned.content;
     await writeFile(resolve(output, path), content);
     digests.set(path, assetDigest(content));
-    versioned.publicUrls.forEach((url) => versionedUrls.add(url));
+    // The service worker of every account prepares versionedUrls in advance.
+    // "/new" is for one account, so its extra files load only when it opens.
+    versioned.publicUrls.filter((url) => !/^\/(?:css|js)\/new-/.test(url)).forEach((url) => versionedUrls.add(url));
+  };
+  await Promise.all(paths.filter((path) => path.endsWith(".html")).map(async (path) => {
+    const html = await readFile(resolve(output, path), "utf8");
+    if (path !== 'index.html') return publishHtml(path, html, false);
+    await publishHtml(path, await bundleStartupStylesV347(html,output,digests), true);
+    await publishHtml('new.html', await bundleStartupStylesV347(newVersionHtml(html),output,digests,'css/new-startup-v347-'), true);
   }));
   const workerTemplate = await readFile(resolve(root, "sw.js"), "utf8");
   const version = assetDigest(workerTemplate + "\n" + [...digests.entries()].sort(([a], [b]) => a.localeCompare(b))

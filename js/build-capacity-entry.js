@@ -11,7 +11,7 @@
   });
   async function prepare() {
     await Promise.all([
-      load("link", { rel: "stylesheet", href: `css/build-capacity.css?v=${version}` }),
+      load("link", { rel: "stylesheet", href: `css/${document.documentElement.dataset.ui === "new" ? "new-theme-" : ""}build-capacity.css?v=${version}` }),
       load("script", { src: `js/build-capacity-core.js?v=${version}` })
     ]);
     await load("script", { src: `js/build-capacity-lookup.js?v=${version}` });

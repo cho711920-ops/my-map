@@ -404,6 +404,7 @@
 
   apiGet("userProfile").then(function (profile) {
     state.profile = profile;
+    document.dispatchEvent(new CustomEvent("js-user-profile", {detail: {role: profile.role}}));
     if (state.history.length) renderHistory();
     var usersTab = document.getElementById("operationsTabUsers");
     if (usersTab) usersTab.hidden = !profile.canManageUsers;

@@ -1,0 +1,326 @@
+import {expect, test} from '@playwright/test';
+import {createPreviewServer} from '../preview/server.mjs';
+
+let server, origin;
+test.beforeEach(async () => {
+  server = createPreviewServer({count: 600});
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  origin = 'http://127.0.0.1:' + server.address().port;
+});
+test.afterEach(() => { server.closeAllConnections(); return new Promise(done => server.close(done)); });
+
+const isPhone = info => info.project.name === 'mobile';
+const cards = page => page.locator('#list .item');
+const badge = page => page.locator('#mapListingCountV825');
+const count = page => badge(page).getAttribute('data-listing-count').then(Number);
+const idOf = card => card.getAttribute('data-memo-key-v104').then(value => value.replace('property:', ''));
+const control = (request, query) => request.get(origin + '/__preview/control?' + query);
+const decoded = locator => expect.poll(() => locator.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+async function showMap(page, info) { if (isPhone(info)) await page.locator('[data-mobile-view=map]').click(); }
+async function showList(page, info) { if (isPhone(info)) await page.locator('[data-mobile-view=list]').click(); }
+async function open(page, info, path = '/new') {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(origin + path);
+  await expect(badge(page)).toHaveAttribute('data-pending', 'false');
+  await expect.poll(() => count(page)).toBeGreaterThan(0);
+  await showList(page, info);
+  await expect(cards(page).first()).toBeVisible();
+  return errors;
+}
+// Index of the first marker that is not covered by a control.
+const clickable = (page, selector) => page.evaluate(query => [...document.querySelectorAll(query)].findIndex(node => {
+  const box = node.getBoundingClientRect();
+  return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest(query) === node;
+}), selector);
+
+test('the first screen lists real rows with photos and floor tiles, without page overflow', async ({page}, info) => {
+  const errors = await open(page, info);
+  await decoded(page.locator('#list .item .unified-thumb-v8 img').first());
+  await expect(page.locator('#list .item[data-nv-floor]').first()).toBeVisible();
+  if (!isPhone(info)) await expect(page.locator('#nvRail')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
+test('each market shows only its own rows', async ({page}, info) => {
+  const errors = await open(page, info);
+  for (const [value, category] of [['building_sale', 'building'], ['land_sale', 'land'], ['lease', '']]) {
+    await showMap(page, info);
+    if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption(value);
+    else await page.locator(`[data-market-v249=${value}]`).click();
+    await showList(page, info);
+    await expect.poll(async () => {
+      const ids = await cards(page).evaluateAll(nodes => nodes.slice(0, 6).map(node => (node.dataset.memoKeyV104 || '').replace('property:', '')));
+      return ids.length > 0 && ids.every(id => (server.listings.find(item => item.propertyId === id)?.saleCategory || '') === category);
+    }).toBe(true);
+    await decoded(page.locator('#list .item .unified-thumb-v8 img').first());
+  }
+  expect(errors).toEqual([]);
+});
+
+test('a filter narrows the count and reset restores it', async ({page}, info) => {
+  await open(page, info);
+  await showMap(page, info);
+  const before = await count(page);
+  await page.locator('[data-lease-open=Rent]').click();
+  await page.locator('#leaseMapFilterPanelV308 .lease-filter-presets-v308 button').first().click();
+  await expect.poll(() => count(page)).toBeLessThan(before);
+  await page.locator('#leaseMapFilterPanelV308 [data-close]').click();
+  await page.locator('[data-lease-reset]').first().click();
+  await expect.poll(() => count(page)).toBe(before);
+});
+
+test('the work buttons narrow the list and return to all of it', async ({page}, info) => {
+  test.skip(isPhone(info), 'the phone keeps these in its own menus');
+  await open(page, info);
+  const before = await count(page);
+  for (const name of ['오늘 신규', '확인할 매물']) {
+    const button = page.locator('#nvWork').getByRole('button', {name});
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(badge(page)).toHaveAttribute('data-pending', 'false');
+    await expect.poll(() => count(page)).toBeLessThan(before);
+    expect(await count(page)).toBeGreaterThan(0);
+    await button.click();
+    await expect.poll(() => count(page)).toBe(before);
+  }
+});
+
+test('selecting one cluster after another replaces the list each time', async ({page}, info) => {
+  await open(page, info);
+  await showMap(page, info);
+  // The phone list slides away first.
+  await expect.poll(() => clickable(page, '.admin-region-cluster-v655')).toBeGreaterThanOrEqual(0);
+  const names = await page.evaluate(() => [...document.querySelectorAll('.admin-region-cluster-v655')].filter(node => {
+    const box = node.getBoundingClientRect();
+    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('button') === node;
+  }).slice(0, 3).map(node => node.querySelector('strong').textContent));
+  expect(names.length).toBeGreaterThan(1);
+  for (const name of names) {
+    await showMap(page, info);
+    await page.locator('.admin-region-cluster-v655').filter({has: page.locator('strong').getByText(name, {exact: true})}).click();
+    await expect.poll(() => cards(page).evaluateAll((nodes, dong) => nodes.length > 0 && nodes.every(node => node.textContent.includes(dong)), name)).toBe(true);
+  }
+});
+
+test('one listing at a close zoom shows its price and selects that listing', async ({page}, info) => {
+  await open(page, info);
+  await showMap(page, info);
+  await page.evaluate(() => globalThis.map.setLevel(3));
+  await expect(page.locator('.nv-banner').first()).toBeAttached();
+  await expect.poll(() => clickable(page, '.nv-banner')).toBeGreaterThanOrEqual(0);
+  const marker = page.locator('.nv-banner').nth(await clickable(page, '.nv-banner'));
+  const [deposit, rent] = (await marker.locator('b').textContent()).split('/').map(value => Number(value.replace(/\D/g, '')));
+  await marker.click();
+  await expect(cards(page)).toHaveCount(1);
+  const id = await idOf(cards(page).first()), selected = server.listings.find(item => item.propertyId === id);
+  expect([selected.deposit, selected.rent]).toEqual([deposit, rent]);
+});
+
+test('detail opens with its photo and moves to the next one', async ({page}, info) => {
+  const errors = await open(page, info);
+  const withPhotos = server.listings.filter(item => item.photos > 2).map(item => item.propertyId);
+  const index = await cards(page).evaluateAll((nodes, ids) => nodes.findIndex(node => ids.includes((node.dataset.memoKeyV104 || '').replace('property:', ''))), withPhotos);
+  await cards(page).nth(index).locator('.price-main').click();
+  const drawer = page.locator('#unifiedDetailDrawerV8.open'), photo = drawer.locator('.unified-detail-hero-v8 img');
+  await expect(drawer).toBeVisible();
+  await decoded(photo);
+  const first = await photo.getAttribute('src');
+  await drawer.locator('.unified-detail-photo-nav-v8.next').click();
+  await expect(photo).not.toHaveAttribute('src', first);
+  await decoded(photo);
+  await drawer.locator('.unified-detail-hero-v8').click();
+  await expect(page.locator('#unifiedGalleryV8')).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(errors).toEqual([]);
+});
+
+test('a saved memo changes only that listing and survives a reload', async ({page}, info) => {
+  await open(page, info);
+  const before = new Map(server.listings.map(item => [item.propertyId, item.memo]));
+  const id = await idOf(cards(page).first());
+  await cards(page).first().locator('.item-memo-toggle').click();
+  await cards(page).first().locator('.memo-edit-btn').click();
+  await page.locator('textarea:visible').first().fill('새 화면 시험 메모');
+  await cards(page).first().locator('.item-memo-panel').getByRole('button', {name: /^저장/}).click();
+  await expect.poll(() => server.listings.find(item => item.propertyId === id).memo).toBe('새 화면 시험 메모');
+  expect(server.listings.filter(item => item.memo !== before.get(item.propertyId)).map(item => item.propertyId)).toEqual([id]);
+  await page.reload();
+  await showList(page, info);
+  const card = page.locator(`#list .item[data-memo-key-v104="property:${id}"]`);
+  await card.locator('.item-memo-toggle').click();
+  await expect(card.locator('.item-memo-content')).toHaveText('새 화면 시험 메모');
+});
+
+test('the owner can switch both ways', async ({page}, info) => {
+  await open(page, info, '/');
+  const more = () => page.locator(isPhone(info) ? '[data-mobile-view=more]' : '[aria-controls=mapQuickPopoverMoreV249]').first().click();
+  await more();
+  await page.locator(isPhone(info) ? '#versionSwitchPhoneV1' : '#versionSwitchV1').click();
+  await expect(page).toHaveURL(origin + '/new');
+  if (isPhone(info)) await more();
+  await page.locator(isPhone(info) ? '#versionSwitchPhoneV1' : '#nvBasic').click();
+  await expect(page).toHaveURL(origin + '/');
+  await expect(page.locator('html')).not.toHaveAttribute('data-ui', 'new');
+});
+
+test('the basic version shows the owner a button beside customer management', async ({page}, info) => {
+  test.skip(isPhone(info), 'phones use the More menu');
+  await open(page, info, '/');
+  const button = page.locator('#versionSwitchBarV1');
+  await expect(button).toHaveText('최신버전으로 가기');
+  for (const width of [800, 960, 1110, 1280, 1440, 1920]) {
+    await page.setViewportSize({width, height: 860});
+    const gap = await page.evaluate(() => {
+      const box = node => node.getBoundingClientRect(), bar = document.querySelector('#versionSwitchBarV1');
+      const next = [...document.querySelectorAll('.filters > *, .filters button')].filter(node => node !== bar && box(node).width && box(node).left >= box(bar).left);
+      return {before: box(bar).left - box(bar.previousElementSibling).right, right: innerWidth - box(bar).right, hit: next.some(node => box(node).left < box(bar).right && box(node).top < box(bar).bottom && box(node).bottom > box(bar).top), page: document.documentElement.scrollWidth - innerWidth};
+    });
+    expect(gap.before, String(width)).toBeGreaterThanOrEqual(8);
+    expect(gap.right, String(width)).toBeGreaterThanOrEqual(0);
+    expect(gap.hit, String(width)).toBe(false);
+    expect(gap.page, String(width)).toBeLessThanOrEqual(0);
+  }
+  await button.click();
+  await expect(page).toHaveURL(origin + '/new');
+});
+test('other accounts stay on the basic version and see no switch', async ({page, request}) => {
+  await control(request, 'role=editor');
+  await page.goto(origin + '/new');
+  await expect(page).toHaveURL(origin + '/');
+  await expect(cards(page).first()).toBeAttached();
+  await expect(page.locator('#versionSwitchV1, #versionSwitchPhoneV1, #versionSwitchBarV1')).toHaveCount(0);
+});
+
+test('a signed-out visit shows the login screen and no listing', async ({page, request}) => {
+  await control(request, 'session=0');
+  await page.goto(origin + '/new');
+  await expect(page.locator('input[type=password]')).toBeVisible();
+  await expect(cards(page)).toHaveCount(0);
+});
+
+test('slow data is not shown as zero listings', async ({page, request}) => {
+  await control(request, 'delay=2500');
+  await page.goto(origin + '/new');
+  await expect(badge(page)).toHaveAttribute('data-pending', 'true');
+  await expect(badge(page)).toContainText('불러오는 중');
+  await expect(badge(page)).toHaveAttribute('data-pending', 'false', {timeout: 15000});
+});
+
+test('the basic version loads nothing from the new design', async ({page}, info) => {
+  const loaded = [];
+  page.on('request', request => loaded.push(request.url()));
+  await open(page, info, '/');
+  expect(loaded.filter(url => /new-version/.test(url))).toEqual([]);
+  await expect(page.locator('#nvRail, #nvWork, #nvZoom')).toHaveCount(0);
+});
+
+test('one line of search fills the conditions and keeps the place as keyword', async ({page}, info) => {
+  const errors = await open(page, info);
+  await showMap(page, info);
+  const before = await count(page);
+  const box = page.locator(isPhone(info) ? '#jsMobileKeywordV1' : '#keyword');
+  await box.fill('둔산동 월세 200 이하');
+  await box.press('Enter');
+  await expect(box).toHaveValue('둔산동');
+  await expect(page.locator('#maxRent')).toHaveValue('200');
+  await showList(page, info);
+  const wanted = server.listings.filter(item => item.address.includes('둔산동') && item.tradeType !== 'sale' && Number(item.rent) <= 200).map(item => item.propertyId);
+  await expect.poll(async () => {
+    const ids = await Promise.all((await cards(page).all()).slice(0, 8).map(idOf));
+    return ids.length > 0 && ids.every(id => wanted.includes(id));
+  }).toBe(true);
+  await decoded(page.locator('#list .item .unified-thumb-v8 img').first());
+  await showMap(page, info);
+  await box.fill(''); await box.press('Enter');
+  await showMap(page, info);
+  await page.locator('[data-lease-reset]').first().click();
+  await expect.poll(() => count(page)).toBe(before);
+  expect(errors).toEqual([]);
+});
+
+const snapshot = () => JSON.stringify(server.listings);
+
+test('editing one listing changes that listing only and stays after a reload', async ({page}, info) => {
+  const errors = await open(page, info);
+  const card = cards(page).nth(1), id = await idOf(card), others = JSON.stringify(server.listings.filter(item => item.propertyId !== id));
+  await card.locator('[onclick*="openPropertyEdit"], .item-edit-btn-v630').first().click();
+  const dialog = page.locator('.property-edit-dialog-v630');
+  await expect(dialog).toBeVisible();
+  await dialog.locator('#peRentV630').fill('123');
+  await dialog.locator('#propertyEditSaveBtnV630').click();
+  await expect.poll(() => Number(server.listings.find(item => item.propertyId === id).rent)).toBe(123);
+  expect(JSON.stringify(server.listings.filter(item => item.propertyId !== id))).toBe(others);
+  await expect(page.locator(`#list .item[data-memo-key-v104="property:${id}"] .price-main`)).toContainText('123');
+  await page.reload(); await showList(page, info);
+  await expect(page.locator(`#list .item[data-memo-key-v104="property:${id}"] .price-main`)).toContainText('123');
+  expect(errors).toEqual([]);
+});
+
+test('a failed edit is reported and keeps the old value on the server', async ({page, request}, info) => {
+  await open(page, info);
+  const before = snapshot(), card = cards(page).nth(1);
+  await card.locator('[onclick*="openPropertyEdit"], .item-edit-btn-v630').first().click();
+  await page.locator('#peRentV630').fill('321');
+  await control(request, 'fail=1');
+  await page.locator('#propertyEditSaveBtnV630').click();
+  await expect(card.locator('[data-state-saving-v225]')).toContainText('저장 중');
+  // The shared save code tries again for about 11 seconds before it gives the form back.
+  await expect(page.locator('#propertyEditStatusV630')).toContainText('저장하지 못했습니다', {timeout: 30000});
+  await expect(page.locator('#peRentV630')).toHaveValue('321');
+  expect(snapshot()).toBe(before);
+  await control(request, 'fail=0');
+});
+
+test('every window wears the new design', async ({page}, info) => {
+  test.slow();
+  const errors = await open(page, info);
+  await page.waitForFunction(() => window.openOperationsCenter && window.openUnifiedFavoritesV7 && window.openBuildCapacity);
+  const go = 'rgb(12, 103, 82)';
+  for (const [name, args, root, button, close] of [
+    ['openQuickAddModal', [], '.quick-add-box', '.auto-save-btn', () => page.evaluate(() => closeQuickAddModal())],
+    ['openBuildCapacity', ['서구 괴정동 46-1'], '.bc-dialog', '.bc-lookup', () => page.locator('.bc-close').click()],
+    ['openUnifiedFavoritesV7', [], '.unified-favorite-dialog-v7', '#unifiedFavoriteAddV7', () => page.evaluate(() => closeUnifiedFavoritesV7())],
+    ['openOperationsCenter', ['users'], '.operations-center-dialog', '#operationsTabUsers', () => page.locator('.operations-center-close').click()]
+  ]) {
+    await page.evaluate(([call, values]) => window[call](...values), [name, args]);
+    const box = page.locator(root);
+    await expect(box).toBeVisible();
+    await expect(box.locator(button)).toBeVisible();
+    if (name !== 'openOperationsCenter' || isPhone(info)) await expect(box.locator(button)).toHaveCSS('background-color', go);
+    const over = await box.evaluate(node => node.getBoundingClientRect().right - innerWidth);
+    expect(over, name).toBeLessThanOrEqual(0);
+    await close();
+    await expect(box).toBeHidden();
+  }
+  expect(errors).toEqual([]);
+});
+
+test('lot numbers are never cut on a computer', async ({page}, info) => {
+  test.skip(isPhone(info), 'phones wrap the line');
+  for (const width of [820, 1110, 1280, 1440]) {
+    await page.setViewportSize({width, height: 860}); await page.goto(origin + '/new'); await page.locator('#list .item').first().waitFor();
+    // Leave the width that a visible scroll bar takes.
+    await page.addStyleTag({content: '#list { padding-right: 15px !important; }'}); const cut = [];
+    for (let n = 0; n < 6; n++) {
+      cut.push(...await page.locator('#list .item-address-text').evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.textContent)));
+      await page.locator('#list').evaluate(node => { (node.scrollHeight > node.clientHeight ? node : node.parentElement).scrollTop += 700; }); await page.waitForTimeout(100);
+    }
+    expect(cut).toEqual([]);
+  }
+});
+
+test('a computer window as narrow as a phone wears the new design too', async ({page}, info) => {
+  test.skip(isPhone(info), 'phones are covered above');
+  await page.setViewportSize({width: 520, height: 860});
+  await page.goto(origin + '/new'); await page.locator('#list .item').first().waitFor({state: 'attached'});
+  for (const part of ['.jsm-app-header-v1', '.jsm-bottom-nav-v1']) await expect(page.locator(part)).toHaveCSS('background-color', 'rgb(20, 61, 52)');
+  await page.locator('.jsm-bottom-nav-v1 button', {hasText: '매물'}).click();
+  await expect(page.locator('#listToolbar')).toBeVisible();
+  expect((await page.locator('#listToolbar').boundingBox()).height).toBeLessThan(64);
+  await page.locator('#list .item .unified-thumb-v8').first().click();
+  await expect(page.locator('#unifiedDetailDrawerV8')).toHaveClass(/open/);
+  await expect.poll(async () => (await page.locator('#unifiedDetailDrawerV8').boundingBox()).width).toBe(520);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(520);
+});

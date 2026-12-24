@@ -237,6 +237,7 @@
     var host=drawer.closest('.unified-favorite-detail-host-v7');
     if(host&&!phone){drawer.dataset.wideLayoutV26=host.clientWidth>=760?'wide':'stack';return true;}
     if(phone){drawer.dataset.wideLayoutV26='stack';drawer.style.removeProperty('--wide-detail-width-v26');return false;}
+    if(global.JSNewVersionV1)return global.JSNewVersionV1.positionDetail(drawer);
     var sidebar=document.getElementById('sidebar'),rect=sidebar&&sidebar.getBoundingClientRect(),toolbar=document.querySelector('.filters'),bar=toolbar&&toolbar.getBoundingClientRect();
     var viewport=document.documentElement.clientWidth||global.innerWidth;
     var edge=rect&&rect.width>0&&rect.left>0?Math.min(viewport,rect.left):viewport;

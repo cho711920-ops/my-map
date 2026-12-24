@@ -3,7 +3,7 @@ import {queryUiEnabledV152} from './query-bridge-v152.js';
 
 export function sessionNavigationV149(request) {
   const path=new URL(request.url).pathname;
-  return request.method==='GET' && (path==='/' || path==='/index.html') &&
+  return request.method==='GET' && (path==='/' || path==='/index.html' || path==='/new') &&
     String(request.headers.get('cookie') || '').split(';').some(value=>value.trim().startsWith(SESSION_COOKIE+'='));
 }
 
@@ -27,6 +27,11 @@ export async function assetsWithSessionV149(request,env) {
   const bounded=Promise.race([verified,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),600);})]);
   const response=await env.ASSETS.fetch(request);
   const verification=await bounded,user=verification?.user;clearTimeout(timer);
+  // The new screen is limited to the owner account while it is being built.
+  if(user && user.role!=='owner' && new URL(request.url).pathname==='/new'){
+    await response.body?.cancel();
+    return new Response(null,{status:302,headers:{location:'/','cache-control':'private, no-store',vary:'Cookie'}});
+  }
   if(!user || response.status!==200 || !/^text\/html(?:;|$)/i.test(response.headers.get('content-type') || '')) return response;
   // Slow asset delivery must not make an older verification look new. The
   // client falls back to its fresh session check once this timestamp expires.
