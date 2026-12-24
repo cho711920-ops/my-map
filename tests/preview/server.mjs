@@ -65,6 +65,8 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
   const masters = previewListings(count).map((item, index) => ({...item, sheetRow: index + 2, sourceSnapshotKey: hash(1)}));
   const byId = new Map(masters.map(item => [item.propertyId, item])), saved = new Map(), packets = new Map(), attachments = attachmentStore();
   const writes = [], receipts = new Map();
+  // A purchase review is kept per listing; the other scopes hold one record here.
+  const stateKey = (scope, record) => scope === 'purchaseReviewV1' ? scope + ':' + record : scope;
   const covers = new Map();
   let notice = false, revision = 1, delay = 0, failWrites = false, signedIn = true;
   const options = {role};
@@ -121,7 +123,7 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
       return {ok: true, days, market, day, serverNow: new Date().toISOString(), rangeStart, rangeEnd: end.toISOString(), items: found.map(item => ({...raw(item), first_collected_at: new Date(Math.min(Date.now(), Date.parse(item.regDate + 'T09:00:00+09:00'))).toISOString()})),
         todayPolicy: 'first-observed-property-v1', todayOriginalIds: Object.fromEntries(found.map(item => [item.propertyId, [item.propertyId + '-ORIGINAL']])), todayAdCount: found.length, hasMore: false, nextCursor: '', snapshotRevision: rev, unified: {...unified(found, origin), snapshotRevision: rev, sourceSearchIds: {}}};
     }
-    if (action === 'loadCloudState') { const value = saved.get(q.get('scope')); return {ok: true, canManageBuildingGroupsV172: options.role === 'owner', scope: q.get('scope'), recordKey: 'default', found: !!value, version: value?.version || 0, data: value?.data || (q.get('scope') === 'buildingRegistryV164' ? null : []), deletedIds: {}}; }
+    if (action === 'loadCloudState') { const value = saved.get(stateKey(q.get('scope'), q.get('recordKey'))); return {ok: true, canManageBuildingGroupsV172: options.role === 'owner', scope: q.get('scope'), recordKey: 'default', found: !!value, version: value?.version || 0, data: value?.data || (q.get('scope') === 'buildingRegistryV164' ? null : []), deletedIds: {}}; }
     if (action === 'mutationStatus') { const result = receipts.get(q.get('requestId')); return {ok: true, ready: !!result, status: result ? 'done' : 'missing', result: result || null}; }
     if (action === 'workQueueStatus') return {ok: true, completed: 0, pending: 0, processing: 0, failed: 0, jobs: []};
     if (action === 'heldListingSearchV299') return {ok: true, action, number: q.get('number'), mode: q.get('mode'), items: q.get('number') !== '2699999999' ? [] : [{key: 'held:naver:2699999999:lease', provider: 'naver', source: '네이버', sourceNumber: '2699999999', status: 'address-unverified', tradeType: 'lease', saleCategory: '', name: '예시 상가', publicArea: '대전 서구 둔산동', room: '1층', reason: '주소 확인 필요', deposit: 2000, rent: 110, salePrice: null, fee: 5, premium: null, area: 30, images: [], photoCount: 0, thumbnail: '', link: '', location: null}]};
@@ -148,7 +150,7 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
     if (failWrites) return [503, {ok: false, message: '미리보기 저장 실패', retryable: true}];
     const id = body.key?.propertyId || body.propertyId, item = byId.get(id);
     if (/^(?:saveAllowedUser|saveLocalAccount|resolveOperationsQualityHold|restoreListingHistory|applyReviewBatch|mergeSingleCandidateReviews|repairRoomlessExactReviews)$/.test(body.action)) return {ok: true, persisted: true, action: body.action, queued: false, propertyId: id, processed: 1, message: '미리보기에서 처리했습니다.'};
-    if (body.action === 'saveCloudState') { const version = (saved.get(body.scope)?.version || 0) + 1; saved.set(body.scope, {version, data: body.data}); return {ok: true, persisted: true, version, data: body.data, deletedIds: {}}; }
+    if (body.action === 'saveCloudState') { const key = stateKey(body.scope, body.recordKey), version = (saved.get(key)?.version || 0) + 1; saved.set(key, {version, data: body.data}); return {ok: true, persisted: true, version, data: body.data, deletedIds: {}}; }
     const drop = gone => { for (const one of gone) { byId.delete(one); masters.splice(masters.findIndex(row => row.propertyId === one), 1); } revision++; packets.clear(); };
     if (body.action === 'quickAdd') {
       const v = body.values, added = {...masters[0], propertyId: 'PREVIEW-9' + String(masters.length).padStart(4, '0'), name: String(v[0] || ''), address: '대전 서구 괴정동 1-1', room: '1층', floor: 1, state: '', photos: 0, regDate: new Date(Date.now() + 324e5).toISOString().slice(0, 10)};

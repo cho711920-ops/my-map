@@ -255,6 +255,7 @@
     var aside = function() { root.style.setProperty('--nv-detail', drawer.getAttribute('aria-hidden') === 'true' ? '0px' : Math.floor(width) + 'px'); };
     if (detailWatch) detailWatch.disconnect();
     detailWatch = new MutationObserver(aside); detailWatch.observe(drawer, {attributes: true, attributeFilter: ['aria-hidden']}); aside();
+    if (global.JSPurchaseReviewV1) global.JSPurchaseReviewV1.watch(drawer);
     return true;
   }
 

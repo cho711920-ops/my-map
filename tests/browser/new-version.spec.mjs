@@ -538,3 +538,59 @@ test('a computer window as narrow as a phone wears the new design too', async ({
   await expect.poll(async () => (await page.locator('#unifiedDetailDrawerV8').boundingBox()).width).toBe(520);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(520);
 });
+
+test('a building for sale opens with the purchase calculator beside it', async ({page}, info) => {
+  await open(page, info);
+  if (isPhone(info)) { await expect(page.locator('#nvPurchase')).toHaveCount(0); return; }
+  await page.setViewportSize({width: 1612, height: 1000});
+  await page.locator('.market-tabs-v249 button', {hasText: '건물매매'}).click();
+  const cards = page.locator('#list .sale-photo-card-v356'), panel = page.locator('#nvPurchase'), field = name => panel.locator(`[data-buy="${name}"]`);
+  await expect(cards.nth(2)).toBeVisible();
+  await cards.first().click({position: {x: 250, y: 30}});
+  await expect(panel).toBeVisible();
+  expect(await page.evaluate(() => {
+    const box = id => document.getElementById(id).getBoundingClientRect();
+    return Math.abs(box('nvPurchase').right - box('unifiedDetailDrawerV8').left) < 2 && box('nvPurchase').left >= box('sidebar').right;
+  })).toBe(true);
+  await expect(panel.locator('footer')).toHaveText('입력한 내용은 매물 정보를 바꾸지 않습니다');
+  await field('price').fill('10억'); await field('loan').fill('4억'); await panel.locator('summary').click(); await field('rate').fill('6'); await field('funds').fill('3억');
+  await panel.locator('[data-buy-paste]').fill('101호 5000/100\n102호 전세 1억\n201호 공실 5000/100\n알 수 없는 줄 1');
+  await panel.locator('[data-buy-act=paste]').click();
+  await expect(panel.locator('tbody tr')).toHaveCount(3);
+  await expect(panel.locator('[data-buy-paste]')).toHaveValue('알 수 없는 줄 1');
+  await panel.locator('[data-buy-paste]').fill('101호 5000/100'); await panel.locator('[data-buy-act=paste]').click();
+  await expect(panel.locator('tbody tr')).toHaveCount(3);
+  // Two rooms sent together under one name are two rooms.
+  await panel.locator('[data-buy-paste]').fill('3층 100/10\n3층 200/20'); await panel.locator('[data-buy-act=paste]').click();
+  await expect(panel.locator('tbody tr')).toHaveCount(5);
+  for (const n of [1, 2]) { await panel.locator('[data-buy-act=remove]').last().click(); await expect(panel.locator('tbody tr')).toHaveCount(5 - n); }
+  await expect(field('price')).toHaveValue('100,000');
+  await expect(field('deposit')).toHaveValue('15,000');
+  await expect(panel.locator('[data-buy-answer]')).toHaveText('1억 5,000만원 부족해요');
+  await expect(panel.locator('[data-buy-out=net]')).toHaveText('-100만원');
+  await panel.locator('[data-buy-full]').check();
+  await expect(panel.locator('[data-buy-answer]')).toHaveText('1억원 부족해요');
+  await panel.locator('[data-buy-act=borrow]').click();
+  await expect(field('loan')).toHaveValue('50,000');
+  await expect(panel.locator('[data-buy-answer]')).toHaveText('자금이 딱 맞아요');
+  await panel.locator('[data-buy-act=save]').click();
+  await expect(panel.locator('footer')).toContainText('내 계정에 저장됨');
+
+  // The customer stays while buildings are compared; the rooms belong to one building.
+  await cards.nth(1).click({position: {x: 250, y: 30}});
+  await expect(panel.locator('tbody tr')).toHaveCount(0);
+  await expect(field('funds')).toHaveValue('30,000');
+  await page.reload();
+  await page.locator('.market-tabs-v249 button', {hasText: '건물매매'}).click();
+  await cards.first().click({position: {x: 250, y: 30}});
+  await expect(panel.locator('tbody tr')).toHaveCount(3);
+  await expect(field('loan')).toHaveValue('50,000');
+
+  await panel.locator('[data-buy-act=close]').click();
+  await expect(panel).toBeHidden();
+  await cards.nth(2).click({position: {x: 250, y: 30}});
+  await expect(page.locator('#nvPurchaseTab')).toBeVisible(); await expect(panel).toBeHidden();
+  await page.locator('#nvPurchaseTab').click(); await expect(panel).toBeVisible();
+  await page.locator('#unifiedDetailDrawerV8 > header button').last().click();
+  await expect(panel).toBeHidden(); await expect(page.locator('#nvPurchaseTab')).toBeHidden();
+});
