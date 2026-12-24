@@ -1529,7 +1529,28 @@ export function businessHistoryDiff(beforeValue, afterValue, includeCreatedField
   return changes;
 }
 
-async function listingHistory(env, query) {
+// Lines this account typed into one listing's memo, oldest edit first.
+async function ownMemoEdits(env, user, propertyId) {
+  const email = clean(user?.email).toLowerCase();
+  const result = propertyId && email ? await env.DB.prepare(`SELECT h.action, h.before_json, h.after_json, h.created_at
+    FROM listing_history h WHERE h.listing_id=(SELECT id FROM listings WHERE property_id=?1 LIMIT 1)
+      AND h.action IN ('quickAdd', 'updateProperty', 'updatePropertyMemo') AND lower(h.actor_email)=?2
+    ORDER BY h.id DESC LIMIT 100`).bind(propertyId, email).all() : null;
+  const edits = [];
+  for (const row of (result?.results || []).reverse()) {
+    const before = clean(businessHistorySnapshot(parseJson(row.before_json, {})).operating_memo);
+    const after = clean(businessHistorySnapshot(parseJson(row.after_json, {})).operating_memo);
+    if (!after || before === after) continue;
+    const known = new Set(before.split(/\r?\n/).map(line => line.trim()));
+    const lines = after.split(/\r?\n/).map(line => line.trim()).filter(line => line && !known.has(line));
+    // D1 stores UTC without a zone.
+    if (lines.length) edits.push({ at: clean(row.created_at).replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)$/, "$1T$2Z"), added: after.startsWith(before), lines });
+  }
+  return { ok: true, action: "listingHistory", propertyId, edits };
+}
+
+async function listingHistory(env, query, user) {
+  if (clean(query.memoOnly) === "1") return ownMemoEdits(env, user, clean(query.propertyId).slice(0, 100));
   const limit = Math.max(20, Math.min(100, Math.trunc(Number(query.limit)) || 60));
   const cursor = Math.max(0, Math.trunc(Number(query.cursor)) || 0);
   const propertyId = clean(query.propertyId).slice(0, 100);
@@ -1714,7 +1735,7 @@ export async function handleD1GetAction(env, user, query, options = {}) {
   if (action === "listingChanges") return listingChanges(env, query);
   if (action === "listingHoldNotes") return listingHoldNotes(env, query);
   if (action === "listingOriginals") return listingOriginals(env, query);
-  if (action === "listingHistory") return listingHistory(env, query);
+  if (action === "listingHistory") return listingHistory(env, query, user);
   if (action === "userProfile") return userProfile(user);
   if (action === "userManagement") return userManagement(env, user);
   return null;

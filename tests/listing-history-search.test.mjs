@@ -202,3 +202,21 @@ test("reopening the latest contract completion preserves prices and notes and re
   assert.equal(f.db.prepare("SELECT listing_id FROM listing_sources WHERE id='other'").get().listing_id,"b");
   await assert.rejects(f.post(body), /현재 계약완료인 매물/);
 });
+
+test("memo edits list only the lines this account typed into this listing", async t => {
+  const f = fixture(t);
+  const add = (id, action, actor, before, after) => f.db.prepare("INSERT INTO listing_history(listing_id,action,actor_email,before_json,after_json,created_at) VALUES (?,?,?,?,?,?)")
+    .run(id, action, actor, JSON.stringify(before), JSON.stringify(after), "2026-12-24 01:02:03");
+  const mine = "Owner@example.invalid", get = () => f.get({ action: "listingHistory", memoOnly: "1", propertyId: "test-123" });
+  assert.deepEqual((await get()).edits, []);
+  add("a", "updatePropertyMemo", mine, { operating_memo: "광고 글" }, { operating_memo: "광고 글\n[26.12.24] 통화함" });
+  add("a", "updateProperty", mine, { operating_memo: "광고 글\n[26.12.24] 통화함", deposit: 1 }, { operating_memo: "고친 글\n[26.12.24] 통화함", deposit: 2 });
+  add("a", "updateProperty", mine, { operating_memo: "고친 글", deposit: 2 }, { operating_memo: "고친 글", deposit: 3 });
+  add("a", "updatePropertyMemo", "staff@example.invalid", { operating_memo: "" }, { operating_memo: "직원 글" });
+  add("a", "collected", mine, { operating_memo: "" }, { operating_memo: "수집 글" });
+  add("b", "updatePropertyMemo", mine, { operating_memo: "" }, { operating_memo: "다른 매물" });
+  assert.deepEqual((await get()).edits, [
+    { at: "2026-12-24T01:02:03Z", added: true, lines: ["[26.12.24] 통화함"] },
+    { at: "2026-12-24T01:02:03Z", added: false, lines: ["고친 글"] }
+  ]);
+});

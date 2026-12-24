@@ -43,7 +43,8 @@ export function previewListings(count) {
     if (kind === 'lease') return {...base, room: floor < 0 ? '지하 1층' : floor + '층' + (index % 4 === 1 ? ' ' + floor + '0' + (1 + index % 7) + '호' : ''), floor, type: pick(['상가', '상가', '사무실']),
       deposit: pick([500, 1000, 1500, 2000, 3000, 5000]), rent: pick([40, 55, 70, 90, 120, 160, 220, 380]), fee: pick([0, 5, 10, 25]), premium: pick([0, 0, 0, 1500, 3000]), area, tradeType: 'lease'};
     if (kind === 'building') return {...base, room: '건물전체', type: '건물', tradeType: 'sale', saleCategory: 'building', salePrice: pick([65000, 98000, 124000, 180000, 270000]), area: land,
-      saleDetails: {landAreaM2: land * 3.305785, grossAreaM2: land * 3.305785 * 2.1, totalDeposit: pick([5000, 9000, 15000]), monthlyIncome: pick([210, 480, 750]), zoning: '제3종일반주거지역', floorsAboveGround: total}};
+      saleDetails: {landAreaM2: land * 3.305785, grossAreaM2: land * 3.305785 * 2.1, totalDeposit: pick([5000, 9000, 15000]), monthlyIncome: pick([210, 480, 750]), zoning: '제3종일반주거지역', floorsAboveGround: total, aboveGroundFloors: index % 16 === 6 ? 14 : total,
+        ...(index % 16 === 6 ? {saleExtent: 'unit', saleTargetFloor: '3층', saleTargetRoom: '301호'} : {saleExtent: 'whole_building'})}};
     return {...base, room: '', type: '토지', tradeType: 'sale', saleCategory: 'land', salePrice: pick([24000, 45000, 88000]), area: land,
       saleDetails: {landAreaM2: land * 3.305785, landUse: pick(['대', '전', '잡종지']), zoning: '일반주거지역'}};
   });
@@ -132,6 +133,7 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
       return sale(action, q, `대전광역시 ${area[0]} ${area[1]} ${lot}`);
     }
     if (action === 'checkDuplicate') return {ok: true, duplicateType: 'none'};
+    if (action === 'listingHistory' && q.get('memoOnly') === '1') return {ok: true, action, propertyId: q.get('propertyId'), edits: byId.get(q.get('propertyId'))?.memoEdits || []};
     const found = operations(action, q, masters); if (found) return found;
     return [400, {ok: false, message: '미리보기에 연결하지 않은 기능입니다.'}];
   }
@@ -163,7 +165,7 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
     if (body.action === 'deleteProperty') { drop([id]); return {ok: true, persisted: true, propertyId: id, affectedPropertyIds: [id]}; }
     const stamp = () => { revision++; packets.clear(); item.sourceSnapshotKey = hash(revision); };
     if (body.action === 'toggleDone') { item.state = body.state; item.memo = body.memo; stamp(); return {ok: true, persisted: true, queued: false, propertyId: id, state: item.state, memo: item.memo}; }
-    if (body.action === 'updatePropertyMemo') { item.memo = body.memo; item.contacts = body.contacts || []; stamp(); return {ok: true, persisted: true, queued: false, propertyId: id, memo: item.memo, contacts: item.contacts}; }
+    if (body.action === 'updatePropertyMemo') { const known = String(item.memo || '').split('\n'); (item.memoEdits ||= []).push({at: new Date().toISOString(), added: body.memo.startsWith(item.memo || ''), lines: body.memo.split('\n').filter(line => line.trim() && !known.includes(line))}); item.memo = body.memo; item.contacts = body.contacts || []; stamp(); return {ok: true, persisted: true, queued: false, propertyId: id, memo: item.memo, contacts: item.contacts}; }
     if (body.action === 'updateProperty' && conflict) { Object.assign(item, conflict); conflict = null; stamp(); return [409, {ok: false, code: 'PROPERTY_EDIT_CONFLICT', message: 'PROPERTY_EDIT_CONFLICT', retryable: false}]; }
     if (body.action === 'updateProperty') {
       Object.assign(item, body.updated); const updated = {...body.updated};

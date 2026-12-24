@@ -72,20 +72,59 @@ test('a filter narrows the count and reset restores it', async ({page}, info) =>
   await expect.poll(() => count(page)).toBe(before);
 });
 
-test('the work buttons narrow the list and return to all of it', async ({page}, info) => {
+test('new listings of today are one switch away and the strip above the map holds only conditions', async ({page}, info) => {
   test.skip(isPhone(info), 'the phone keeps these in its own menus');
   await open(page, info);
+  await expect(page.locator('#nvWork button')).toHaveCount(0);
   const before = await count(page);
-  for (const name of ['오늘 신규', '확인할 매물']) {
-    const button = page.locator('#nvWork').getByRole('button', {name});
-    await button.click();
-    await expect(button).toHaveAttribute('aria-pressed', 'true');
-    await expect(badge(page)).toHaveAttribute('data-pending', 'false');
-    await expect.poll(() => count(page)).toBeLessThan(before);
-    expect(await count(page)).toBeGreaterThan(0);
-    await button.click();
-    await expect.poll(() => count(page)).toBe(before);
+  await page.locator('#mapQuickViewBtn').click();
+  const today = page.locator('#mapQuickTodayBtn');
+  await today.click();
+  await expect(today).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(() => count(page)).toBeLessThan(before);
+  expect(await count(page)).toBeGreaterThan(0);
+  if (!await today.isVisible()) await page.locator('#mapQuickViewBtn').click();
+  await today.click();
+  await expect.poll(() => count(page)).toBe(before);
+});
+
+test('conditions sit in the middle and open their window under the pressed button', async ({page}, info) => {
+  test.skip(isPhone(info), 'the phone opens conditions as a sheet');
+  await open(page, info);
+  for (const width of [1920, 1280, 900]) {
+    await page.setViewportSize({width, height: 850});
+    const off = await page.evaluate(() => { const row = document.querySelector('#leaseMapFiltersV308').getBoundingClientRect(), rail = document.querySelector('#nvRail').getBoundingClientRect(); return Math.abs((row.left - rail.right) - (innerWidth - row.right)); });
+    expect(off).toBeLessThanOrEqual(2);
+    const buttons = page.locator('#leaseMapFiltersV308 [data-lease-open]');
+    for (let n = 0; n < await buttons.count(); n++) {
+      await buttons.nth(n).click();
+      const seen = await buttons.nth(n).evaluate(button => {
+        const box = button.getBoundingClientRect(), panel = document.querySelector('#leaseMapFilterPanelV308').getBoundingClientRect();
+        return {below: panel.top >= box.bottom && panel.top - box.bottom < 20, under: panel.left < box.right && panel.right > box.left, inside: panel.left >= 0 && panel.right <= innerWidth,
+          start: Math.abs(panel.left - box.left) <= 2 || Math.abs(innerWidth - 12 - panel.right) <= 2};
+      });
+      expect(seen, width + ' button ' + n).toEqual({below: true, under: true, inside: true, start: true});
+      await page.keyboard.press('Escape');
+    }
   }
+});
+
+test('lines I add to or change in a memo get a red box, the rest does not', async ({page}, info) => {
+  await open(page, info);
+  await showList(page, info);
+  const row = page.locator('#list .item').first(), box = row.locator('.nv-my-memo');
+  await row.locator('.item-memo-toggle').click();
+  await expect(row.locator('.item-memo-content')).toBeVisible();
+  await expect(box).toHaveCount(0);
+  await row.locator('.memo-add-btn').click();
+  await row.locator('.item-memo-editor').fill('주인 통화 완료');
+  await row.locator('.memo-save-btn, .item-memo-actions button').filter({hasText: '저장'}).first().click();
+  await expect(box).toHaveCount(1);
+  await expect(box).toContainText('주인 통화 완료');
+  await expect(box).toHaveAttribute('data-when', /^\d+\/\d+ 추가$/);
+  expect(await box.evaluate(node => getComputedStyle(node).borderTopColor)).toBe('rgb(214, 58, 47)');
+  const whole = await row.locator('.item-memo-content').innerText();
+  expect(whole.length).toBeGreaterThan((await box.innerText()).length);
 });
 
 test('markers on the map carry the color of the state shown on the list', async ({page}, info) => {
@@ -122,7 +161,7 @@ test('a row advertised several times stands out from one with a single link', as
   expect(looks.wide).toBeLessThanOrEqual(0);
   expect(looks.height).toBeLessThanOrEqual(28);
 });
-test('the map tools stay inside the map, centered, and unused menus are gone', async ({page}, info) => {
+test('the map tools stand on the right edge, step aside for a listing, and unused menus are gone', async ({page}, info) => {
   await open(page, info);
   await expect(page.locator('#brokerageFeeFilter')).toBeHidden();
   if (isPhone(info)) {
@@ -137,10 +176,48 @@ test('the map tools stay inside the map, centered, and unused menus are gone', a
     await page.setViewportSize({width, height: 850});
     await expect.poll(() => page.evaluate(() => {
       const map = document.querySelector('#map').getBoundingClientRect(), bar = document.querySelector('.map-quick-tools-inner').getBoundingClientRect();
-      return bar.left >= map.left && bar.right <= map.right && Math.abs((bar.left - map.left) - (map.right - bar.right)) <= 2;
+      return bar.left >= map.left && Math.round(map.right - bar.right) === 14 && bar.height > bar.width && bar.bottom <= innerHeight;
     }), {message: 'width ' + width}).toBe(true);
   }
+  await page.setViewportSize({width: 1280, height: 720});
+  for (const [button, menu] of [['#mapQuickViewBtn', '#mapQuickPopoverView'], ['#mapMeasureBtnV243', '#mapQuickPopoverMeasureV243'], ['#saleMapViewsBtnV45', '#saleMapViewsV3'], ['.nv-around-btn', '.map-quick-layer-tools']]) {
+    await page.locator(button).click();
+    await expect(page.locator(menu)).toBeVisible();
+    expect(await page.locator(menu).evaluate(node => {
+      const box = node.getBoundingClientRect(), bar = document.querySelector('.map-quick-tools-inner').getBoundingClientRect();
+      return box.right <= bar.left && box.top >= 120 && box.bottom <= innerHeight;
+    }), button).toBe(true);
+    await page.locator(button).click();
+  }
+  const gap = () => page.evaluate(() => { const drawer = document.querySelector('#unifiedDetailDrawerV8'), open = drawer?.getAttribute('aria-hidden') === 'false', bar = document.querySelector('.map-quick-tools-inner').getBoundingClientRect(); return Math.round((open ? drawer.getBoundingClientRect().left : innerWidth) - bar.right); });
+  await page.locator('#list .item .item-address-text').first().click();
+  await expect(page.locator('#unifiedDetailDrawerV8.open')).toBeVisible();
+  await expect.poll(gap).toBe(14);
+  await page.evaluate(() => JSUnifiedListingsV8.close());
+  await expect(page.locator('#unifiedDetailDrawerV8.open')).toHaveCount(0);
+  await expect.poll(gap).toBe(14);
 });
+test('the floor is one short label, and a building for sale shows its unit instead of its height', async ({page}, info) => {
+  await open(page, info);
+  await showList(page, info);
+  const labels = await page.evaluate(() => {
+    const card = document.querySelector('#list .lease-actions-card-v283'), style = () => getComputedStyle(card, '::after');
+    const draw = row => { JSNewVersionV1.markFloor(card, {tradeType: 'lease', ...row}); return [card.dataset.nvFloor || '', style().height]; };
+    return [draw({floor: 3, totalFloors: 14}), draw({floor: 14, totalFloors: 45}), draw({floor: 2}), draw({floor: -1, totalFloors: 5}), draw({floor: -1}), draw({floor: null, sourceFloorVerifiedV1: true, totalFloors: 14})[0]];
+  });
+  expect(labels).toEqual([['3/14층', '26px'], ['14/45층', '26px'], ['2층', '26px'], ['B1/5층', '26px'], ['지하1층', '26px'], '']);
+  await showMap(page, info);
+  if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('building_sale');
+  else await page.locator('[data-market-v249=building_sale]').click();
+  await showList(page, info);
+  const unit = page.locator('#list .sale-photo-card-v356').filter({hasText: '3층 301호 매매'}).first(), whole = page.locator('#list .sale-photo-card-v356').filter({hasText: '건물 전체 매매'}).first();
+  await expect(unit).toHaveAttribute('data-nv-floor', '3층 301호');
+  await expect(unit).toContainText('지상 14층');
+  await expect(whole).toBeVisible();
+  await expect(whole).not.toHaveAttribute('data-nv-floor');
+  await expect(whole.locator('.building-sale-target-v203')).toHaveAttribute('data-nv-height', /^지상 \d+층$/);
+});
+
 test('a building for sale shows four lines and keeps its buttons on one row', async ({page}, info) => {
   await open(page, info);
   await showMap(page, info);
@@ -152,6 +229,7 @@ test('a building for sale shows four lines and keeps its buttons on one row', as
   const seen = await row.evaluate(node => {
     // The longest texts the source can bring, on this page only.
     const source = node.querySelector('.item-source-link-btn'); source.classList.add('unified-expand-btn-v8'); source.textContent = '동일매물 12개'; JSNewVersionV1.markFloor(node, {});
+    node.querySelectorAll('.building-sale-target-v203').forEach(one => one.remove()); delete node.dataset.nvFloor;
     node.querySelector('.sale-identity-v356').insertAdjacentHTML('beforeend', '<span class="building-sale-target-v203" title="건물 전체 매매">건물 전체 매매</span><span class="building-sale-target-v203" title="3층 301호 매매">3층 301호 매매</span>');
     const targets = [...node.querySelectorAll('.building-sale-target-v203')].map(one => one.offsetParent !== null);
     const headline = node.querySelector('.sale-headline-v356'); headline.classList.add('unavailable');

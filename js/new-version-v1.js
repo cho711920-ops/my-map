@@ -10,7 +10,8 @@
     favorite: '<path d="M6 4h12v16l-6-4.5L6 20z"/>',
     add: '<path d="M12 5v14M5 12h14"/>',
     operations: '<path d="M4 20h16M7 20v-8M12 20V5M17 20v-5"/>',
-    more: '<path d="M4 7h16M4 12h16M4 17h16"/>'
+    more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    around: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><path d="M9.5 10h5M12 7.5v5"/>'
   };
   function byId(id) { return document.getElementById(id); }
   function call(name) {
@@ -30,8 +31,6 @@
     add: function() { call('openQuickAddModal'); },
     operations: function() { call('openOperationsCenter', 'dashboard'); },
     more: function(event) { call('toggleMapQuickPopoverV657', 'more', event); },
-    today: function() { call('toggleNewListingDays', 1); },
-    check: function() { call('toggleGongsilOnly'); },
     zoomIn: function() { if (global.map) global.map.setLevel(global.map.getLevel() - 1, {animate: true}); },
     zoomOut: function() { if (global.map) global.map.setLevel(global.map.getLevel() + 1, {animate: true}); },
     around: function() {
@@ -65,9 +64,7 @@
     rail.innerHTML = item('list', '매물') + item('favorite', '찜') + '<i></i>' +
       item('add', '등록') + item('operations', '운영센터') + item('more', '더보기');
     var work = document.createElement('div');
-    work.id = 'nvWork'; work.setAttribute('role', 'group'); work.setAttribute('aria-label', '오늘 할 일');
-    work.innerHTML = '<button type="button" data-nv="today" aria-pressed="false">오늘 신규</button>' +
-      '<button type="button" data-nv="check" aria-pressed="false">확인할 매물</button>';
+    work.id = 'nvWork';
     var zoom = document.createElement('div');
     zoom.id = 'nvZoom'; zoom.setAttribute('role', 'group'); zoom.setAttribute('aria-label', '지도 확대와 축소');
     zoom.innerHTML = '<button type="button" data-nv="zoomIn" aria-label="지도 확대">+</button><button type="button" data-nv="zoomOut" aria-label="지도 축소">−</button>';
@@ -94,18 +91,83 @@
     var layers = document.querySelector('.map-quick-layer-tools');
     if (layers) {
       around = document.createElement('div'); around.className = 'map-quick-tool-wrap nv-around';
-      around.innerHTML = '<button type="button" class="map-quick-tool-btn nv-around-btn" data-nv="around" aria-expanded="false"><span>주변정보</span></button>';
+      around.innerHTML = '<button type="button" class="map-quick-tool-btn nv-around-btn" data-nv="around" aria-expanded="false"><svg class="map-quick-icon-v638" viewBox="0 0 24 24" aria-hidden="true">' + icons.around + '</svg><span>주변정보</span></button>';
       layers.before(around);
       var views = byId('saleMapViewsBtnV45');
       if (views) around.before(views);
       around.append(layers);
     }
-    // The existing buttons stay the only record of whether a filter is on.
-    [['todayNewBtn', 'today', '오늘 신규'], ['gongsilOnlyBtn', 'check', '확인할 매물']].forEach(function(pair) {
-      var source = byId(pair[0]), target = work.querySelector('[data-nv="' + pair[1] + '"]');
-      if (!source) { target.hidden = true; return; }
-      function sync() { target.setAttribute('aria-pressed', String(source.getAttribute('aria-checked') === 'true')); }
-      new MutationObserver(sync).observe(source, {attributes: true, attributeFilter: ['aria-checked']}); sync();
+    var filters = byId('leaseMapFiltersV308');
+    if (filters) {
+      new MutationObserver(placeFilter).observe(filters, {subtree: true, attributes: true, attributeFilter: ['aria-expanded']});
+      global.addEventListener('resize', placeFilter);
+    }
+  }
+
+  // The window of a condition opens under its own button, inside the screen.
+  function placeFilter() {
+    var filters = byId('leaseMapFiltersV308'), panel = byId('leaseMapFilterPanelV308');
+    var button = filters.querySelector('[data-lease-open][aria-expanded="true"]');
+    if (!button || !panel || panel.hidden || phone()) return;
+    var start = filters.getBoundingClientRect().left, rail = byId('nvRail').getBoundingClientRect().right;
+    var left = Math.min(button.getBoundingClientRect().left, root.clientWidth - panel.offsetWidth - 12);
+    filters.style.setProperty('--nv-filter-left', Math.round(Math.max(rail + 12, left) - start) + 'px');
+  }
+
+  // Lines of a memo that this account wrote, from the history of saved edits.
+  var memoReads = new Map();
+  function memoLine(text) { return String(text).replace(/\s+/g, ' ').trim(); }
+  function markMemo(card, row) {
+    var content = card.querySelector('.item-memo-panel:not(.editing) .item-memo-content');
+    if (!content || content.dataset.nvMemo || !row.propertyId || card.querySelector('.memo-inline-status.saving') || !global.JSDataAccessV6) return;
+    var key = global.JSAuthenticatedAccountEmail + '\n' + row.propertyId + '\n' + content.textContent, known = memoReads.get(key);
+    content.dataset.nvMemo = 'read';
+    if (Array.isArray(known)) { drawMemo(content, known); return; }
+    if (!known) {
+      known = global.JSDataAccessV6.read('listingHistory', {propertyId: row.propertyId, memoOnly: 1}).then(function(result) {
+        if (memoReads.size > 200) memoReads.clear();
+        memoReads.set(key, result.edits || []); return result.edits || [];
+      });
+      memoReads.set(key, known);
+      known.catch(function() { memoReads.delete(key); });
+    }
+    known.then(function(edits) { if (content.isConnected) drawMemo(content, edits); }).catch(function() { delete content.dataset.nvMemo; });
+  }
+  // The app redraws an open memo through one function, defined after this file.
+  function watchMemo() {
+    var refresh = global.refreshMemoCardV655;
+    if (typeof refresh !== 'function' || refresh.nvWatched) return;
+    global.refreshMemoCardV655 = function(key, focus, preferred) {
+      var result = refresh.apply(this, arguments), card = global.getMemoCardV655(key, preferred), row = card && global.getMemoItemV655(key);
+      if (row) markMemo(card, row);
+      return result;
+    };
+    global.refreshMemoCardV655.nvWatched = true;
+  }
+  function drawMemo(content, edits) {
+    var mine = new Map();
+    edits.forEach(function(edit) { edit.lines.forEach(function(line) { mine.set(memoLine(line), edit); }); });
+    if (!mine.size) return;
+    var walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, function(node) { return node.parentElement.closest('details') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; });
+    var nodes = [], text = '';
+    while (walker.nextNode()) { nodes.push({node: walker.currentNode, start: text.length}); text += walker.currentNode.data; }
+    var blocks = [], at = 0;
+    text.split('\n').forEach(function(line) {
+      var edit = mine.get(memoLine(line)), last = blocks[blocks.length - 1], end = Math.min(text.length, at + line.length + 1);
+      if (edit && memoLine(line)) { if (last && last.end === at && last.edit === edit) last.end = end; else blocks.push({start: at, end: end, edit: edit}); }
+      at = end;
+    });
+    function place(offset, isEnd) {
+      for (var i = nodes.length - 1; i >= 0; i--) if (nodes[i].start < offset || (!isEnd && nodes[i].start === offset)) return [nodes[i].node, offset - nodes[i].start];
+      return [nodes[0].node, 0];
+    }
+    // From the end, so that earlier positions stay valid.
+    blocks.reverse().forEach(function(block) {
+      var range = document.createRange(), from = place(block.start), to = place(block.end, true);
+      range.setStart(from[0], from[1]); range.setEnd(to[0], to[1]);
+      var box = document.createElement('span'), day = new Date(new Date(block.edit.at).getTime() + 324e5);
+      box.className = 'nv-my-memo'; box.dataset.when = (day.getUTCMonth() + 1) + '/' + day.getUTCDate() + (block.edit.added ? ' 추가' : ' 수정');
+      box.append(range.extractContents()); range.insertNode(box);
     });
   }
 
@@ -114,21 +176,33 @@
     var value = typeof global.getItemFloorNumber === 'function' ? global.getItemFloorNumber(row) : Number(row.floor);
     return Number.isFinite(value) && value !== 0 ? value : null;
   }
+  // A building for sale shows the unit on offer. Its height is no floor of
+  // the listing, so it stays among the facts as "지상 14층".
+  function markUnit(card) {
+    var target = card.querySelector('.building-sale-target-v203');
+    var unit = target && /^(?!건물 전체)(.{1,14}?)(?: · 호실 매매| · 직접 입력| 매매)$/.exec(target.textContent);
+    var height = target && /^건물 전체 매매 · (지상 \d+층)$/.exec(target.textContent);
+    if (height) target.dataset.nvHeight = height[1];
+    if (unit && !/비공개/.test(unit[1])) card.dataset.nvFloor = unit[1]; else delete card.dataset.nvFloor;
+  }
+  // The unit can arrive a moment later, with the advertisements of a listing.
+  function watchUnits() {
+    var trade = global.JSListingTradeV1, supplement = trade && trade.supplementSaleCard;
+    if (!supplement || supplement.nvWatched) return;
+    trade.supplementSaleCard = function(card) { var result = supplement.apply(this, arguments); markUnit(card); return result; };
+    trade.supplementSaleCard.nvWatched = true;
+  }
   // Attributes only, painted by CSS: rows are measured for the virtual list
   // and copied into the instant preview, so no elements are added to them.
   function markFloor(card, row) {
+    watchMemo(); markMemo(card, row);
     card.toggleAttribute('data-nv-several', !!card.querySelector('.unified-expand-btn-v8'));
-    var details = row.saleDetails || {}, building = row.saleCategory && row.saleCategory !== 'land';
-    var total = Number(details.aboveGroundFloors || details.totalFloors || row.totalFloors) || 0;
-    if (row.tradeType === 'sale' && !building) return;
-    var floor = building ? null : floorOf(row);
-    if (floor == null && !total) return;
-    card.dataset.nvFloor = floor == null ? total + 'F' : floor < 0 ? 'B' + Math.ceil(-floor) : Math.floor(floor) + 'F';
-    if (total) {
-      var bars = Math.min(7, total), lit = floor == null ? 0 : floor < 0 ? 1 : Math.min(bars, total > 7 && floor > 6 ? 7 : floor);
-      card.style.setProperty('--nv-bars', bars); card.style.setProperty('--nv-lit', lit);
-      card.dataset.nvTotal = floor == null ? 'building' : 'known';
-    }
+    delete card.dataset.nvFloor;
+    if (row.tradeType === 'sale') { watchUnits(); markUnit(card); return; }
+    var floor = floorOf(row), total = Math.round(Number(row.totalFloors) || 0);
+    if (floor == null) return;
+    var name = floor < 0 ? 'B' + Math.ceil(-floor) : String(Math.floor(floor));
+    card.dataset.nvFloor = total >= Math.max(1, floor) ? name + '/' + total + '층' : floor < 0 ? '지하' + name.slice(1) + '층' : name + '층';
   }
 
   // One listing at a close zoom shows its price instead of the number 1.
@@ -150,6 +224,7 @@
     return '<b>' + safe(price) + '</b>' + (note ? '<small>' + safe(note) + '</small>' : '');
   }
 
+  var detailWatch = null;
   function positionDetail(drawer) {
     var list = byId('sidebar').getBoundingClientRect(), top = byId('nvWork').getBoundingClientRect().bottom;
     var viewport = root.clientWidth || global.innerWidth, room = viewport - Math.max(0, list.right);
@@ -159,6 +234,10 @@
     drawer.style.setProperty('--wide-detail-max-height-v26', Math.max(120, global.innerHeight - top) + 'px');
     drawer.style.setProperty('--wide-detail-width-v26', Math.floor(width) + 'px');
     drawer.dataset.wideLayoutV26 = 'stack';
+    // The map tools move beside an open listing and return when it closes.
+    var aside = function() { root.style.setProperty('--nv-detail', drawer.getAttribute('aria-hidden') === 'true' ? '0px' : Math.floor(width) + 'px'); };
+    if (detailWatch) detailWatch.disconnect();
+    detailWatch = new MutationObserver(aside); detailWatch.observe(drawer, {attributes: true, attributeFilter: ['aria-hidden']}); aside();
     return true;
   }
 
