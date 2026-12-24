@@ -8,9 +8,12 @@
   var icons = {
     list: '<path d="M4 11 12 4l8 7v9H4zM9.5 20v-6h5v6"/>',
     favorite: '<path d="M6 4h12v16l-6-4.5L6 20z"/>',
+    capacity: '<path d="M5 3h14v18H5zM8.5 7h7M8.5 12h.5M12 12h.5M15.5 12h.5M8.5 16.5h.5M12 16.5h.5M15.5 16.5h.5"/>',
     add: '<path d="M12 5v14M5 12h14"/>',
     operations: '<path d="M4 20h16M7 20v-8M12 20V5M17 20v-5"/>',
-    more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    parcel: '<path d="M4 6.5 20 4v13.5L4 20zM4 13.5 20 11M11.5 5.5v13.5"/>',
+    basic: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+    logout: '<path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10M15 8l4 4-4 4M8 12h11"/>',
     around: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><path d="M9.5 10h5M12 7.5v5"/>'
   };
   function byId(id) { return document.getElementById(id); }
@@ -28,9 +31,12 @@
       if (global.JSMapListPanelV1 && !global.JSMapListPanelV1.isOpen()) global.JSMapListPanelV1.open();
     },
     favorite: function() { call('openUnifiedFavoritesV7'); },
+    capacity: function() { byId('buildCapacityBtn').click(); },
     add: function() { call('openQuickAddModal'); },
     operations: function() { call('openOperationsCenter', 'dashboard'); },
-    more: function(event) { call('toggleMapQuickPopoverV657', 'more', event); },
+    parcel: function() { document.querySelector('.top-parcel-lookup-v1').click(); },
+    basic: function() { byId('versionSwitchV1').click(); },
+    logout: function() { byId('topLogoutBtnV1').click(); },
     zoomIn: function() { if (global.map) global.map.setLevel(global.map.getLevel() - 1, {animate: true}); },
     zoomOut: function() { if (global.map) global.map.setLevel(global.map.getLevel() + 1, {animate: true}); },
     around: function() {
@@ -61,8 +67,8 @@
     if (!wrap || byId('nvRail')) return;
     var rail = document.createElement('nav');
     rail.id = 'nvRail'; rail.setAttribute('aria-label', '주 메뉴');
-    rail.innerHTML = item('list', '매물') + item('favorite', '찜') + '<i></i>' +
-      item('add', '등록') + item('operations', '운영센터') + item('more', '더보기');
+    rail.innerHTML = item('list', '매물') + item('favorite', '찜') + item('capacity', '신축규모') + item('parcel', '토지조회') + '<i></i>' +
+      item('add', '등록') + item('operations', '운영센터') + item('basic', '기본버전') + item('logout', '로그아웃');
     var work = document.createElement('div');
     work.id = 'nvWork';
     var zoom = document.createElement('div');
@@ -84,6 +90,17 @@
       emptyWatch.observe(count, {attributes: true, attributeFilter: ['data-pending', 'data-listing-count']});
       emptyWatch.observe(list, {childList: true}); emptyWatch.observe(list.parentNode, {childList: true}); markEmpty();
     }
+
+    // Site memos are written with a right click, so saved pins are always shown.
+    var pins = byId('mapSiteNotesV313');
+    if (pins) new MutationObserver(function() {
+      var account = String(global.JSAuthenticatedAccountEmail || '').trim().toLowerCase(), saved = null;
+      if (phone() || !account || pins.getAttribute('aria-pressed') === 'true') return;
+      try { saved = JSON.parse(global.localStorage.getItem('js-map-site-memos-v313:' + account) || '{}'); } catch (_) { return; }
+      if (!saved || !Object.keys(saved).length) return;
+      pins.click();
+      byId('mapSiteStatusV313').hidden = true;
+    }).observe(pins, {childList: true});
 
     byId('keyword').placeholder = '둔산동 1층 월세 200 이하처럼 한 줄로 찾기';
 

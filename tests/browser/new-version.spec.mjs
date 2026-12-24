@@ -144,7 +144,51 @@ test('markers on the map carry the color of the state shown on the list', async 
   });
   expect(new Set([seen.open.fill, seen.checked.fill, seen.held.fill, seen.done.fill]).size).toBe(4);
   expect(seen.phone.fill).toBe(seen.held.fill);
+  // Checked listings are light blue on the map, as on the basic version, and on the list.
+  const blue = color => { const [r, g, b] = color.match(/\d+/g).map(Number); return b > g && g > r; };
+  expect(blue(seen.checked.fill)).toBe(true);
+  expect(blue(await page.locator('#list .lease-state-button-v283[data-state-v283="확인"]').first().evaluate(node => getComputedStyle(node).backgroundColor))).toBe(true);
   expect(Object.values(seen).map(one => one.dot)).toEqual(Array(5).fill('none'));
+});
+
+test('the tools above the list share one height, one center line and even gaps', async ({page}, info) => {
+  test.skip(isPhone(info), 'the row belongs to the computer screen');
+  await open(page, info);
+  for (const width of [1920, 1400, 1100, 800]) {
+    await page.setViewportSize({width, height: 850});
+    const row = await page.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const [check, search, type, sort, photo, bar] = ['.list-master-checkmark', '.list-search-v313', '#typeFilter', '#sortDropdownBtn', '#list .unified-thumb-v8', '#listToolbar'].map(box);
+      return {centers: [check, search, type, sort].map(one => one.top + one.height / 2), heights: [search, type, sort].map(one => one.height),
+        gaps: [search.left - check.right, type.left - search.right, sort.left - type.right].map(Math.round), left: Math.round(check.left - photo.left), right: Math.round(bar.right - sort.right), search: search.width};
+    });
+    expect(Math.max(...row.centers) - Math.min(...row.centers), 'width ' + width).toBeLessThan(0.6);
+    expect(row.heights).toEqual([38, 38, 38]);
+    expect(row.gaps[0]).toBeGreaterThanOrEqual(12); expect(row.gaps.slice(1)).toEqual([8, 8]);
+    expect(row.left).toBe(0); expect(row.right).toBeGreaterThanOrEqual(14); expect(row.search).toBeGreaterThan(150);
+  }
+  await page.locator('#sortDropdownBtn').click();
+  await page.locator('[data-sort-value=floorLow]').click();
+  await expect(page.locator('#sortDropdownBtn')).toContainText('층수↑');
+  expect(await page.locator('#sortDropdownBtn .v6-sort-label').evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+  await page.locator('.list-master-select').click();
+  await expect(page.locator('#listMasterCheckbox')).toBeChecked();
+});
+
+test('saved site memos are on the map after a reload without pressing anything', async ({page}, info) => {
+  test.skip(isPhone(info), 'phones keep the button in the More menu');
+  await open(page, info);
+  await expect(page.locator('#mapOfficePhoneV313')).toHaveCount(1);
+  await expect(page.locator('#mapSiteNotesV313')).toHaveAttribute('aria-pressed', 'false');
+  await page.evaluate(() => {
+    const lat = Number(map.getCenter().getLat().toFixed(5)), lng = Number(map.getCenter().getLng().toFixed(5));
+    localStorage.setItem('js-map-site-memos-v313:' + JSAuthenticatedAccountEmail.trim().toLowerCase(), JSON.stringify({[lat.toFixed(5) + ':' + lng.toFixed(5)]: {lat, lng, address: '', text: '시험 메모'}}));
+  });
+  await page.reload();
+  await expect(page.locator('#mapSiteNotesV313')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#mapSiteStatusV313')).toBeHidden();
+  await page.evaluate(() => map.setLevel(3));
+  await expect(page.locator('.map-site-pin-v313[data-note]')).toHaveCount(1);
 });
 
 test('a row advertised several times stands out from one with a single link', async ({page}, info) => {
@@ -171,7 +215,25 @@ test('the map tools stand on the right edge, step aside for a listing, and unuse
     await expect(page.locator('#v6DetailSheet_brokerageFeeFilter')).toBeHidden();
     return;
   }
-  expect(await page.locator('#nvRail button').allTextContents()).toEqual(['매물', '찜', '등록', '운영센터', '더보기']);
+  const shown = () => page.locator('#nvRail button').evaluateAll(all => all.filter(one => one.offsetWidth).map(one => one.textContent));
+  expect(await shown()).toEqual(['매물', '찜', '신축규모', '토지조회', '등록', '운영센터', '로그아웃']);
+  await expect(page.locator('#mapMoreBtnV249')).toBeHidden();
+  // A narrower window has no switch in the top row, so the rail offers it, whole even when the window is low.
+  await page.setViewportSize({width: 1100, height: 560});
+  await expect(page.locator('#nvBasic')).toBeHidden();
+  expect(await shown()).toEqual(['매물', '찜', '신축규모', '토지조회', '등록', '운영센터', '기본버전', '로그아웃']);
+  expect(await page.locator('#nvRail [data-nv=logout]').evaluate(node => node.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
+  await page.evaluate(() => { document.querySelector('.top-parcel-lookup-v1').onclick = () => { window.__parcel = true; }; });
+  await page.locator('#nvRail [data-nv=parcel]').click();
+  expect(await page.evaluate(() => window.__parcel)).toBe(true);
+  await page.setViewportSize({width: 1280, height: 720});
+  await page.evaluate(() => { window.jsSecureLogout = button => { window.__loggedOut = button.id; }; });
+  await page.locator('#nvRail [data-nv=logout]').click();
+  expect(await page.evaluate(() => window.__loggedOut)).toBe('topLogoutBtnV1');
+  await page.locator('#nvRail [data-nv=capacity]').click();
+  await expect(page.locator('#buildCapacityDialog, dialog[open]').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
   for (const width of [1920, 1400, 1200, 1024, 800]) {
     await page.setViewportSize({width, height: 850});
     await expect.poll(() => page.evaluate(() => {
