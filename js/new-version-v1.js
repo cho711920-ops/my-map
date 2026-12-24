@@ -6,7 +6,6 @@
   if (root.dataset.ui !== 'new' || global.JSNewVersionV1) return;
 
   var icons = {
-    list: '<path d="M4 11 12 4l8 7v9H4zM9.5 20v-6h5v6"/>',
     favorite: '<path d="M6 4h12v16l-6-4.5L6 20z"/>',
     capacity: '<path d="M5 3h14v18H5zM8.5 7h7M8.5 12h.5M12 12h.5M15.5 12h.5M8.5 16.5h.5M12 16.5h.5M15.5 16.5h.5"/>',
     add: '<path d="M12 5v14M5 12h14"/>',
@@ -29,10 +28,6 @@
   }
 
   var actions = {
-    list: function() {
-      call('closeUnifiedFavoritesV7');
-      if (global.JSMapListPanelV1 && !global.JSMapListPanelV1.isOpen()) global.JSMapListPanelV1.open();
-    },
     favorite: function() { call('openUnifiedFavoritesV7'); },
     capacity: function() { byId('buildCapacityBtn').click(); },
     add: function() { call('openQuickAddModal'); },
@@ -53,10 +48,20 @@
     }
   };
   document.addEventListener('click', function(event) {
+    // The buttons of the map tools keep their click to themselves, so the window
+    // of the map types would stay open under the next one.
+    var types = byId('saleMapViewsV3');
+    if (types && !types.hidden && !phone() && !event.target.closest('#saleMapViewsV3, #saleMapViewsBtnV45')) byId('saleMapViewsBtnV45').click();
     var button = event.target.closest('[data-nv]');
     if (button) actions[button.dataset.nv](event);
     if (!event.target.closest('.nv-around')) setAround(false);
   }, true); // Before the listeners that close menus on an outside click.
+  // Escape closes the contact window alone, not the detail behind it. On
+  // phones the app already closes it with the back button.
+  document.addEventListener('keydown', function(event) {
+    if (event.key !== 'Escape' || event.isComposing || !document.querySelector('#listContactModalV654.open') || document.querySelector('dialog[open]')) return;
+    event.preventDefault(); event.stopImmediatePropagation(); call('closeListContactPopupV654');
+  }, true);
   document.addEventListener('keydown', function(event) {
     if (event.key !== 'Escape' || !around || !around.hasAttribute('data-open')) return;
     setAround(false); around.firstElementChild.focus({preventScroll: true}); event.stopPropagation();
@@ -74,7 +79,7 @@
     if (!wrap || byId('nvRail')) return;
     var rail = document.createElement('nav');
     rail.id = 'nvRail'; rail.setAttribute('aria-label', '주 메뉴');
-    rail.innerHTML = item('list', '매물') + item('favorite', '찜') + item('capacity', '신축규모') + item('parcel', '토지조회') + '<i></i>' +
+    rail.innerHTML = item('favorite', '찜') + item('capacity', '신축규모') + item('parcel', '토지조회') + '<i></i>' +
       item('add', '등록') + item('operations', '운영센터') + item('basic', '기본버전') + item('logout', '로그아웃');
     var work = document.createElement('div');
     work.id = 'nvWork';
@@ -129,6 +134,15 @@
       new MutationObserver(placeFilter).observe(filters, {subtree: true, attributes: true, attributeFilter: ['aria-expanded']});
       global.addEventListener('resize', placeFilter);
     }
+  }
+
+  // Site memos belong to one spot, so they show at the 20m and 30m scales only
+  // (levels 1 and 2 of the map).
+  function watchScale() {
+    // Until the map exists, this name is its empty element.
+    if (!global.map || typeof global.map.getLevel !== 'function') { global.setTimeout(watchScale, 100); return; }
+    var mark = function() { root.toggleAttribute('data-nv-near', global.map.getLevel() <= 2); };
+    global.kakao.maps.event.addListener(global.map, 'zoom_changed', mark); mark();
   }
 
   // The window of a condition opens under its own button, inside the screen.
@@ -320,11 +334,50 @@
     });
     return copy;
   }
+  // The top of a building already shows these, so the list of the advertised
+  // facts keeps only what is said nowhere else. Warnings always stay.
+  var SHOWN_ABOVE = ['대지면적', '연면적', '건축면적', '전용면적', '기존 보증금 합계', '기존 월 임대수입', '실투자금', '단순 연 수익률'];
+  function off(node) { if (node) node.style.setProperty('display', 'none', 'important'); }
+  function briefFacts(body) {
+    var more = body && body.querySelector('.building-more-v183');
+    if (!more) return;
+    more.querySelectorAll('.sale-tools-v1 button').forEach(function(button) { if (button.textContent === '선택 매물 비교') off(button); });
+    var facts = more.querySelector('.listing-sale-details-v1');
+    if (!facts) return;
+    var left = 0, rows = Array.prototype.map.call(facts.querySelectorAll('.sale-fact-group-v2 > dd > dl > div'), function(row) { return [row, row.querySelector('dt').textContent.trim(), row.querySelector('dd').textContent.trim()]; });
+    function said(label) { var found = rows.filter(function(row) { return row[1] === label; })[0]; return found ? found[2] : null; }
+    rows.forEach(function(row) {
+      var same = SHOWN_ABOVE.indexOf(row[1]) >= 0 || row[1] === '광고 융자금' && row[2] === '0만원' ||
+        row[1] === '광고 기재 연 수익률' && said('단순 연 수익률') || row[1].indexOf('광고 월수익') === 0 && row[2] === said('기존 월 임대수입');
+      if (same) off(row[0]); else left += 1;
+    });
+    facts.querySelectorAll('.sale-fact-group-v2').forEach(function(group) {
+      if (!Array.prototype.some.call(group.querySelectorAll('dl > div'), function(row) { return row.style.display !== 'none'; })) off(group);
+    });
+    if (!left) off(facts);
+  }
+  // Attachments join the buttons that are always in reach.
+  function attachmentsToActions(body) {
+    var drawer = body && body.closest('#unifiedDetailDrawerV8'), place = body && body.querySelector('.detail-attachments-v181');
+    var button = place && place.querySelector('.attachment-entry-v181'), actions = drawer && drawer.querySelector('.unified-detail-utility-actions-v8');
+    if (!button || !actions) return;
+    actions.append(button); place.remove();
+  }
+  // The description is read first; looking a building up elsewhere and the
+  // purchase review come after it.
+  function toolsBelowDescription(body) {
+    var description = body && body.querySelector('.wide-detail-description-v35');
+    if (!description) return;
+    ['.building-calculator-entry-v199', '.building-parcel-links-v183'].forEach(function(name) {
+      var tool = body.querySelector('.wide-detail-primary-v26 > ' + name);
+      if (tool) description.after(tool);
+    });
+  }
   function watchSaleDetail() {
     [['JSListingTradeV1', 'saleOverviewHtml', 0], ['JSListingTradeV1', 'saleDetailsHtml', 0], ['JSSaleWorkbenchV1', 'detailTools', 0], ['JSWideDetailV26', 'mount', 1]].forEach(function(one) {
       var owner = global[one[0]], original = owner && owner[one[1]];
       if (!original || original.nvManaged) return;
-      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); return original.apply(this, args); };
+      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions].forEach(function(step) { step(args[0]); }); return result; };
       owner[one[1]].nvManaged = true;
     });
   }
@@ -346,6 +399,9 @@
 
   global.JSNewVersionV1 = {markFloor: markFloor, banner: banner, positionDetail: positionDetail, isPhone: phone};
   build();
+  watchScale();
+  // Nothing else calls this on a phone. The detail's own scripts load after this one.
+  (function whenLoaded() { watchSaleDetail(); if (!global.JSWideDetailV26 || !global.JSSaleWorkbenchV1 || !global.JSListingTradeV1) global.setTimeout(whenLoaded, 100); })();
   // The server already refuses other accounts. On phones the account profile
   // loads late, so confirm once here in case that check had timed out.
   global.fetch('/api/session', {credentials: 'same-origin', cache: 'no-store'})

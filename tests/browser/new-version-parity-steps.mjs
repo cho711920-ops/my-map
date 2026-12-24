@@ -93,7 +93,10 @@ const steps = {
   },
   'comparison of sales': async t => { await t.market('building_sale'); const ids = (await t.ids()).slice(0, 3); await boxes(t.page, 3); await t.detail(ids[0]); await t.press('#unifiedDetailDrawerV8 button', '선택 매물 비교'); await t.page.waitForTimeout(1500); return t.text('.sale-comparison-dialog-v2'); },
   'single review sheet': async t => { await t.market('building_sale'); const [id] = await t.ids(); await t.detail(id); await t.press('#unifiedDetailDrawerV8 button', '개별 검토서'); await t.page.waitForTimeout(1500); return t.text('dialog[open]'); },
-  'land records': async t => { await t.market('land_sale'); const [id] = await t.ids(); await t.detail(id); await t.press('#unifiedDetailDrawerV8 [data-public-load]'); await expect(t.page.locator('#unifiedDetailDrawerV8')).toContainText('1,986,600'); await t.page.waitForTimeout(1500); return t.text('#unifiedDetailDrawerV8'); },
+  'land records': async t => { await t.market('land_sale'); const [id] = await t.ids(); await t.detail(id); await t.press('#unifiedDetailDrawerV8 [data-public-load]'); await expect(t.page.locator('#unifiedDetailDrawerV8')).toContainText('1,986,600'); await t.page.waitForTimeout(1500);
+    // The attachment button stands beside the other actions on /new: it has to be there once, wherever that is.
+    const button = t.page.locator('#unifiedDetailDrawerV8 .attachment-entry-v181'); await expect(button).toHaveCount(1); await expect(button).toBeVisible();
+    const text = await t.text('#unifiedDetailDrawerV8'); expect(text.split('첨부')).toHaveLength(2); return text.replace('첨부', ''); },
   'asking price history': async t => { await t.market('building_sale'); const [id] = await t.ids(); await t.detail(id); await t.page.locator('#unifiedDetailDrawerV8 .sale-asking-history-v9').evaluate(node => { for (let one = node; one; one = one.parentElement) if (one.tagName === 'DETAILS') one.open = true; }); await t.press('#unifiedDetailDrawerV8 .sale-asking-history-v9 button'); await t.page.waitForTimeout(900); return t.text('#unifiedDetailDrawerV8 .sale-asking-history-v9'); },
   'lookup of a lot': async t => { await t.page.evaluate(() => JSSaleWorkbenchV1.openTopLookup()); return t.text('dialog[open]'); },
   'visit launcher': async t => { await t.call('startAiVisitPreview'); return t.text('#aiVisitLauncherModal, .aiv-modal'); },

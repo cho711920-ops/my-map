@@ -154,6 +154,25 @@ test('the calculator writes its totals and the loan into that one listing after 
   await expect(panel).toBeVisible(); await expect.poll(facts).toEqual(edited); await expect(apply).toBeDisabled();
 });
 
+test('the contact window closes with Escape, or the back button of a phone, and leaves the rest open', async ({page}, info) => {
+  await open(page, info);
+  await showList(page, info);
+  const id = await page.locator('#list .item[data-property-id]').first().getAttribute('data-property-id'), popup = page.locator('#listContactModalV654'), detail = page.locator('#unifiedDetailDrawerV8');
+  await page.evaluate(value => JSUnifiedListingsV8.toggleCardDetail(value), id);
+  await expect(detail).toHaveClass(/open/);
+  for (let round = 0; round < 2; round++) {
+    await page.evaluate(value => openListContactPopupV654(encodeURIComponent('id:' + value)), id);
+    await expect(popup).toBeVisible();
+    // The phone records an opened window in the history a moment later.
+    if (isPhone(info)) { await expect.poll(() => page.evaluate(() => history.state?.jsmMobileLayerToken || '')).not.toBe(''); await page.waitForTimeout(300); await page.goBack(); }
+    else await page.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
+    await expect(detail).toHaveClass(/open/);
+    await page.waitForTimeout(300);
+  }
+  expect(new URL(page.url()).pathname).toBe('/new');
+});
+
 test('the edit window has even rows and deletes the tenant number inside its field', async ({page}, info) => {
   await open(page, info);
   await showList(page, info);
@@ -305,8 +324,12 @@ test('saved site memos are on the map after a reload without pressing anything',
   await page.reload();
   await expect(page.locator('#mapSiteNotesV313')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#mapSiteStatusV313')).toBeHidden();
-  await page.evaluate(() => map.setLevel(3));
-  await expect(page.locator('.map-site-pin-v313[data-note]')).toHaveCount(1);
+  // Only at the 20m and 30m scales, and again each time the map comes that close.
+  const pin = page.locator('.map-site-pin-v313[data-note]');
+  for (const [level, shown] of [[3, false], [2, true], [1, true], [4, false], [2, true]]) {
+    await page.evaluate(value => map.setLevel(value), level);
+    await expect(pin, 'level ' + level).toBeVisible({visible: shown});
+  }
 });
 
 test('a row advertised several times stands out from one with a single link', async ({page}, info) => {
@@ -334,12 +357,14 @@ test('the map tools continue the rail under the land lookup, and unused menus ar
     return;
   }
   const shown = () => page.locator('#nvRail button').evaluateAll(all => all.filter(one => one.offsetWidth).map(one => one.textContent));
-  expect(await shown()).toEqual(['매물', '찜', '신축규모', '토지조회', '등록', '운영센터', '로그아웃']);
+  expect(await shown()).toEqual(['찜', '신축규모', '토지조회', '등록', '운영센터', '로그아웃']);
   await expect(page.locator('#mapMoreBtnV249')).toBeHidden();
+  // Nothing folds the list away here, so the rail needs no button to bring it back.
+  await expect(page.locator('#mapListCloseV1')).toBeHidden();
   // A narrower window has no switch in the top row, so the rail offers it, whole even when the window is low.
   await page.setViewportSize({width: 1100, height: 560});
   await expect(page.locator('#nvBasic')).toBeHidden();
-  expect(await shown()).toEqual(['매물', '찜', '신축규모', '토지조회', '등록', '운영센터', '기본버전', '로그아웃']);
+  expect(await shown()).toEqual(['찜', '신축규모', '토지조회', '등록', '운영센터', '기본버전', '로그아웃']);
   expect(await page.locator('#nvRail [data-nv=logout]').evaluate(node => node.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
   await page.evaluate(() => { document.querySelector('.top-parcel-lookup-v1').onclick = () => { window.__parcel = true; }; });
   await page.locator('#nvRail [data-nv=parcel]').click();
@@ -374,6 +399,19 @@ test('the map tools continue the rail under the land lookup, and unused menus ar
     await page.locator('#map').click({position: {x: 700, y: 300}});
     await expect(page.locator(menu)).toBeHidden();
   }
+  // Whatever is opened next, only one of these windows is on the screen.
+  const windows = () => page.evaluate(() => ['#mapQuickPopoverView', '#mapQuickPopoverMeasureV243', '#saleMapViewsV3', '.nv-around > .map-quick-layer-tools'].filter(one => document.querySelector(one).getClientRects().length));
+  const inView = async name => { await page.locator('#mapQuickViewBtn').click(); if (name) await page.locator(`#mapQuickPopoverView [data-nv=${name}]`).click(); };
+  await inView('measure'); await inView('mapType'); expect(await windows()).toEqual(['#saleMapViewsV3']);
+  const rows = await page.locator('#saleMapViewsV3 button:visible').evaluateAll(all => all.map(one => one.getBoundingClientRect()).map(box => [box.left, box.top, box.width]));
+  expect(rows.length).toBeGreaterThan(2);
+  expect(rows.every((row, n) => row[0] === rows[0][0] && row[2] === rows[0][2] && (!n || row[1] > rows[n - 1][1]))).toBe(true);
+  await inView(); expect(await windows()).toEqual(['#mapQuickPopoverView']);
+  await page.locator('#mapQuickPopoverView [data-nv=mapType]').click(); await page.locator('.nv-around-btn').click(); expect(await windows()).toEqual(['.nv-around > .map-quick-layer-tools']);
+  await inView('mapType'); await inView('measure'); expect(await windows()).toEqual(['#mapQuickPopoverMeasureV243']);
+  await inView('mapType'); await page.locator('#saleMapViewsV3 [data-sale-map-view=satellite]').click();
+  await expect(page.locator('#saleMapViewsV3 [data-sale-map-view=satellite]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#map').click({position: {x: 700, y: 300}}); expect(await windows()).toEqual([]);
   // The office is only a mark on the map; my location stands with the zoom buttons.
   await expect(page.locator('#mapOfficeV313')).toBeHidden();
   await page.evaluate(() => { window.__located = 0; document.querySelector('#mapCurrentLocationBtnV96').addEventListener('click', event => { window.__located++; event.stopImmediatePropagation(); }, true); });
@@ -578,6 +616,96 @@ test('one line of search fills the conditions and keeps the place as keyword', a
   await showMap(page, info);
   await page.locator('[data-lease-reset]').first().click();
   await expect.poll(() => count(page)).toBe(before);
+  expect(errors).toEqual([]);
+});
+
+test('reset clears the keyword together with the conditions', async ({page}, info) => {
+  const errors = await open(page, info);
+  await showMap(page, info);
+  const before = await count(page), box = page.locator(isPhone(info) ? '#jsMobileKeywordV1' : '#keyword');
+  await expect(page.locator('#keyword')).toHaveAttribute('autocomplete', 'off');
+  // With conditions, with the keyword alone, and from the window of all conditions.
+  for (const [line, all] of [['둔산동 월세 200 이하', false], ['둔산동', false], ['둔산동 월세 200 이하', true]]) {
+    await box.fill(line); await box.press('Enter');
+    await expect(box).toHaveValue('둔산동');
+    await showMap(page, info);
+    await expect.poll(() => count(page)).toBeLessThan(before);
+    if (all) { await page.locator('[data-lease-open=all]').click(); await page.locator('#leaseMapFilterPanelV308 [data-clear]').click(); }
+    else await page.locator('[data-lease-reset]').first().click();
+    await expect(box).toHaveValue(''); await expect(page.locator('#keyword')).toHaveValue('');
+    await expect(page.locator('#maxRent')).toHaveValue('');
+    await expect.poll(() => count(page)).toBe(before);
+    if (all) await page.locator('#leaseMapFilterPanelV308 [data-close]').click();
+  }
+  expect(errors).toEqual([]);
+});
+
+test('the lookups and the purchase review of a building come after its description', async ({page}, info) => {
+  const errors = await open(page, info);
+  if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('building_sale');
+  else await page.locator('[data-market-v249=building_sale]').click();
+  await showList(page, info);
+  await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), await idOf(cards(page).first()));
+  const drawer = page.locator('.unified-detail-drawer-v8');
+  await expect(drawer.locator('.building-calculator-entry-v199')).toBeVisible();
+  const tops = await drawer.evaluate(node => ['.building-areas-v183', '.wide-detail-description-v35', '.building-parcel-links-v183', '.building-calculator-entry-v199', '.building-more-v183'].map(name => { const part = node.querySelectorAll(name); return part.length === 1 ? part[0].getBoundingClientRect().top : -1; }));
+  expect(tops).not.toContain(-1);
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+  await expect(drawer.locator('[data-building-parcel-v183]')).toHaveCount(2);
+  // Attachments are one of the buttons that are always in reach.
+  await expect(drawer.locator('.attachment-entry-v181')).toHaveCount(1);
+  await expect(drawer.locator('.unified-detail-utility-actions-v8 > .attachment-entry-v181')).toBeVisible();
+  // What the top already says is not said again, and comparing is gone.
+  await drawer.locator('.building-more-v183 > summary').click();
+  await expect(drawer.getByRole('button', {name: '개별 검토서'})).toBeVisible();
+  await expect(drawer.getByRole('button', {name: '선택 매물 비교'})).toHaveCount(0);
+  const facts = await drawer.locator('.building-more-v183 .listing-sale-details-v1 dl > div > dt').evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => node.textContent.trim()));
+  for (const said of ['대지면적', '연면적', '기존 보증금 합계', '기존 월 임대수입', '단순 연 수익률']) expect(facts).not.toContain(said);
+  expect(errors).toEqual([]);
+});
+
+test('several kinds of building are chosen at once, in the list, on the map and from the server', async ({page}, info) => {
+  const kinds = ['house', 'multifamily', 'commercial', 'building'], buildings = server.listings.filter(item => item.tradeType === 'sale' && item.saleCategory === 'building');
+  buildings.forEach((item, index) => { item.saleCategory = kinds[index % 4]; });
+  const wanted = (...chosen) => buildings.filter(item => chosen.includes(item.saleCategory) && item.state !== '계약완료').map(item => item.propertyId).sort();
+  const errors = await open(page, info);
+  if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('building_sale');
+  else await page.locator('[data-market-v249=building_sale]').click();
+  await showMap(page, info);
+  // The count is of what is in view, and a phone shows less of the city.
+  await page.evaluate(() => map.setLevel(9));
+  await expect.poll(() => count(page)).toBe(wanted(...kinds).length);
+  const button = page.locator('[data-lease-open=saleCategoryFilter]'), group = page.locator('.nv-kinds'), kind = name => group.getByRole('button', {name, exact: true});
+  await button.click();
+  await expect(kind('전체')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#leaseMapFilterPanelV308 select')).toBeHidden();
+  await kind('다가구').click();
+  await expect.poll(() => count(page)).toBe(wanted('multifamily').length);
+  await kind('상가').click();
+  await expect.poll(() => count(page)).toBe(wanted('multifamily', 'commercial').length);
+  for (const name of ['다가구', '상가']) await expect(kind(name)).toHaveAttribute('aria-pressed', 'true');
+  await expect(kind('전체')).toHaveAttribute('aria-pressed', 'false');
+  await expect(button).toContainText('상가 외 1');
+  const box = await page.locator('#leaseMapFilterPanelV308').boundingBox(), size = page.viewportSize();
+  expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(size.width); expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+  // What the browser cannot filter by itself is asked from the server, in the same order as always.
+  const asked = await page.evaluate(async () => {
+    const ids = async kind => { const packet = await JSDataAccessV6.read('listingQuery', {spec: JSON.stringify({mode: 'building_sale', filters: {saleCategoryFilter: kind, sortFilter: 'latest'}, hideDone: true, doneOnly: false, gongsilOnly: false, newListingDays: 0})}); return packet.rows.map(row => row[packet.fields.indexOf('propertyId')]); };
+    return [await ids('multifamily,commercial'), await ids('')];
+  });
+  expect([...asked[0]].sort()).toEqual(wanted('multifamily', 'commercial'));
+  expect(asked[0]).toEqual(asked[1].filter(id => asked[0].includes(id)));
+  await kind('다가구').click();
+  await expect.poll(() => count(page)).toBe(wanted('commercial').length);
+  await kind('다가구').click(); await page.locator('#leaseMapFilterPanelV308 [data-finish]').click();
+  await showList(page, info);
+  const shown = await cards(page).evaluateAll(nodes => nodes.map(node => node.dataset.propertyId));
+  expect(shown.length).toBeGreaterThan(0); for (const id of shown) expect(wanted('multifamily', 'commercial')).toContain(id);
+  await decoded(page.locator('#list .item .unified-thumb-v8 img').first());
+  await showMap(page, info);
+  await page.locator('[data-lease-reset]').first().click();
+  await expect.poll(() => count(page)).toBe(wanted(...kinds).length);
+  await button.click(); await expect(kind('전체')).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
 });
 

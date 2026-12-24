@@ -124,6 +124,18 @@
     input.value = result.keyword;
     return true;
   }
+  // Neither what was typed before nor saved addresses drop down under the box.
+  document.getElementById('keyword').autocomplete = 'off';
+  // One line fills both the conditions and the keyword, so one reset clears both.
+  // The keyword goes first: the reset then reads the list once, without it.
+  document.addEventListener('click', function(event) {
+    if (!event.target.closest || !event.target.closest('#leaseMapFiltersV308 [data-lease-reset], #leaseMapFilterPanelV308[data-view="all"] [data-clear]')) return;
+    var keyword = document.getElementById('keyword'), typed = document.getElementById('jsMobileKeywordV1'), had = keyword.value.trim();
+    keyword.value = ''; if (typed) typed.value = '';
+    global.jsMobileGlobalKeywordV1 = false;
+    // Without a condition to clear, the reset itself reads nothing.
+    if (had && !document.querySelector('#leaseMapFiltersV308 [data-lease-open].is-applied')) global.setTimeout(function() { global.applyFilter(); }, 0);
+  }, true);
   document.addEventListener('keydown', function(event) {
     if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229 && box(event.target)) convert(event.target);
   }, true);
@@ -133,6 +145,106 @@
   document.addEventListener('input', function(event) {
     if (event.isTrusted && box(event.target) && event.target.id === 'jsMobileKeywordV1' && drafting(event.target.value, mode())) event.stopPropagation();
   }, true);
+  // Several kinds of building at once. The existing select keeps one value, so
+  // several are one more option of it, "house,multifamily". Every place that
+  // compares the value is told what that means; a single kind goes as before.
+  var KIND = 'saleCategoryFilter';
+  function several(value) { return String(value || '').indexOf(',') > 0; }
+  function kindSelect() { return document.getElementById(KIND); }
+  function kindOptions() { var select = kindSelect(); return select ? Array.prototype.filter.call(select.options, function(option) { return option.value && !several(option.value); }) : []; }
+  function kindLabel(value) {
+    var names = kindOptions().filter(function(option) { return value.split(',').indexOf(option.value) >= 0; }).map(function(option) { return option.textContent; });
+    return names.length > 1 ? names[0] + ' 외 ' + (names.length - 1) : names[0] || value;
+  }
+  function withKind(filters, value) { var copy = Object.assign({}, filters); copy[KIND] = value; return copy; }
+  function understandKinds() {
+    var work = global.JSSaleWorkbenchV1, matches = work.matches, chips = work.chips;
+    work.matches = function(item, values) {
+      var wanted = values || work.filterValues(), trade = global.JSListingTradeV1;
+      if (!several(wanted[KIND])) return matches(item, values);
+      if (trade.isSale(item) && trade.normalizedSaleCategory(item) !== 'land' && wanted[KIND].split(',').indexOf(trade.normalizedSaleCategory(item)) < 0) return false;
+      return matches(item, withKind(wanted, ''));
+    };
+    work.chips = function() { return chips().map(function(chip) { return chip.key === KIND && several(chip.label) ? {key: chip.key, label: kindLabel(chip.label)} : chip; }); };
+    global.JSDataAccessV6 = Object.freeze(Object.assign({}, global.JSDataAccessV6, {read: readKinds(global.JSDataAccessV6.read)}));
+  }
+  // The server compares one kind. Several are asked one by one and joined.
+  function readKinds(read) {
+    return function(action, params, options) {
+      var spec = null;
+      if (action === 'listingQuery' && params && String(params.spec).indexOf(',') > 0) try { spec = JSON.parse(params.spec); } catch (_) {}
+      if (!spec || !spec.filters || !several(spec.filters[KIND])) return read.apply(this, arguments);
+      function ask(kind) { var one = Object.assign({}, params, {spec: JSON.stringify(Object.assign({}, spec, {filters: withKind(spec.filters, kind)}))}); delete one.since; delete one.fields; return read(action, one, options); }
+      // These answer with identities for the whole market, whatever its kinds.
+      if ((params.industry || params.keyword) && !params.repairs) return ask('');
+      return Promise.all(spec.filters[KIND].split(',').map(ask)).then(function(packets) { return joinKinds(packets, spec); });
+    };
+  }
+  function joinKinds(packets, spec) {
+    var first = packets[0], names = JSON.stringify(first.fields), rows = new Map();
+    if (packets.some(function(packet) { return !packet || !Array.isArray(packet.rows) || packet.revision !== first.revision || JSON.stringify(packet.fields) !== names; })) throw new Error('목록이 갱신되어 다시 확인합니다.');
+    function at(name) { return first.fields.indexOf(name); }
+    var id = at('propertyId'), counts = [at('queryMatchedOriginalCountV152'), at('unifiedOriginalCountV8')], sources = at('sourceTypesV8');
+    packets.forEach(function(packet) {
+      packet.rows.forEach(function(row) {
+        var same = rows.get(row[id]);
+        if (!same) { rows.set(row[id], row.slice()); return; }
+        // One listing whose advertisements are of two chosen kinds.
+        counts.forEach(function(index) { if (index >= 0) same[index] = (Number(same[index]) || 0) + (Number(row[index]) || 0); });
+        if (sources >= 0) same[sources] = Array.from(new Set((same[sources] || []).concat(row[sources] || [])));
+      });
+    });
+    // The order in which the server hands out every other result.
+    var absent = at('unifiedAbsenceConfirmedTimeV1'), since = at('registrationAt'), sheet = at('sheetRow');
+    function time(value) { return typeof value === 'number' ? value : Number(value) || Date.parse(value) || 0; }
+    var joined = Array.from(rows.values()).sort(function(a, b) {
+      return (spec.doneOnly && absent >= 0 ? time(b[absent]) - time(a[absent]) : 0) || time(b[since]) - time(a[since]) || (Number(b[sheet]) || 0) - (Number(a[sheet]) || 0);
+    });
+    return Object.assign({}, first, {rows: joined, total: joined.length, numericCatalogV177: undefined});
+  }
+  function pickKind(section, value) {
+    var source = kindSelect(), shown = section.querySelector('select[data-choice-input]'), chosen = source.value ? source.value.split(',') : [];
+    if (!value) chosen = [];
+    else if (chosen.indexOf(value) >= 0) chosen = chosen.filter(function(one) { return one !== value; });
+    else chosen.push(value);
+    var next = kindOptions().map(function(option) { return option.value; }).filter(function(one) { return chosen.indexOf(one) >= 0; }).join(',');
+    if (several(next)) [source, shown].forEach(function(select) {
+      if (!Array.prototype.some.call(select.options, function(option) { return option.value === next; })) select.add(new Option(kindLabel(next), next));
+    });
+    shown.value = next;
+    shown.dispatchEvent(new Event('change', {bubbles: true}));
+    Array.prototype.slice.call(source.options).forEach(function(option) { if (several(option.value) && !option.selected) option.remove(); });
+    paintKinds();
+  }
+  function paintKinds() {
+    var source = kindSelect(), chosen = source && source.value ? source.value.split(',') : [];
+    document.querySelectorAll('.nv-kinds button').forEach(function(button) {
+      var on = String(button.value ? chosen.indexOf(button.value) >= 0 : !chosen.length);
+      if (button.getAttribute('aria-pressed') !== on) button.setAttribute('aria-pressed', on);
+    });
+  }
+  function showKinds() {
+    var section = document.querySelector('#leaseMapFilterPanelV308 [data-lease-field="' + KIND + '"]');
+    if (section && !section.querySelector('.nv-kinds')) {
+      var group = document.createElement('div');
+      group.className = 'nv-kinds'; group.setAttribute('role', 'group'); group.setAttribute('aria-label', '건물 구분 여러 개 선택');
+      [new Option('전체', '')].concat(kindOptions()).forEach(function(option) {
+        var button = document.createElement('button');
+        button.type = 'button'; button.value = option.value; button.textContent = option.textContent;
+        button.addEventListener('click', function() { pickKind(section, button.value); });
+        group.append(button);
+      });
+      section.classList.add('nv-kind-field'); section.append(group);
+    }
+    paintKinds();
+  }
+  (function whenLoaded() {
+    var panel = document.getElementById('leaseMapFilterPanelV308'), tools = document.getElementById('leaseMapFiltersV308');
+    if (!panel || !tools || !global.JSSaleWorkbenchV1 || !global.JSDataAccessV6 || !kindSelect()) { global.setTimeout(whenLoaded, 100); return; }
+    understandKinds();
+    new MutationObserver(showKinds).observe(panel, {childList: true});
+    new MutationObserver(paintKinds).observe(tools, {subtree: true, attributes: true, attributeFilter: ['class']});
+  })();
   document.addEventListener('change', function(event) {
     if (box(event.target) && event.target.id === 'jsMobileKeywordV1' && convert(event.target)) event.target.dispatchEvent(new Event('input', {bubbles: true}));
   }, true);
