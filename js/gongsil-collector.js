@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "2.3.10";
+  var VERSION = "2.3.11";
   var MAX_ITEMS = 5000;
   /*
    * 공실박스 목록 API는 선택 ID가 많아도 한 응답을 약 400개에서
@@ -262,6 +262,8 @@
 #js-gongsil-collector-panel .jsg-actions button:disabled{display:none}
 #js-gongsil-collector-panel .jsg-actions :is([data-action=save],[data-action=start]):not(:disabled){border-color:#095bbb;background:#095bbb;color:#fff}
 #js-gongsil-collector-panel .jsg-actions [data-action=stop]:not(:disabled){border-color:#ead3d5;color:#9f3439}
+#js-gongsil-collector-panel .jsg-warning{margin-top:8px;padding:10px 12px;border:2px solid #c62828;border-radius:8px;background:#fff4f4;color:#8f1d1d;font-size:14px;font-weight:650;line-height:1.5;white-space:pre-line}
+#js-gongsil-collector-panel .jsg-warning[hidden]{display:none}
 #js-gongsil-collector-panel details{border-top:1px solid #dbe4ee;margin-top:8px;padding-top:5px;font-size:12px}
 #js-gongsil-collector-panel details summary{color:#095bbb;font-weight:650}
 #js-gongsil-collector-panel [data-role=auto-settings] :is(button,select){margin-top:7px}
@@ -287,6 +289,7 @@
           '<div class="jsg-progress" data-role="progress" hidden><i data-role="progress-bar"></i></div>' +
           '<div class="jsg-detail" data-role="dock-note" hidden></div>' +
         '</div>' +
+        '<div class="jsg-warning" data-role="scope-warning" role="alert" hidden></div>' +
         '<div class="jsg-detail" data-role="census" hidden>전체 범위를 비교하려면 수집창을 먼저 열고 지도에서 전체 선택하세요.</div>' +
         '<div class="jsg-grid" data-role="dock-metrics" hidden>' +
           '<div class="jsg-metric"><span>선택·찾은 매물</span><b data-metric="found">0</b></div>' +
@@ -705,7 +708,35 @@
     showCapture(state.capture);
   }
 
+  // Same conditions as gongsil-census-v95.js: with any of these on, the map is
+  // not the full list and ended ads cannot be judged.
+  function activePersonalFilters() {
+    var capture = window.__JS_GONGSIL_SCOPE_CAPTURE_V1__ && window.__JS_GONGSIL_SCOPE_CAPTURE_V1__.capture;
+    var body = capture && capture.body;
+    var search = body && body.search;
+    if (!search) return [];
+    var names = [];
+    if (body.isZzim || Array.isArray(search.sch_zzim) && search.sch_zzim.length) names.push("찜");
+    if (search.MyActive) names.push("내광고");
+    if (search.listmemoB || search.listmemoF) names.push("메모");
+    return names;
+  }
+
+  function showScopeWarning(message) {
+    var element = panel.querySelector('[data-role="scope-warning"]');
+    if (!element) return;
+    element.textContent = message || "";
+    element.hidden = !message;
+  }
+
+  function personalFilterMessage(names) {
+    return "공실박스에서 " + names.join("·") + " 필터를 꺼 주세요.\n" +
+      "켜져 있으면 이미 내려간 광고를 찾을 수 없습니다. 필터를 끄고 지도에서 다시 전체 선택하세요.";
+  }
+
   function showCapture(capture) {
+    var personalFilters = activePersonalFilters();
+    showScopeWarning(personalFilters.length ? personalFilterMessage(personalFilters) : "");
     var items = getListItems(capture.response);
     var selectedCount = getSelectedItemCount(capture);
     var foundCount = selectedCount || items.length;
@@ -755,6 +786,16 @@
       return;
     }
 
+    // Manual runs only: hold the first click so the filter can be turned off.
+    // A second click on the same selection still saves it.
+    var personalFilters = activePersonalFilters();
+    if (personalFilters.length && !state.collectionTradeType && state.filterWarnedCapture !== state.capture) {
+      state.filterWarnedCapture = state.capture;
+      showScopeWarning(personalFilterMessage(personalFilters));
+      saveButton.textContent = "필터 켠 채로 저장";
+      return;
+    }
+
     state.busy = true;
     panel.querySelector('[data-role="diagnostics"]').hidden = true;
     beginCollectorRun();
@@ -782,6 +823,8 @@
       if (censusLabelV95) censusLabelV95.textContent = censusStateV95.census
         ? "광고번호 전체대조 준비 · 기준범위 " + censusStateV95.census.ids.length.toLocaleString("ko-KR") + "건 · 주소/상세 저장 결과와 별도 확인"
         : "광고번호 비교 보류: " + censusStateV95.issue;
+      showScopeWarning(censusStateV95.census ? "" : personalFilters.length ? personalFilterMessage(personalFilters)
+        : "이번 수집은 내려간 광고를 확인하지 못합니다.\n" + censusStateV95.issue);
       var items = await loadAllCapturedItems(state.capture);
 
       if (state.stopRequested) {

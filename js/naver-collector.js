@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "6.0.16";
+  var VERSION = "6.0.17";
   var PANEL_ID = "js-naver-collector-panel";
   var STYLE_ID = "js-naver-collector-style";
   var MAX_PAGES = 500;
@@ -547,7 +547,12 @@
       district: district.name,
       version: VERSION,
       partial: runResult.complete !== true,
-      completionIssues: finalResult && finalResult.completionIssues || [],
+      listDrift: runResult.listDrift === true,
+      completionIssues: (runResult.listDrift === true ? ["수집 중 네이버 건수가 바뀌어 내려간 광고 확인만 미룸"] : [])
+        .concat((finalResult && finalResult.completionIssues || []).filter(function(issue) {
+          return runResult.listDrift !== true ||
+            !/마지막 페이지·전체목록 미확인|목록 검증 오류|원본 총건수 미확인/.test(String(issue));
+        })),
       totals: Object.assign({}, state.dashboard, newSourceAdCounts(Object.assign({},
         runResult.finalResult && runResult.finalResult.totals || {}, runResult.finalResult || {}))),
       session: runResult.finalResult || null
@@ -1002,6 +1007,40 @@
       throw new Error("네이버 목록 조회 중 원본 전체 건수가 변경되었습니다. 같은 범위를 다시 수집해 주세요.");
     }
     return current === null ? next : current;
+  }
+
+  // A large district gains or loses a few ads while its pages are being read.
+  // Small drift keeps the rows that were read; it is never proof of a full list.
+  function naverDriftLimit(total) {
+    return Math.max(10, Math.ceil(Number(total || 0) * 0.01));
+  }
+
+  function driftingNaverTotal(drift, json) {
+    var next = naverProviderTotal(json);
+    if (next === null) return drift.last;
+    if (drift.last === null) {
+      drift.min = next;
+      drift.max = next;
+    } else if (next !== drift.last) {
+      drift.changed = true;
+      drift.min = Math.min(drift.min, next);
+      drift.max = Math.max(drift.max, next);
+      if (drift.max - drift.min > naverDriftLimit(drift.max)) checkedNaverTotal(drift.last, json);
+    }
+    drift.last = next;
+    return next;
+  }
+
+  function naverDriftedListResult(found, pagesFetched, presenceScope) {
+    var rows = Array.from(found.values()).filter(Boolean);
+    // listComplete stays false, so the server saves ads but ends none of them.
+    Object.defineProperty(rows, "completionProof", {value: {version: 1, expectedCountKnown: false,
+      providerExpectedCount: null, observedUniqueCount: found.size, terminalReached: true, listComplete: false,
+      scopeVerified: Boolean(presenceScope), emptyConfirmed: false, pagesFetched: pagesFetched,
+      capturedAt: new Date().toISOString(), issueCodes: ["provider-total-changed"]}});
+    Object.defineProperty(rows, "presenceScope", {value: presenceScope});
+    Object.defineProperty(rows, "listDrift", {value: true});
+    return rows;
   }
 
   function checkedNaverList(json) {
@@ -1855,7 +1894,7 @@
     throw new Error(district.name + "가 500페이지를 넘었습니다. 저장된 다음 페이지부터 이어지도록 일시정지했습니다.");
   }
 
-  async function collectFinDistrictRaw(district, cursor, onPage, onCursorSaved) {
+  async function collectFinDistrictRaw(district, cursor, onPage, onCursorSaved, allowDrift) {
     cursor = cursor || {};
     var found = new Map();
     (Array.isArray(cursor.observedIds) ? cursor.observedIds : []).forEach(function(id) { found.set(String(id), null); });
@@ -1867,6 +1906,7 @@
       (cursor.key ? 0 : Number(state.clickedClusterCount)) || 0;
     var providerTotal = cursor.expectedCountKnown === true ? Number(cursor.providerExpectedCount) : null;
     var pagesFetched = Number(cursor.pagesFetched || 0);
+    var drift = allowDrift ? {last: providerTotal, min: providerTotal, max: providerTotal, changed: false} : null;
     var presenceScope = null;
     var scopeSignature = clean(cursor.presenceScopeSignature);
 
@@ -1904,7 +1944,7 @@
       var json = await response.json();
       throwIfStopRequested();
       var result = json && json.result || {};
-      providerTotal = checkedNaverTotal(providerTotal, json);
+      providerTotal = drift ? driftingNaverTotal(drift, json) : checkedNaverTotal(providerTotal, json);
       pagesFetched += 1;
       var items = checkedNaverList(json);
       var signature = items.map(articleId).join(",");
@@ -1951,6 +1991,10 @@
 
       if (hasMore(json) === false) {
         if (providerTotal === null) throw new Error("네이버 원본 전체 건수를 확인하지 못해 완전수집 판정을 중단했습니다.");
+        if (drift && found.size && (drift.changed || found.size !== providerTotal) &&
+            Math.abs(found.size - providerTotal) <= naverDriftLimit(providerTotal)) {
+          return naverDriftedListResult(found, pagesFetched, presenceScope);
+        }
         return naverListResult(found, providerTotal, true, pagesFetched, presenceScope);
       }
       await delay(CITY_PAGE_DELAY);
@@ -1994,7 +2038,7 @@
         action: "classifySourceManifest", sessionId: createCollectionSessionId(),
         scope: "대전 " + district.name + " 전체", collectorKey: getCollectorKey()
       }, Number(state.runGeneration || 0));
-      var articles = await collectFinDistrictRaw(district, {});
+      var articles = await collectFinDistrictRaw(district, {}, null, null, true);
       state.preparing = false;
       var saveResult = await collectAndSave(articles, "대전 " + district.name + " 전체", {
         complete: true,
@@ -2002,8 +2046,10 @@
         automationRunId: options.automationRunId,
         automationTargetIndex: options.automationTargetIndex,
         completionProof: articles.completionProof,
-        presenceScope: articles.presenceScope
+        presenceScope: articles.presenceScope,
+        listDrift: articles.listDrift === true
       });
+      if (saveResult && articles.listDrift === true) saveResult.listDrift = true;
       return saveResult || {ok: false, complete: false, message: "네이버 수집 결과를 확인하지 못했습니다."};
     } catch (error) {
       state.preparing = false;
@@ -3642,6 +3688,7 @@
         truncated: false,
         note: safelyStopped
           ? "사용자 안전중단 · 저장 완료 " + index + "/" + items.length
+          : runOptions.listDrift ? session.scope + " 저장 완료 · 수집 중 건수 변동으로 내려간 광고 확인만 보류"
           : (runOptions.complete ? session.scope + " 완전수집 완료" : "선택 클러스터 수집 완료")
       });
       if (safelyStopped) {

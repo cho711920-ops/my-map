@@ -95,7 +95,7 @@ vm.runInContext(collectorSource, context);
 
 const api = windowObject.__JS_GONGSIL_COLLECTOR__;
 assert.ok(api, "collector API should be exposed");
-assert.strictEqual(api.version, "2.3.10");
+assert.strictEqual(api.version, "2.3.11");
 assert(collectorSource.includes("classifySourceManifest"));
 assert(
   collectorSource.includes("position:fixed;left:var(--dock-left);bottom:16px")

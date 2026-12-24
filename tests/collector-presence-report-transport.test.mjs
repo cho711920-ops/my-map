@@ -110,7 +110,7 @@ test("cloud report transport preserves lifecycle states but never uploads arbitr
 test('freeze diagnostics retain the first interruption code/time without uploading arbitrary text',async()=>{
   const now=Date.parse('2026-12-03T07:00:00Z');
   const api=extract(read('edge-automation/extension/background.js'),['minimalAutomationReport'],{
-    BACKGROUND_BUILD:'1.1.29',getConfig:async()=>({targets:[]}),automationReadiness:async()=>({}),
+    BACKGROUND_BUILD:'1.1.30',getConfig:async()=>({targets:[]}),automationReadiness:async()=>({}),
     targetKey:value=>value.key,inferredTradeType:()=> 'sale'});
   const input={runId:`run-${now}-freeze`,startedAt:now,updatedAt:now+10,active:true,
     items:[{source:'naver',status:'running',firstInterruption:{code:'tab_frozen',at:now+1,

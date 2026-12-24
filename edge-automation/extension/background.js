@@ -2,7 +2,7 @@
 
 // A code build ID, deliberately independent of getManifest(): an unpacked
 // extension may show a new manifest while an old worker is still in memory.
-const BACKGROUND_BUILD = "1.1.29";
+const BACKGROUND_BUILD = "1.1.30";
 let mutationQueue = Promise.resolve();
 let healthCheckPending = false;
 let lastHealthCheckAt = 0;
@@ -41,6 +41,7 @@ const LAST_VERSION_RUN_KEY = "jsAutoCollectorLastVersionRunV1";
 const REPORT_UPLOAD_KEY = "jsAutoCollectorPendingReportV1";
 let reportUploadBusy = false;
 let reportUploadAt = 0;
+const reportUploadFailures = new Map();
 const SOURCE_CIRCUIT_KEY = "jsAutoCollectorSourceCircuitsV1";
 const ALARM_NAME = "js-auto-collector-daily";
 const RECOVERY_ALARM_NAME = "js-auto-collector-recovery";
@@ -95,6 +96,11 @@ function classifyTargetFailure(message, result) {
   }
   if (/(?:GRAPHQL_VALIDATION_FAILED|GraphQL[^\n]*(?:validation|schema)|Cannot query field|Unknown (?:argument|field|type|operation)|Expected type|Variable [^\n]* got invalid value|Field [^\n]*(?:is not defined|does not exist)|스키마(?:\s*오류|\s*변경)?)/i.test(text)) {
     return { retryable: false, immediateRetryable: false, sourceCircuit: true, code: "provider_schema" };
+  }
+  // The page had not issued its own signed-in request yet. A fresh tab usually
+  // fixes this; an expired login ("만료") still stops below.
+  if (/당근 로그인 조회(?: 모듈을 불러오지 못|가 준비되지 않|를 확인하지 못)/.test(text)) {
+    return { retryable: true, immediateRetryable: true, sourceCircuit: false, code: "transient" };
   }
   if (/(?:로그인|보안키|승인되지 않은|당근 거래유형 설정)/
       .test(text)) {
@@ -673,7 +679,13 @@ async function publishPendingAutomationReport(tabId = null, force = false) {
   if (!Number.isInteger(tabId)) return false;
   const stored = (await chrome.storage.local.get(REPORT_UPLOAD_KEY))[REPORT_UPLOAD_KEY];
   const queue = Array.isArray(stored) ? stored : stored ? [stored] : [];
-  const pending = queue[queue.length - 1];
+  // During a run, first deliver an earlier run's unsent final result: the
+  // current run is saved again every few seconds and would always win. A final
+  // result that keeps failing gives way so it cannot block live progress.
+  const latest = queue[queue.length - 1];
+  const waiting = force ? null : queue.find(item => item !== latest && item.active !== true &&
+    Number(reportUploadFailures.get(item.runId) || 0) < 3);
+  const pending = waiting || latest;
   if (!pending) return true;
   reportUploadBusy = true;
   reportUploadAt = Date.now();
@@ -682,9 +694,13 @@ async function publishPendingAutomationReport(tabId = null, force = false) {
       chrome.tabs.sendMessage(tabId, {type: "JS_AUTO_PUBLISH_REPORT", report: pending}),
       delay(6000).then(() => ({ok: false}))
     ]);
-    if (!response || !response.ok) return false;
-    const latest = (await chrome.storage.local.get(REPORT_UPLOAD_KEY))[REPORT_UPLOAD_KEY];
-    const remaining = (Array.isArray(latest) ? latest : latest ? [latest] : []).filter(item => item.runId !== pending.runId || item.revision !== pending.revision);
+    if (!response || !response.ok) {
+      reportUploadFailures.set(pending.runId, Number(reportUploadFailures.get(pending.runId) || 0) + 1);
+      return false;
+    }
+    reportUploadFailures.delete(pending.runId);
+    const stillQueued = (await chrome.storage.local.get(REPORT_UPLOAD_KEY))[REPORT_UPLOAD_KEY];
+    const remaining = (Array.isArray(stillQueued) ? stillQueued : stillQueued ? [stillQueued] : []).filter(item => item.runId !== pending.runId || item.revision !== pending.revision);
     await chrome.storage.local.set({ [REPORT_UPLOAD_KEY]: remaining });
     return true;
   } catch (_) { return false; }
@@ -888,7 +904,10 @@ async function finalizeRun(state, reportTabId = null) {
   }
   // Report upload failure never changes the collection result. Keep it queued.
   if (reportUploadBusy) await delay(6100);
-  await publishPendingAutomationReport(reportTabId, true);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (await publishPendingAutomationReport(reportTabId, true)) break;
+    if (attempt < 2) await delay(2000);
+  }
   const scheduledReason = isScheduledRunReason(state.reason) && marketForRun(state) === "lease";
   const fullySettled = Boolean(report && Array.isArray(report.items) && report.items.length &&
     report.items.every((item) => terminalReportStatus(item.status)));
@@ -1587,8 +1606,9 @@ async function finishCurrentTarget(result, senderTabId) {
     const partial = !addressDeferred && (result.ok !== true || payloadPartial);
     // Exhausting the list is not a successful save. Keep operational failures
     // in the bounded retry queue; address-only holds must not rescan all day.
+    const listDrift = result.result && result.result.listDrift === true;
     const retryIncompleteNaver = partial && cleanSource(target.source) === "naver" &&
-      counts.failed > 0 && Number(target.retryCycle || 0) < MAX_DEFERRED_RETRY_CYCLES &&
+      (counts.failed > 0 || listDrift) && Number(target.retryCycle || 0) < MAX_DEFERRED_RETRY_CYCLES &&
       Date.now() - Number(state.startedAt || Date.now()) < MAX_RUN_AGE_MS;
     if (retryIncompleteNaver && !state.retryQueue.some(item => targetKey(item) === targetKey(target))) {
       state.retryQueue.push({...target, retryCycle: Number(target.retryCycle || 0) + 1});
@@ -1608,14 +1628,17 @@ async function finishCurrentTarget(result, senderTabId) {
     await updateRunReport(state, target, retryIncompleteNaver ? "retry_wait" : addressDeferred ? "deferred" : partial ? "partial" : "completed", {
       finishedAt: retryIncompleteNaver ? null : Date.now(),
       elapsedMs,
-      message: retryIncompleteNaver ? `저장 실패 ${counts.failed}건 · 다른 지역 처리 후 최신 목록으로 자동 재확인` : addressDeferred
+      message: retryIncompleteNaver ? (counts.failed > 0 ? `저장 실패 ${counts.failed}건` : "매물 저장 완료 · 내려간 광고 확인 보류") +
+        " · 다른 지역 처리 후 최신 목록으로 자동 재확인" : addressDeferred
         ? `수집완료 · 정확한 지번 미제공 ${Number(counts.addressDeferred).toLocaleString("ko-KR")}건 지도 등록 보류`
         : partial ? resultNotice(result) : "수집 완료" + (presenceNotice ? " · " + presenceNotice : ""),
       counts, replaceCounts: true, progressStage: null, diagnostics: resultDiagnostics(result)
     });
     if (retryIncompleteNaver) {
       await appendLog({level: "warning", source: target.source, target: target.label,
-        message: `목록 확인 후 저장 실패 ${counts.failed}건이 남아 자동 재확인을 예약했습니다. 실패 묶음 재전송 없이 최신 목록으로 대조합니다.`});
+        message: counts.failed > 0
+          ? `목록 확인 후 저장 실패 ${counts.failed}건이 남아 자동 재확인을 예약했습니다. 실패 묶음 재전송 없이 최신 목록으로 대조합니다.`
+          : "수집 중 네이버 건수가 바뀌었습니다. 매물은 저장했고, 내려간 광고만 최신 목록으로 다시 확인합니다."});
     } else rememberCompletedTarget(state, target);
     await clearSourceCircuit(state, target);
   } else {

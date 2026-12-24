@@ -70,7 +70,7 @@ async function setup(page,context,detailMode='') {
 test('bookmark installs manual scope capture; full collection sends independent census and remembers its bounds',async({page,context},info)=>{
   const data=await setup(page,context);
   await page.addScriptTag({content:loader});
-  await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_COLLECTOR__?.version)).toBe('2.3.10');
+  await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_COLLECTOR__?.version)).toBe('2.3.11');
   expect(data.scripts).toEqual(['gongsil-scope-capture.js','gongsil-census-v95.js','gongsil-collector.js']);
   await expect(page.locator('[data-role="census"]')).toContainText('수집창을 먼저');
   await page.getByRole('button',{name:'지도 확인',exact:true}).click();
@@ -98,6 +98,35 @@ test('bookmark installs manual scope capture; full collection sends independent 
   expect(data.errors).toEqual([]);
 });
 
+test('a personal filter shows a visible warning and holds only the first manual save',async({page,context},info)=>{
+  const data=await setup(page,context);
+  await page.addScriptTag({content:loader});
+  await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_COLLECTOR__?.version)).toBe('2.3.11');
+  const save=page.locator('[data-action="save"]'),warning=page.locator('[data-role="scope-warning"]');
+  const choose=async()=>{
+    await page.getByRole('button',{name:'지도 확인',exact:true}).click();
+    await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_SCOPE_CAPTURE_V1__?.capture?.groups?.length)).toBe(1);
+    await page.getByRole('button',{name:'전체 선택',exact:true}).click();
+    await expect(save).toBeEnabled();
+  };
+  await page.evaluate(()=>{providerBody.search.MyActive=true;});
+  await choose();
+  await expect(warning).toBeVisible();await expect(warning).toContainText('내광고 필터를 꺼 주세요');
+  await page.screenshot({path:info.outputPath('filter-warning.png')});
+  await save.click();
+  await expect(save).toHaveText('필터 켠 채로 저장');
+  expect(data.finalizations).toHaveLength(0);
+  await save.click();
+  await expect.poll(()=>data.finalizations.length).toBe(1);
+  expect(data.finalizations[0].censusV95).toBeFalsy();
+  await page.evaluate(()=>{delete providerBody.search.MyActive;});
+  await choose();await expect(warning).toBeHidden();
+  await save.click();
+  await expect.poll(()=>data.finalizations.length).toBe(2);
+  expect(data.finalizations[1].censusV95.ids).toEqual(['one','two']);await expect(warning).toBeHidden();
+  expect(data.errors).toEqual([]);
+});
+
 test('opening updated bookmark during a busy or pending run loads no dependency and preserves the running instance',async({page,context})=>{
   const data=await setup(page,context);
   await page.evaluate(()=>{window.oldRun={isBusy:()=>true,getPendingSave:()=>({records:[1]}),reopen:()=>{window.reopened=true;}};window.__JS_GONGSIL_COLLECTOR__=window.oldRun;window.beforeFetch=window.fetch;});
@@ -109,7 +138,7 @@ test('opening updated bookmark during a busy or pending run loads no dependency 
 for(const mode of ['verified','opaque','guest','expired']) test('automatic collection verifies the ordinary detail before saving deferred contacts: '+mode,async({page,context})=>{
   const {imports,details,finalizations,errors}=await setup(page,context,mode);
   await page.addScriptTag({content:loader});
-  await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_COLLECTOR__?.version)).toBe('2.3.10');
+  await expect.poll(()=>page.evaluate(()=>window.__JS_GONGSIL_COLLECTOR__?.version)).toBe('2.3.11');
   await page.getByRole('button',{name:'지도 확인',exact:true}).click();
   const result=await page.evaluate(async()=>{
     try{return await window.__JS_GONGSIL_COLLECTOR__.runAutomatic({tradeType:'lease'});}
@@ -127,7 +156,7 @@ for(const mode of ['verified','opaque','guest','expired']) test('automatic colle
     expect(finalizations).toHaveLength(1);
     expect(finalizations[0].contactDeferred).toBe(1);
   } else if(mode==='verified') {
-    expect(result.version).toBe('2.3.10');
+    expect(result.version).toBe('2.3.11');
     expect(details).toEqual([{guest:false,bfidx:'one'}]);
     expect(imports).toHaveLength(1);
     expect(imports[0].externalId).toBe('one');
