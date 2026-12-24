@@ -1544,7 +1544,12 @@ async function ownMemoEdits(env, user, propertyId) {
     const known = new Set(before.split(/\r?\n/).map(line => line.trim()));
     const lines = after.split(/\r?\n/).map(line => line.trim()).filter(line => line && !known.has(line));
     // D1 stores UTC without a zone.
-    if (lines.length) edits.push({ at: clean(row.created_at).replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)$/, "$1T$2Z"), added: after.startsWith(before), lines });
+    if (!lines.length) continue;
+    const edit = { at: clean(row.created_at).replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)$/, "$1T$2Z"), added: after.startsWith(before), lines };
+    // The editor opens a collected description tidied into other lines. The page
+    // knows that text, so it can tell those lines from typed ones.
+    if (!edit.added && /^\((?:임장가자|공실박스|확인매물)\)/.test(before)) Object.assign(edit, { before, after });
+    edits.push(edit);
   }
   return { ok: true, action: "listingHistory", propertyId, edits };
 }

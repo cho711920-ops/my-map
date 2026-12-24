@@ -109,6 +109,72 @@ test('conditions sit in the middle and open their window under the pressed butto
   }
 });
 
+test('the edit window has even rows and deletes the tenant number inside its field', async ({page}, info) => {
+  await open(page, info);
+  await showList(page, info);
+  await page.locator('#list .item').first().locator('[onclick*="openPropertyEdit"]').first().click();
+  const field = page.locator('#peTenantPhoneV630'), button = page.locator('#nvTenantRemove'), old = page.locator('.tenant-contact-actions-v255 button:visible');
+  await expect(field).toBeVisible(); await expect(button).toBeHidden();
+  if (!isPhone(info)) {
+    const rows = await page.evaluate(() => [['peNameV630', 'peAddressV630'], ['peRoomV630', 'peDepositV630', 'peRentV630', 'peFeeV630', 'pePremiumV630', 'peAreaV630'], ['peLandlordPhoneV630', 'peTenantPhoneV630', 'peStateV630']].map(ids => {
+      const boxes = ids.map(id => document.getElementById(id).getBoundingClientRect());
+      return {top: Math.max(...boxes.map(box => Math.abs(box.top - boxes[0].top))), height: Math.max(...boxes.map(box => Math.abs(box.height - boxes[0].height))), left: Math.round(boxes[0].left), right: Math.round(boxes.at(-1).right)};
+    }));
+    for (const row of rows) { expect(row.top).toBeLessThan(1); expect(row.height).toBeLessThan(1); expect(Math.abs(row.left - rows[0].left)).toBeLessThan(2); expect(Math.abs(row.right - rows[0].right)).toBeLessThan(2); }
+  }
+  // A number from the memo is the case that used to add a large red button.
+  await page.locator('#peMemoV630').fill('세입자 010-1234-5678');
+  await expect(field).toHaveValue('010-1234-5678');
+  await expect(button).toHaveAttribute('aria-label', '세입자 번호 삭제'); await expect(old).toHaveCount(0);
+  const inside = await page.evaluate(() => { const a = document.getElementById('peTenantPhoneV630').getBoundingClientRect(), b = document.getElementById('nvTenantRemove').getBoundingClientRect(); return b.left > a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom; });
+  expect(inside).toBe(true);
+  await button.click();
+  await expect(field).toHaveValue(''); await expect(page.locator('#propertyEditStatusV630')).toContainText('세입자 번호 삭제를 선택');
+  await expect(button).toHaveAttribute('aria-label', '세입자 번호 삭제 취소'); await expect(old).toHaveCount(0);
+  await button.click();
+  await expect(field).toHaveValue('010-1234-5678');
+  // A number that is only being typed is simply cleared.
+  await field.fill('010-99'); await button.click(); await expect(field).toHaveValue('');
+});
+
+test('a card tells whether a phone number is known before anything is pressed', async ({page}, info) => {
+  await open(page, info);
+  await showList(page, info);
+  const row = page.locator('#list .item').first(), button = row.locator('.item-contact-button-v654'), id = await row.getAttribute('data-property-id');
+  const look = () => button.evaluate(node => ({known: node.classList.contains('has-contacts'), fill: getComputedStyle(node).backgroundColor, icon: getComputedStyle(node, '::before').content !== 'none', word: getComputedStyle(node.querySelector('.item-action-text-v280'), '::after').content}));
+  await expect.poll(look).toEqual({known: false, fill: 'rgba(0, 0, 0, 0)', icon: false, word: isPhone(info) ? '"번호없음"' : '" 없음"'});
+  await row.locator('.item-memo-toggle').click();
+  await row.locator('.memo-add-btn').click();
+  await row.locator('.item-memo-editor').fill('임대인 010-0000-0000');
+  await row.locator('.memo-save-btn').click();
+  await expect(row.locator('.nv-my-memo')).toHaveCount(1);
+  await page.reload();
+  await showList(page, info);
+  await expect(page.locator(`#list .item[data-property-id="${id}"] .item-contact-button-v654`)).toHaveClass(/has-contacts/);
+  await page.mouse.move(0, 0);
+  await expect.poll(() => page.locator(`#list .item[data-property-id="${id}"] .item-contact-button-v654`).evaluate(node => [getComputedStyle(node).backgroundColor, getComputedStyle(node, '::before').content !== 'none'])).toEqual(['rgb(211, 239, 224)', !isPhone(info)]);
+  // The longer words still fit into one row.
+  expect(await page.locator('#list .item-action-row').evaluateAll(rows => rows.filter(one => one.scrollWidth > one.clientWidth + 1 || [...one.querySelectorAll('button')].some(node => node.offsetWidth && node.scrollWidth > node.clientWidth + 1)).map(one => one.innerText))).toEqual([]);
+});
+
+test('a description that the editor tidied is not taken for my own words', async ({page}, info) => {
+  const memo = '(확인매물) / 부가세별도. 식당,배달 불가. 주차가능 · 화이트톤 인테리어, 무권리 점포, 10평 / 허위광고 NO! 실제매물, 실제사진만 등록! / 임대가격 : 보증금 1000만 / 월세 80만 / 주차장 공용화장실 설치되어 있습니다.';
+  await fetch(origin + '/__preview/control?memo=' + encodeURIComponent(memo));
+  await open(page, info);
+  await showList(page, info);
+  const row = page.locator('#list .item').first(), box = row.locator('.nv-my-memo'), editor = row.locator('.item-memo-editor');
+  await row.locator('.item-memo-toggle').click();
+  await row.locator('.memo-edit-btn').click();
+  // The editor really opens other lines than the saved text has.
+  const opened = await editor.inputValue();
+  expect(opened).not.toBe(memo); expect(opened.split('\n').length).toBeGreaterThan(2);
+  await editor.fill(opened + '\nㅇㅇㅇㅇ');
+  await row.locator('.memo-save-btn').click();
+  await expect(box).toHaveCount(1);
+  expect((await box.innerText()).trim()).toBe('ㅇㅇㅇㅇ');
+  await expect(box).toHaveAttribute('data-when', / 추가$/);
+});
+
 test('lines I add to or change in a memo get a red box, the rest does not', async ({page}, info) => {
   await open(page, info);
   await showList(page, info);
@@ -121,7 +187,14 @@ test('lines I add to or change in a memo get a red box, the rest does not', asyn
   await row.locator('.memo-save-btn, .item-memo-actions button').filter({hasText: '저장'}).first().click();
   await expect(box).toHaveCount(1);
   await expect(box).toContainText('주인 통화 완료');
-  await expect(box).toHaveAttribute('data-when', /^\d+\/\d+ 추가$/);
+  await expect(box).toHaveAttribute('data-when', /^20\d\d\.\d\d\.\d\d 추가$/);
+  // The date saved with an added line is not shown next to the same date again.
+  await expect(box.locator('.nv-memo-stamp')).toBeHidden();
+  expect(await box.innerText()).not.toContain('[');
+  await row.locator('.memo-edit-btn').click();
+  await expect(row.locator('.item-memo-editor')).toHaveValue(/\[\d\d\.\d\d\.\d\d\] 주인 통화 완료$/);
+  await row.locator('.memo-cancel-btn').click();
+  await expect(box).toHaveCount(1);
   expect(await box.evaluate(node => getComputedStyle(node).borderTopColor)).toBe('rgb(214, 58, 47)');
   const whole = await row.locator('.item-memo-content').innerText();
   expect(whole.length).toBeGreaterThan((await box.innerText()).length);
@@ -288,18 +361,21 @@ test('a building for sale shows four lines and keeps its buttons on one row', as
   await showList(page, info);
   const row = page.locator('#list .sale-photo-card-v356').first();
   await expect(row.locator('.sale-list-metrics-v16')).toBeVisible();
-  const seen = await row.evaluate(node => {
+  for (const known of [true, false]) {
+  const seen = await row.evaluate((node, known) => {
+    const contact = node.querySelector('.item-contact-button-v654'); contact.classList.toggle('has-contacts', known); contact.classList.toggle('no-contacts', !known);
     // The longest texts the source can bring, on this page only.
-    const source = node.querySelector('.item-source-link-btn'); source.classList.add('unified-expand-btn-v8'); source.textContent = '동일매물 12개'; JSNewVersionV1.markFloor(node, {});
+    const source = node.querySelector('.item-source-link-btn'); source.classList.add('unified-expand-btn-v8'); source.textContent = '동일매물 12개'; node.querySelector('.lease-state-button-v283').textContent = '미확인'; JSNewVersionV1.markFloor(node, {});
     node.querySelectorAll('.building-sale-target-v203').forEach(one => one.remove()); delete node.dataset.nvFloor;
     node.querySelector('.sale-identity-v356').insertAdjacentHTML('beforeend', '<span class="building-sale-target-v203" title="건물 전체 매매">건물 전체 매매</span><span class="building-sale-target-v203" title="3층 301호 매매">3층 301호 매매</span>');
     const targets = [...node.querySelectorAll('.building-sale-target-v203')].map(one => one.offsetParent !== null);
     const headline = node.querySelector('.sale-headline-v356'); headline.classList.add('unavailable');
     const buttons = [...node.querySelectorAll('.item-action-row button')].filter(one => one.offsetParent).map(one => one.getBoundingClientRect());
     return {targets, unknownReturn: getComputedStyle(headline).display, middles: new Set(buttons.map(box => Math.round(box.top + box.height / 2))).size, out: Math.max(...buttons.map(box => box.right)) - node.getBoundingClientRect().right};
-  });
+  }, known);
   expect(seen).toMatchObject({targets: [false, true], unknownReturn: 'none', middles: 1});
   expect(seen.out).toBeLessThanOrEqual(0);
+  }
 });
 test('selecting one cluster after another replaces the list each time', async ({page}, info) => {
   await open(page, info);

@@ -167,7 +167,7 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
     if (body.action === 'deleteProperty') { drop([id]); return {ok: true, persisted: true, propertyId: id, affectedPropertyIds: [id]}; }
     const stamp = () => { revision++; packets.clear(); item.sourceSnapshotKey = hash(revision); };
     if (body.action === 'toggleDone') { item.state = body.state; item.memo = body.memo; stamp(); return {ok: true, persisted: true, queued: false, propertyId: id, state: item.state, memo: item.memo}; }
-    if (body.action === 'updatePropertyMemo') { const known = String(item.memo || '').split('\n'); (item.memoEdits ||= []).push({at: new Date().toISOString(), added: body.memo.startsWith(item.memo || ''), lines: body.memo.split('\n').filter(line => line.trim() && !known.includes(line))}); item.memo = body.memo; item.contacts = body.contacts || []; stamp(); return {ok: true, persisted: true, queued: false, propertyId: id, memo: item.memo, contacts: item.contacts}; }
+    if (body.action === 'updatePropertyMemo') { const known = String(item.memo || '').split('\n'); (item.memoEdits ||= []).push({at: new Date().toISOString(), added: body.memo.startsWith(item.memo || ''), ...(/^\(확인매물\)/.test(item.memo) && !body.memo.startsWith(item.memo) ? {before: item.memo, after: body.memo} : {}), lines: body.memo.split('\n').filter(line => line.trim() && !known.includes(line))}); item.memo = body.memo; item.contacts = body.contacts || []; stamp(); return {ok: true, persisted: true, queued: false, propertyId: id, memo: item.memo, contacts: item.contacts}; }
     if (body.action === 'updateProperty' && conflict) { Object.assign(item, conflict); conflict = null; stamp(); return [409, {ok: false, code: 'PROPERTY_EDIT_CONFLICT', message: 'PROPERTY_EDIT_CONFLICT', retryable: false}]; }
     if (body.action === 'updateProperty') {
       Object.assign(item, body.updated); const updated = {...body.updated};
@@ -232,6 +232,7 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
         if (url.searchParams.has('delay')) delay = Math.min(10000, Number(url.searchParams.get('delay')) || 0);
         if (url.searchParams.has('conflict')) conflict = JSON.parse(url.searchParams.get('conflict'));
         if (url.searchParams.has('fail')) failWrites = url.searchParams.get('fail') === '1';
+        if (url.searchParams.has('memo')) masters.forEach(item => { item.memo = url.searchParams.get('memo'); });
         if (url.searchParams.has('notice')) notice = url.searchParams.get('notice') === '1';
         if (url.searchParams.has('role')) options.role = url.searchParams.get('role');
         if (url.searchParams.has('session')) signedIn = url.searchParams.get('session') === '1';

@@ -13,7 +13,7 @@ test('the new page is the same document plus its own assets', () => {
   const html = newVersionHtml(index);
   const scripts = text => [...text.matchAll(/<script[^>]*src="([^"]+)"/g)].map(match => match[1]);
   const added = scripts(html).filter(src => !scripts(index).includes(src));
-  assert.deepEqual(added, ['js/new-version-v1.js?v=5', 'js/new-version-search-v1.js?v=2', 'js/new-version-purchase-v1.js?v=5']);
+  assert.deepEqual(added, ['js/new-version-v1.js?v=6', 'js/new-version-search-v1.js?v=2', 'js/new-version-purchase-v1.js?v=6']);
   const sheets = text => [...text.matchAll(/<link rel="stylesheet" href="css\/([^"?]+)/g)].map(match => match[1]);
   const themed = sheets(html).filter(name => name.startsWith('new-theme-')).map(name => name.slice(10));
   assert.ok(themed.length > 20);

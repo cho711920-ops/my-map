@@ -41,6 +41,14 @@
   :is(input, select, textarea):focus { border-color: var(--nv-go); box-shadow: 0 0 0 3px var(--nv-pale); outline: 0; }
   :is(input, textarea):is([readonly], :disabled) { border-color: var(--nv-line); background: var(--nv-paper); color: var(--nv-sub); }
   :is(.building-name-controls-v247, #buildingContactControlsV164) button { height: 34px; border: 0; border-radius: 17px; background: var(--nv-pale); color: var(--nv-go); font-size: 13px; font-weight: 700; }
+  .nv-tenant-input { position: relative; display: flex; min-width: 0; }
+  .nv-tenant-input > input { flex: 1; width: 100%; min-width: 0; padding-right: 58px; }
+  #nvTenantRemove { position: absolute; top: 7px; right: 6px; height: 30px; padding: 0 9px; border: 0; border-radius: 7px; background: none; color: var(--nv-red); font: 700 13px/1 var(--js-app-font); cursor: pointer; }
+  #nvTenantRemove::before { content: attr(data-word); }
+  #nvTenantRemove:hover { background: var(--nv-redwash); }
+  :is(#nvTenantRemove[hidden], .nv-in-field) { display: none; }
+  .tenant-contact-actions-v255 button { min-height: 30px; padding: 0 10px; border: 1px solid var(--nv-line); border-radius: 7px; background: #fff; color: var(--nv-red); font-size: 13px; }
+  .tenant-contact-actions-v255 [data-undo-tenant-v255] { color: var(--nv-sub); }
   .property-edit-actions-v630 { padding: 14px 24px; border-top: 1px solid var(--nv-line); background: #fff;
     button { height: 46px; padding: 0 22px; border-radius: 23px; font-size: 15px; font-weight: 700; box-shadow: none; }
     .property-edit-cancel-v630 { border: 1.5px solid var(--nv-edge); background: #fff; color: var(--nv-ink); }
@@ -228,10 +236,13 @@
 /* ---------- Computer sizes ---------- */
 @media (min-width: 769px) {
   :root:not(.js-phone-app-v2) {
-    #propertyEditModalV630 .property-edit-dialog-v630 { width: min(720px, calc(100vw - 48px)); height: auto; max-height: calc(100dvh - 48px); }
-    #propertyEditModalV630 .property-edit-fields-v237 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 12px; }
+    #propertyEditModalV630 .property-edit-dialog-v630 { width: min(800px, calc(100vw - 48px)); height: auto; max-height: calc(100dvh - 48px); }
+    /* Three even rows: the place, the six terms, then the people and the state. */
+    #propertyEditModalV630 .property-edit-fields-v237 { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px 12px; align-items: start; }
     #propertyEditModalV630 .property-edit-fields-v237 > label { min-width: 0; }
-    #propertyEditModalV630 .property-edit-fields-v237 > :is(.property-edit-wide-v630, .property-edit-contact-v136) { grid-column: span 2; }
+    #propertyEditModalV630 .property-edit-fields-v237 > .property-edit-wide-v630 { grid-column: span 3; }
+    #propertyEditModalV630 .property-edit-fields-v237 > :is(.property-edit-contact-v136, .property-edit-state-v136) { grid-column: span 2; }
+    #propertyEditModalV630 .property-edit-fields-v237 > #propertyEditMemoContactsV224 { grid-column: 1 / -1; }
     #propertyEditModalV630 .property-edit-grid-v630 .property-edit-memo-v136 { flex: none; margin-top: 14px; }
     #propertyEditModalV630 .property-edit-memo-v136 textarea { height: 180px; min-height: 120px; }
     .quick-add-box { width: min(980px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); }

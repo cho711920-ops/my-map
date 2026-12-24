@@ -219,4 +219,12 @@ test("memo edits list only the lines this account typed into this listing", asyn
     { at: "2026-12-24T01:02:03Z", added: true, lines: ["[26.12.24] 통화함"] },
     { at: "2026-12-24T01:02:03Z", added: false, lines: ["고친 글"] }
   ]);
+  // A collected description comes with both texts: the editor opens it tidied.
+  const before = "(확인매물) / 주차가능. 화장실 있음", after = "(확인매물) / 주차가능.\n화장실 있음\n통화함";
+  add("a", "updatePropertyMemo", mine, { operating_memo: before }, { operating_memo: after });
+  add("a", "updatePropertyMemo", mine, { operating_memo: after }, { operating_memo: after + "\n또 통화함" });
+  assert.deepEqual((await get()).edits.slice(2), [
+    { at: "2026-12-24T01:02:03Z", added: false, lines: after.split("\n"), before, after },
+    { at: "2026-12-24T01:02:03Z", added: true, lines: ["또 통화함"] }
+  ]);
 });

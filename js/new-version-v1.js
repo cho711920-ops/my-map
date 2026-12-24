@@ -161,8 +161,26 @@
     };
     global.refreshMemoCardV655.nvWatched = true;
   }
+  // "추가하기" saves "[26.11.23] " in front of the text and "수정" saves no date.
+  // The label says it once, so the saved one is not painted a second time.
+  function memoDay(box, edit) {
+    var day = new Date(new Date(edit.at).getTime() + 324e5).toISOString().slice(0, 10).replace(/-/g, '.');
+    var node = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, function(one) { return one.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP; }).nextNode();
+    var stamp = node && /^\s*\[(\d\d\.\d\d\.\d\d)\][ \t]*/.exec(node.data), written = stamp && '20' + stamp[1];
+    if (!stamp || edit.added && written !== day) return day + (edit.added ? ' 추가' : ' 수정');
+    var saved = document.createElement('span'); saved.className = 'nv-memo-stamp';
+    node.splitText(stamp[0].length); node.replaceWith(saved); saved.append(node);
+    return written + ' 추가' + (written === day ? '' : ' · ' + day + ' 수정');
+  }
+  // What the editor showed when it opened was not typed by anyone.
+  function typedLines(edit) {
+    var api = global.JSUnifiedListingsV8;
+    if (!edit.before || !api || !api.editableMemoText) return edit;
+    var opened = String(api.editableMemoText({memo: edit.before, source: '네이버'})).trim(), known = new Set(opened.split('\n').map(memoLine));
+    return {at: edit.at, added: String(edit.after).startsWith(opened), lines: edit.lines.filter(function(line) { return !known.has(memoLine(line)); })};
+  }
   function drawMemo(content, edits) {
-    var mine = new Map();
+    var mine = new Map(); edits = edits.map(typedLines);
     edits.forEach(function(edit) { edit.lines.forEach(function(line) { mine.set(memoLine(line), edit); }); });
     if (!mine.size) return;
     var walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, function(node) { return node.parentElement.closest('details') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; });
@@ -182,10 +200,42 @@
     blocks.reverse().forEach(function(block) {
       var range = document.createRange(), from = place(block.start), to = place(block.end, true);
       range.setStart(from[0], from[1]); range.setEnd(to[0], to[1]);
-      var box = document.createElement('span'), day = new Date(new Date(block.edit.at).getTime() + 324e5);
-      box.className = 'nv-my-memo'; box.dataset.when = (day.getUTCMonth() + 1) + '/' + day.getUTCDate() + (block.edit.added ? ' 추가' : ' 수정');
-      box.append(range.extractContents()); range.insertNode(box);
+      var box = document.createElement('span');
+      box.className = 'nv-my-memo'; box.append(range.extractContents());
+      box.dataset.when = memoDay(box, block.edit); range.insertNode(box);
     });
+  }
+
+  // The tenant's number is deleted, or brought back, from its own field. The
+  // form's existing buttons still do the work and serve any further numbers.
+  function tenantField() {
+    var input = byId('peTenantPhoneV630'), list = byId('propertyEditMemoContactsV224');
+    if (!input || !list) return;
+    var button = byId('nvTenantRemove');
+    if (!button) {
+      var field = document.createElement('span'); field.className = 'nv-tenant-input'; input.before(field);
+      button = document.createElement('button'); button.id = 'nvTenantRemove'; button.type = 'button'; field.append(input, button);
+      input.addEventListener('input', tenantField);
+      button.addEventListener('click', function(event) {
+        event.preventDefault();
+        if (button.nvPress && button.nvPress.isConnected) { button.nvPress.click(); return; }
+        if (input.value) { input.value = ''; input.dispatchEvent(new Event('input', {bubbles: true})); input.focus(); }
+      });
+    }
+    var typed = input.value.trim(), phone = typed && global.normalizeListPhoneV650(typed), back = Array.from(list.querySelectorAll('[data-undo-tenant-v255]')).pop();
+    button.nvPress = typed ? Array.from(list.querySelectorAll('[data-remove-tenant-v255]')).find(function(one) { return phone && one.dataset.removeTenantV255 === phone.key; }) : back;
+    button.hidden = input.readOnly || !typed && !back;
+    button.dataset.word = typed ? '삭제' : '삭제 취소'; button.setAttribute('aria-label', '세입자 번호 ' + button.dataset.word);
+    list.querySelectorAll('.tenant-contact-actions-v255').forEach(function(row) {
+      Array.from(row.children).forEach(function(one) { one.classList.toggle('nv-in-field', one === button.nvPress); });
+      row.classList.toggle('nv-in-field', row.children.length === 1 && row.firstChild === button.nvPress);
+    });
+  }
+  function watchTenant() {
+    var sync = global.syncPropertyMemoContactsV224;
+    if (typeof sync !== 'function' || sync.nvWatched) return;
+    global.syncPropertyMemoContactsV224 = function() { var result = sync.apply(this, arguments); tenantField(); return result; };
+    global.syncPropertyMemoContactsV224.nvWatched = true;
   }
 
   function floorOf(row) {
@@ -212,7 +262,7 @@
   // Attributes only, painted by CSS: rows are measured for the virtual list
   // and copied into the instant preview, so no elements are added to them.
   function markFloor(card, row) {
-    watchMemo(); markMemo(card, row);
+    watchMemo(); watchTenant(); markMemo(card, row);
     card.toggleAttribute('data-nv-several', !!card.querySelector('.unified-expand-btn-v8'));
     delete card.dataset.nvFloor;
     if (row.tradeType === 'sale') { watchUnits(); markUnit(card); return; }
