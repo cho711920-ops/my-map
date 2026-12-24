@@ -1,9 +1,11 @@
 // /new is the same application document as "/" with its own stylesheets and two
 // extra scripts. Listing reads, saves, roles and login stay in one place.
-const HEAD = ['new-version-v1', 'new-version-windows-v1'].map(name => '<link rel="stylesheet" href="css/' + name + '.css?v=1">').join('\n');
+// Browsers keep these files for a year: raise it whenever one of them changes.
+const VERSION = 2;
+const HEAD = ['new-version-v1', 'new-version-windows-v1'].map(name => '<link rel="stylesheet" href="css/' + name + '.css?v=' + VERSION + '">').join('\n');
 export const THEME_PREFIX = 'new-theme-';
 const EARLY = '<link rel="stylesheet" href="css/new-version-login-v1.css?v=1">';
-const BODY = '<script data-auth-critical src="js/new-version-v1.js?v=1"></script><script data-auth-critical src="js/new-version-search-v1.js?v=1"></script>';
+const BODY = '<script data-auth-critical src="js/new-version-v1.js?v=' + VERSION + '"></script><script data-auth-critical src="js/new-version-search-v1.js?v=1"></script>';
 
 export function newVersionHtml(index) {
   const replace = (html, search, value) => {

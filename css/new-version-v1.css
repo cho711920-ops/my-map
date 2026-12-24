@@ -67,7 +67,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     .lease-filter-panel-v308[data-view="all"] { width: min(680px, calc(100vw - var(--nv-rail) - 40px)); }
 
     /* ---------- Computer: map tools ---------- */
-    #mapQuickTools { position: absolute; z-index: 8900; top: 14px; left: calc(var(--nv-list) + 14px); right: auto; bottom: auto; width: auto; height: auto; padding: 0; border: 0; background: none; box-shadow: none; pointer-events: none; overflow: visible; }
+    #mapQuickTools { position: absolute; z-index: 8900; top: 14px; left: var(--nv-list); right: 0; bottom: auto; display: flex; justify-content: safe center; width: auto; height: auto; padding: 0 14px; border: 0; background: none; box-shadow: none; pointer-events: none; overflow: visible; }
     .map-quick-tools-inner { display: flex; flex-direction: row; align-items: stretch; gap: 0; width: auto; height: 44px; max-height: none; padding: 0; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px rgb(20 61 52 / .18); overflow: visible; pointer-events: auto; transform: none; }
     .map-quick-tools-inner > * + *, .map-quick-tools-inner > .map-more-wrap-v249 { border-left: 1px solid var(--nv-line); }
     .map-quick-tools-inner > :is(#saleMapViewsBtnV45, .map-quick-tool-wrap:first-child) { border-left: 0; }
@@ -141,6 +141,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     .market-tabs-v249 button { padding: 0 11px; font-size: 15px; }
     #nvRail { padding: 6px; }
     #nvBasic { display: none; }
+    .map-quick-tools-inner { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; height: auto; }
     .map-quick-tools-inner > .map-quick-tool-btn, .map-quick-tools-inner > .map-quick-tool-wrap > .map-quick-tool-btn:not(#mapMoreBtnV249) { padding: 0 10px; }
   }
 }
@@ -233,10 +234,18 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #list .item-action-row .lease-state-button-v283[data-state-v283="미확인"] { background: var(--nv-redwash); color: var(--nv-red); }
 #list .item-action-row .lease-state-button-v283[data-state-v283="확인"] { background: var(--nv-pale); color: #0a4f3f; }
 #list .item-action-row .lease-state-button-v283[data-state-v283^="보류"] { background: #e8e4d6; color: #5f4c00; }
+/* One place advertised several times: a filled button, and sheets under the photo. */
+#list .item-action-row .unified-expand-btn-v8 { height: 26px; margin: 0 5px; border-radius: 5px; background: var(--nv-go); color: #fff; font-weight: 700; }
+#list .item-action-row .unified-expand-btn-v8:not(:disabled):hover { background: var(--nv-frame); color: #fff; }
+#list .item[data-nv-several] .unified-thumb-v8 { box-shadow: 0 0 0 1px #fff, 4px 4px 0 0 #8fb5a6, 4px 4px 0 1px #fff, 8px 8px 0 0 #c3d8ce; }
 
 /* ---------- Shared: list tools ---------- */
 .list-master-select { flex: none; width: 26px; min-width: 0; justify-content: flex-start; height: 40px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 #listToolbar > .list-toolbar-control { flex: none; width: auto; }
+/* The owner does not use this condition; it stays on the basic version. */
+#listToolbar > .list-brokerage-control, .js-phone-filter-advanced > label:last-of-type { display: none; }
+.js-phone-filter-advanced > summary { font-size: 0; }
+.js-phone-filter-advanced > summary::after { content: "매물 구분"; font-size: 14px; }
 #listToolbar .list-toolbar-control select { width: auto; max-width: 96px; padding: 0 20px 0 6px; background-position: calc(100% - 13px) 50%, calc(100% - 9px) 50%; }
 #listToolbar > .list-sort-control { width: 74px; }
 .list-search-v313 { flex: 1 1 60px; min-width: 0; height: 38px; border: 1.5px solid var(--nv-edge); border-radius: 19px; background: #fff; overflow: hidden; }
@@ -267,14 +276,31 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #list :is(.sale-list-metrics-v16, .sale-card-facts-v2) :is(dd, b) { color: var(--nv-ink); }
 #list :is(.sale-list-metrics-v16, .sale-card-facts-v2) :is(dt, span span) { color: var(--nv-sub); }
 
+/* Four lines per sale: where, price and return, the size line, the rent line.
+ * The rest (building footprint, "whole building", values the source left out)
+ * stays in the detail window. */
+#list .sale-photo-card-v356 .item-compact-main-v650 { display: flex; flex-flow: row wrap; align-items: baseline; justify-content: flex-start; align-content: flex-start; gap: 2px 10px; }
+#list .sale-photo-card-v356 .item-compact-main-v650 > :is(.item-compact-head-v650, .item-compact-price-v650, .sale-card-facts-v2) { flex: 0 0 100%; min-width: 0; margin: 0; }
+#list .sale-photo-card-v356 .item-address-room-v650 > * { display: inline; margin: 0 5px 0 0; }
+#list .sale-photo-card-v356 :is(.sale-identity-v356, .sale-list-metrics-v16) { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 0 10px; width: auto; min-width: 0; margin: 0; padding: 0; }
+#list .sale-identity-v356 > :is(span, .item-room-badge) { width: auto; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--nv-sub); box-shadow: none; font: 500 13px/1.5 var(--js-app-font); }
+#list .sale-identity-v356 > .item-elevator-v650:not([hidden]) { align-self: center; width: 16px; height: 16px; color: var(--nv-go); }
+#list .sale-photo-card-v356 .sale-list-metrics-v16 dt { font-size: 13px; }
+#list .sale-photo-card-v356 .sale-list-metrics-v16 dd { font-size: 13px; font-weight: 700; }
+#list .sale-photo-card-v356 :is(.sale-headline-v356.unavailable, [data-sale-metric-v16^="건축"], .sale-list-metrics-v16 small, .building-sale-target-v203[title^="건물 전체 매매"]) { display: none; }
+#list .item[data-nv-several] .item-action-row button { padding: 0 6px; }
+#list .item[data-nv-several] .item-action-row .lease-state-button-v283 { min-width: 0; padding: 0 8px; }
 /* ---------- Shared: listing markers ---------- */
-.circle-marker.world-grid-cluster-v690:not(.cluster-hold-v333, .nv-banner) { border: 2px solid #7d6100; background: var(--nv-sun); color: var(--nv-ink); box-shadow: 0 2px 6px rgb(20 61 52 / .3); font-family: var(--js-app-font); font-weight: 800; }
-.circle-marker.nv-banner { position: relative; display: block; width: auto; min-width: 0; height: auto; min-height: 0; padding: 4px 10px 5px; border: 1.5px solid #7d6100; border-radius: 3px; background: var(--nv-sun); color: var(--nv-ink); box-shadow: 0 2px 6px rgb(20 61 52 / .3); font: 800 15px/1.2 var(--js-app-font); text-align: center; white-space: nowrap; cursor: pointer; }
+.circle-marker:not(.admin-region-cluster-v655):not(.cluster-hold-v333, .nv-banner) { border: 1.5px solid #c9a94f; background: #ffebad; color: var(--nv-ink); box-shadow: 0 1px 4px rgb(20 61 52 / .22); font-family: var(--js-app-font); font-weight: 800; }
+.circle-marker.nv-banner { position: relative; display: block; width: auto; min-width: 0; height: auto; min-height: 0; padding: 4px 10px 5px; border: 1.5px solid #c9a94f; border-radius: 3px; background: #ffebad; color: var(--nv-ink); box-shadow: 0 1px 4px rgb(20 61 52 / .22); font: 800 15px/1.2 var(--js-app-font); text-align: center; white-space: nowrap; cursor: pointer; }
 .nv-banner b { font: inherit; }
 .nv-banner small { display: block; color: #453a10; font: 600 12px/1.25 var(--js-app-font); }
-/* Not checked on site yet. */
-.circle-marker.source-gongsil:not(.admin-region-cluster-v655)::after { content: ""; position: absolute; top: -6px; right: -6px; left: auto; bottom: auto; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; background: var(--nv-red); }
-.circle-marker.nv-banner:hover { background: #ffdc6b; }
+/* Color tells the state, as on the basic version: yellow is not checked on
+ * site or mixed, green is checked, orange is on hold, grey is finished. */
+.circle-marker.visit-confirmed-v89:not(.admin-region-cluster-v655) { border-color: #5d9d88; background: #d3ebdf; }
+.circle-marker.verification-held-v160:not(.admin-region-cluster-v655, .done) { border: 1.5px solid #cf8748; background: #ffdfc4; }
+.circle-marker.done:not(.admin-region-cluster-v655, .cluster-hold-v333) { border-color: #a9b5ae; background: #e6ebe7; color: var(--nv-sub); }
+.circle-marker.nv-banner:hover { box-shadow: 0 2px 8px rgb(20 61 52 / .4); }
 .circle-marker:not(.admin-region-cluster-v655):is(.selected, .active, .cluster-selected) { background: var(--nv-ink); border-color: #fff; color: var(--nv-sun); }
 .nv-banner:is(.selected, .active, .cluster-selected) small { color: #fff; }
 
@@ -372,7 +398,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   #list .item[data-nv-floor]::after { right: 16px; }
   #list .item-action-row, #list .item-action-row button { height: 44px; }
   #list .item-action-row button { padding: 0 9px; }
-  #list .item-action-row .lease-state-button-v283 { height: 28px; }
+  #list .item-action-row :is(.lease-state-button-v283, .unified-expand-btn-v8) { height: 28px; }
   #list .phone-card-favorite-v2 { top: 54px; right: 13px; left: auto; width: 44px; height: 44px; border: 0; background: none; color: var(--nv-go); }
   .list-master-select { width: 40px; justify-content: center; }
   .unified-detail-utility-actions-v8 { display: flex; gap: 8px; margin: 0; padding: 12px 20px; border: 0; border-top: 1px solid var(--nv-line); background: none; }

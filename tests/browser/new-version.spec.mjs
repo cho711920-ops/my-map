@@ -1,5 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {createPreviewServer} from '../preview/server.mjs';
+import {openDetailedFilters} from './open-detailed-filters.mjs';
 
 let server, origin;
 test.beforeEach(async () => {
@@ -87,6 +88,79 @@ test('the work buttons narrow the list and return to all of it', async ({page}, 
   }
 });
 
+test('markers on the map carry the color of the state shown on the list', async ({page}, info) => {
+  await open(page, info);
+  await showMap(page, info);
+  await page.evaluate(() => map.setLevel(3));
+  await expect.poll(() => page.evaluate(() => overlays.filter(one => one.__cluster?.items.length === 1 && !isDone(one.__cluster.items[0])).length)).toBeGreaterThan(0);
+  // States are set on this page only; the drawing is the one the app uses.
+  const seen = await page.evaluate(() => {
+    const overlay = overlays.find(one => one.__cluster?.items.length === 1 && !isDone(one.__cluster.items[0]));
+    const draw = (state, holdReason) => {
+      Object.assign(overlay.__cluster.items[0], {state, holdReason}); redrawSelectedMarkers([overlay]);
+      const node = overlay.__clusterMarkerV321.firstElementChild;
+      return {fill: getComputedStyle(node).backgroundColor, dot: getComputedStyle(node, '::after').content};
+    };
+    return {open: draw('미확인', ''), checked: draw('확인', ''), held: draw('보류', ''), phone: draw('보류', 'phone'), done: draw('계약완료', '')};
+  });
+  expect(new Set([seen.open.fill, seen.checked.fill, seen.held.fill, seen.done.fill]).size).toBe(4);
+  expect(seen.phone.fill).toBe(seen.held.fill);
+  expect(Object.values(seen).map(one => one.dot)).toEqual(Array(5).fill('none'));
+});
+
+test('a row advertised several times stands out from one with a single link', async ({page}, info) => {
+  await open(page, info);
+  const looks = await page.evaluate(() => {
+    const row = [...document.querySelectorAll('#list .item')].find(node => node.querySelector('.item-source-link-btn:not(.unified-expand-btn-v8)'));
+    const button = row.querySelector('.item-source-link-btn'), photo = row.querySelector('.unified-thumb-v8');
+    const read = () => [getComputedStyle(button).backgroundColor, getComputedStyle(photo).boxShadow];
+    const single = read(); button.classList.add('unified-expand-btn-v8'); button.textContent = '동일매물 12개'; JSNewVersionV1.markFloor(row, {});
+    return {single, several: read(), wide: row.querySelector('.item-action-row').scrollWidth - row.querySelector('.item-action-row').clientWidth, height: button.offsetHeight};
+  });
+  expect(looks.several[0]).not.toBe(looks.single[0]);
+  expect(looks.several[1]).not.toBe(looks.single[1]);
+  expect(looks.wide).toBeLessThanOrEqual(0);
+  expect(looks.height).toBeLessThanOrEqual(28);
+});
+test('the map tools stay inside the map, centered, and unused menus are gone', async ({page}, info) => {
+  await open(page, info);
+  await expect(page.locator('#brokerageFeeFilter')).toBeHidden();
+  if (isPhone(info)) {
+    await openDetailedFilters(page);
+    await page.locator('.js-phone-filter-advanced summary').click();
+    await expect(page.locator('#v6DetailSheet_typeFilter')).toBeVisible();
+    await expect(page.locator('#v6DetailSheet_brokerageFeeFilter')).toBeHidden();
+    return;
+  }
+  expect(await page.locator('#nvRail button').allTextContents()).toEqual(['매물', '찜', '등록', '운영센터', '더보기']);
+  for (const width of [1920, 1400, 1200, 1024, 800]) {
+    await page.setViewportSize({width, height: 850});
+    await expect.poll(() => page.evaluate(() => {
+      const map = document.querySelector('#map').getBoundingClientRect(), bar = document.querySelector('.map-quick-tools-inner').getBoundingClientRect();
+      return bar.left >= map.left && bar.right <= map.right && Math.abs((bar.left - map.left) - (map.right - bar.right)) <= 2;
+    }), {message: 'width ' + width}).toBe(true);
+  }
+});
+test('a building for sale shows four lines and keeps its buttons on one row', async ({page}, info) => {
+  await open(page, info);
+  await showMap(page, info);
+  if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('building_sale');
+  else await page.locator('[data-market-v249=building_sale]').click();
+  await showList(page, info);
+  const row = page.locator('#list .sale-photo-card-v356').first();
+  await expect(row.locator('.sale-list-metrics-v16')).toBeVisible();
+  const seen = await row.evaluate(node => {
+    // The longest texts the source can bring, on this page only.
+    const source = node.querySelector('.item-source-link-btn'); source.classList.add('unified-expand-btn-v8'); source.textContent = '동일매물 12개'; JSNewVersionV1.markFloor(node, {});
+    node.querySelector('.sale-identity-v356').insertAdjacentHTML('beforeend', '<span class="building-sale-target-v203" title="건물 전체 매매">건물 전체 매매</span><span class="building-sale-target-v203" title="3층 301호 매매">3층 301호 매매</span>');
+    const targets = [...node.querySelectorAll('.building-sale-target-v203')].map(one => one.offsetParent !== null);
+    const headline = node.querySelector('.sale-headline-v356'); headline.classList.add('unavailable');
+    const buttons = [...node.querySelectorAll('.item-action-row button')].filter(one => one.offsetParent).map(one => one.getBoundingClientRect());
+    return {targets, unknownReturn: getComputedStyle(headline).display, middles: new Set(buttons.map(box => Math.round(box.top + box.height / 2))).size, out: Math.max(...buttons.map(box => box.right)) - node.getBoundingClientRect().right};
+  });
+  expect(seen).toMatchObject({targets: [false, true], unknownReturn: 'none', middles: 1});
+  expect(seen.out).toBeLessThanOrEqual(0);
+});
 test('selecting one cluster after another replaces the list each time', async ({page}, info) => {
   await open(page, info);
   await showMap(page, info);

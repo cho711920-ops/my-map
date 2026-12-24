@@ -8,7 +8,6 @@
   var icons = {
     list: '<path d="M4 11 12 4l8 7v9H4zM9.5 20v-6h5v6"/>',
     favorite: '<path d="M6 4h12v16l-6-4.5L6 20z"/>',
-    visit: '<circle cx="17.5" cy="5.5" r="2.5"/><circle cx="6.5" cy="18.5" r="2.5"/><path d="M15 5.5H8.5a3.25 3.25 0 0 0 0 6.5h7a3.25 3.25 0 0 1 0 6.5H9"/>',
     add: '<path d="M12 5v14M5 12h14"/>',
     operations: '<path d="M4 20h16M7 20v-8M12 20V5M17 20v-5"/>',
     more: '<path d="M4 7h16M4 12h16M4 17h16"/>'
@@ -28,7 +27,6 @@
       if (global.JSMapListPanelV1 && !global.JSMapListPanelV1.isOpen()) global.JSMapListPanelV1.open();
     },
     favorite: function() { call('openUnifiedFavoritesV7'); },
-    visit: function() { call('startAiVisitPreview'); },
     add: function() { call('openQuickAddModal'); },
     operations: function() { call('openOperationsCenter', 'dashboard'); },
     more: function(event) { call('toggleMapQuickPopoverV657', 'more', event); },
@@ -64,7 +62,7 @@
     if (!wrap || byId('nvRail')) return;
     var rail = document.createElement('nav');
     rail.id = 'nvRail'; rail.setAttribute('aria-label', '주 메뉴');
-    rail.innerHTML = item('list', '매물') + item('favorite', '찜') + item('visit', '임장') + '<i></i>' +
+    rail.innerHTML = item('list', '매물') + item('favorite', '찜') + '<i></i>' +
       item('add', '등록') + item('operations', '운영센터') + item('more', '더보기');
     var work = document.createElement('div');
     work.id = 'nvWork'; work.setAttribute('role', 'group'); work.setAttribute('aria-label', '오늘 할 일');
@@ -119,6 +117,7 @@
   // Attributes only, painted by CSS: rows are measured for the virtual list
   // and copied into the instant preview, so no elements are added to them.
   function markFloor(card, row) {
+    card.toggleAttribute('data-nv-several', !!card.querySelector('.unified-expand-btn-v8'));
     var details = row.saleDetails || {}, building = row.saleCategory && row.saleCategory !== 'land';
     var total = Number(details.aboveGroundFloors || details.totalFloors || row.totalFloors) || 0;
     if (row.tradeType === 'sale' && !building) return;
