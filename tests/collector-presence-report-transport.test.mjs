@@ -88,7 +88,7 @@ test("new provider proof errors cannot be bypassed by internally consistent lega
 test("cloud report transport preserves lifecycle states but never uploads arbitrary issue details", async () => {
   const now = Date.now();
   const config = {targets: []};
-  const api = extract(read("edge-automation/extension/background.js"), ["minimalAutomationReport"], {
+  const api = extract(read("edge-automation/extension/background.js"), ["failureText", "classifyTargetFailure", "failureReason", "minimalAutomationReport"], {
     BACKGROUND_BUILD: "1.1.14", getConfig: async () => config, automationReadiness: async () => ({}),
     targetKey: value => value.key, inferredTradeType: () => "lease"});
   const input = {runId: `run-${now}-presence`, startedAt: now, updatedAt: now + 1, active: false,
@@ -109,8 +109,8 @@ test("cloud report transport preserves lifecycle states but never uploads arbitr
 
 test('freeze diagnostics retain the first interruption code/time without uploading arbitrary text',async()=>{
   const now=Date.parse('2026-12-03T07:00:00Z');
-  const api=extract(read('edge-automation/extension/background.js'),['minimalAutomationReport'],{
-    BACKGROUND_BUILD:'1.1.30',getConfig:async()=>({targets:[]}),automationReadiness:async()=>({}),
+  const api=extract(read('edge-automation/extension/background.js'),['failureText','classifyTargetFailure','failureReason','minimalAutomationReport'],{
+    BACKGROUND_BUILD:'1.1.31',getConfig:async()=>({targets:[]}),automationReadiness:async()=>({}),
     targetKey:value=>value.key,inferredTradeType:()=> 'sale'});
   const input={runId:`run-${now}-freeze`,startedAt:now,updatedAt:now+10,active:true,
     items:[{source:'naver',status:'running',firstInterruption:{code:'tab_frozen',at:now+1,

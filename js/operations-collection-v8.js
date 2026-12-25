@@ -255,6 +255,9 @@
     var itemLabels = {completed: '완료', deferred: '주소 보류', partial: '부분 완료', failed: '실패',
       waiting: '대기', pending: '대기', running: '진행 중', retrying: '재시도 중', retry_wait: '재시도 대기', skipped: '제외'};
     var sourceLabels = {naver: '네이버', daangn: '당근', gongsil: '공실박스'};
+    var reasonLabels = {login: '로그인 필요', blocked: '사이트가 접속을 막음', site_changed: '사이트 방식 변경', not_ready: '사이트 화면이 늦게 열림',
+      count_changed: '수집 중 매물 수 변경', server_busy: '서버 혼잡', save_failed: '일부 저장 실패', presence_unverified: '내려간 광고 확인 보류',
+      tab_closed: '수집 창 닫힘', timeout: '시간 초과', network: '인터넷 연결 끊김', stopped: '직접 중지', unknown: '이유 확인 필요'};
     return '<article class="edge-automation-card"><header><h3>서버에 저장된 전체 실행</h3><span>' + escape(status) + '</span></header><p>' +
       '시작 ' + escape(formatAt(report.startedAt)) + ' · 마지막 수신 ' + escape(formatAt(report.reportedAt)) +
       (report.reconciled && report.finishedAt ? ' · 서버 완료 ' + escape(formatAt(report.finishedAt)) : '') +
@@ -263,7 +266,7 @@
       '<details><summary>출처·구별 실행 결과</summary><ul class="collection-run-items">' +
       (report.items || []).map(function(item) {
         return '<li>' + escape([sourceLabels[item.source], item.district, item.tradeType === 'sale' ? '매매' : '임대'].filter(Boolean).join(' ')) +
-          ' · ' + escape(itemLabels[item.status] || '확인 필요') + (item.serverConfirmed ? ' (서버 확인)' : '') + '</li>';
+          ' · ' + escape(itemLabels[item.status] || '확인 필요') + (reasonLabels[item.reason] ? ' · ' + escape(reasonLabels[item.reason]) : '') + (item.serverConfirmed ? ' (서버 확인)' : '') + '</li>';
       }).join('') + '</ul></details></article>';
   }
 

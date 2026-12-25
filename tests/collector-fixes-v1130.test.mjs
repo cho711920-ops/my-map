@@ -88,7 +88,7 @@ function extension({accept = () => true} = {}) {
           sent.push(message.report);
           return {ok: accept(message.report, sent.length)};
         }, onRemoved: event, onUpdated: event},
-      runtime: {getManifest: () => ({version: "1.1.30"}), getURL: value => value, onMessage: event, onStartup: event, onInstalled: event},
+      runtime: {getManifest: () => ({version: "1.1.31"}), getURL: value => value, onMessage: event, onStartup: event, onInstalled: event},
       notifications: {async create() {}}
     }});
   vm.runInContext(background, context);

@@ -8,7 +8,28 @@
 </head>
 <body>
   <main>
-    <header><div><h1>JS 자동수집 <small id="autoVersion"></small></h1><p>상가임대는 매일 자동으로, 매매는 필요할 때만 따로 수집합니다.</p></div><span id="status">확인 중</span></header>
+    <header class="app-bar"><h1>JS 자동수집</h1><small id="autoVersion"></small></header>
+    <section class="today" aria-labelledby="todayTitle">
+      <div class="today-head">
+        <p id="todayDate"></p>
+        <h2 id="todayTitle">확인하고 있어요</h2>
+        <p id="todayDetail"></p>
+        <progress id="todayProgress" max="1" value="0" aria-label="수집한 지역" hidden></progress>
+      </div>
+      <div class="today-actions">
+        <button id="todayRun" class="primary" type="button">지금 전체 수집</button>
+        <button id="todayRetry" type="button">덜 된 곳만 다시</button>
+      </div>
+      <p id="status" role="status">확인 중</p>
+      <dl id="todayNumbers" class="today-numbers"></dl>
+      <div id="todayBoard" class="today-board"></div>
+      <div id="todayTodo" class="today-todo"></div>
+    </section>
+    <details id="targetsPanel" class="more"><summary>지역별로 보기 · 골라서 수집</summary>
+    <div id="targets" class="market-panels"></div>
+    <section><div class="section-title"><h2>당근 지번 보류 검토</h2><small>공급처가 정확한 지번을 제공하지 않은 매물만 모아 표시합니다.</small></div><div id="deferredReview" class="deferred-review"></div></section>
+    </details>
+    <details id="settingsPanel" class="more"><summary>자동수집 시간과 설정</summary>
     <section class="settings">
       <label class="toggle"><input id="enabled" type="checkbox"><span>상가임대 매일 자동실행</span></label>
       <label>상가임대 실행 시간 <input id="schedule" type="time" value="11:00"></label>
@@ -25,10 +46,18 @@
         <label class="file-button">설정 가져오기<input id="importConfig" type="file" accept=".json,application/json"></label>
       </div>
     </section>
-    <div id="targets" class="market-panels"></div>
-    <section><div class="section-title"><h2>당근 지번 보류 검토</h2><small>공급처가 정확한 지번을 제공하지 않은 매물만 모아 표시합니다.</small></div><div id="deferredReview" class="deferred-review"></div></section>
+    </details>
+    <details id="logsPanel" class="more"><summary>지난 기록</summary>
     <section><div class="section-title"><h2>최근 실행 기록</h2><button id="clear">기록 지우기</button></div><div id="logs" class="list"></div></section>
+    </details>
   </main>
+  <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle">
+    <form method="dialog">
+      <h2 id="confirmTitle"></h2>
+      <p id="confirmText"></p>
+      <div class="run-preview-actions"><button value="cancel" id="confirmCancel" autofocus>취소</button><button value="ok" id="confirmOk" class="danger"></button></div>
+    </form>
+  </dialog>
   <dialog id="runPreview" class="run-preview">
     <form method="dialog">
       <div class="run-preview-title"><div><h2 id="runPreviewTitle">수집 실행 전 확인</h2><p id="runPreviewHint">선택한 거래유형의 대상만 실행합니다.</p></div><button value="cancel" aria-label="닫기">×</button></div>

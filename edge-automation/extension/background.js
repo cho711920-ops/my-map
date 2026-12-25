@@ -2,7 +2,7 @@
 
 // A code build ID, deliberately independent of getManifest(): an unpacked
 // extension may show a new manifest while an old worker is still in memory.
-const BACKGROUND_BUILD = "1.1.30";
+const BACKGROUND_BUILD = "1.1.31";
 let mutationQueue = Promise.resolve();
 let healthCheckPending = false;
 let lastHealthCheckAt = 0;
@@ -111,6 +111,36 @@ function classifyTargetFailure(message, result) {
     return { retryable: true, immediateRetryable: false, sourceCircuit: false, code: "deferred" };
   }
   return { retryable: true, immediateRetryable: true, sourceCircuit: false, code: "transient" };
+}
+
+// One plain reason per target, for the settings screen and the server report.
+function failureReason(item) {
+  if (!item || !["failed", "partial", "retry_wait", "retrying", "skipped"].includes(item.status)) return "";
+  const text = String(item.message || "");
+  const counts = item.counts || {};
+  if (item.stoppedByUser === true || /사용자 안전중단/.test(text)) return "stopped";
+  if (item.status === "skipped") return "";
+  const code = item.terminalCode || classifyTargetFailure(text, {}).code;
+  if (code === "provider_auth") return "blocked";
+  if (code === "provider_schema" || code === "provider_persisted_query") return "site_changed";
+  if (/당근 로그인 조회(?: 모듈을 불러오지 못|가 준비되지 않|를 확인하지 못)|시작 신호를|화면을 찾지 못|준비가 \d+초/.test(text)) return "not_ready";
+  if (/로그인|보안키|승인되지 않은/.test(text)) return "login";
+  if (/전체 건수가 변경|건수가 바뀌|내려간 광고 확인(?:만| 보류)/.test(text)) return "count_changed";
+  if (/D1_ERROR|overloaded|queued for too long|서버[^\n]*(?:혼잡|지연)/i.test(text)) return "server_busy";
+  if (/탭이[^\n]*닫/.test(text)) return "tab_closed";
+  if (/제한시간|시간[^\n]*초과|timed?\s*out|timeout|응답[^\n]*(?:없|멈)|진행[^\n]*(?:없|멈)|한 지역 수집이 3시간/i.test(text)) return "timeout";
+  if (/network|failed to fetch|fetch failed|연결[^\n]*(?:끊|실패)/i.test(text)) return "network";
+  if (Number(counts.failed) > 0 || /저장 실패/.test(text)) return "save_failed";
+  if (counts.presenceTrackingIssue) return "presence_unverified";
+  return "unknown";
+}
+
+function withFailureReasons(report) {
+  if (!report || !Array.isArray(report.items)) return report;
+  return { ...report, items: report.items.map(item => {
+    const reason = failureReason(item);
+    return reason ? { ...item, reason } : item;
+  }) };
 }
 
 function retryableTargetFailure(message, result) {
@@ -334,12 +364,15 @@ async function setSourceCircuit(state, target, classification, message) {
   const source = cleanSource(target && target.source);
   if (!source) return null;
   const now = Date.now();
+  // Rest for the remainder of this run, then let the next daily run try once.
+  // A flat 24 hours also silenced the next morning's schedule.
+  const nextRunAt = nextAlarmAt((await getConfig()).schedule) - 60000;
   const circuit = {
     source,
     code: classification.code,
     message: String(message || "공급처 오류").slice(0, 300),
     openedAt: now,
-    expiresAt: now + SOURCE_CIRCUIT_TTL_MS
+    expiresAt: Math.max(now + 60000, Math.min(now + SOURCE_CIRCUIT_TTL_MS, nextRunAt))
   };
   state.sourceCircuits = { ...(state.sourceCircuits || {}), [source]: circuit };
   const persisted = await getSourceCircuits();
@@ -657,10 +690,12 @@ async function minimalAutomationReport(report) {
       const target = (config.targets || []).find(target => targetKey(target) === item.key) || {};
       const districtText = [typeof target.district === "object" ? target.district && target.district.name : target.district,
         target.label, item.label].filter(Boolean).join(" ");
+      const reason = failureReason(item);
       return { targetIndex: index, source: item.source, district: ["유성구", "대덕구", "중구", "서구", "동구"].find(value => districtText.includes(value)) || "",
         tradeType: item.tradeType || inferredTradeType(target), status: item.status,
         ...(item.firstInterruption?.code === "tab_frozen" && Number.isSafeInteger(item.firstInterruption.at)
           ? {firstInterruption: {code: "tab_frozen", at: item.firstInterruption.at}} : {}),
+        ...(reason ? {reason} : {}),
         terminalCode: ["provider_auth", "provider_persisted_query", "provider_schema", "terminal", "deferred", "transient"].includes(item.terminalCode) ? item.terminalCode : "",
         counts: {...Object.fromEntries(allowedCounts.map(key => [key, Math.max(0, Math.floor(Number(item.counts && item.counts[key]) || 0))])),
           ...(item.counts?.newSourceAdsReported === true && Number.isSafeInteger(item.counts.newSourceAds) && item.counts.newSourceAds >= 0
@@ -913,7 +948,7 @@ async function finalizeRun(state, reportTabId = null) {
     report.items.every((item) => terminalReportStatus(item.status)));
   if (scheduledReason && fullySettled) {
     await chrome.storage.local.set({
-      [LAST_SCHEDULE_KEY]: localDateKey(),
+      [LAST_SCHEDULE_KEY]: scheduledRunDateKey(state, await getConfig()),
       [LAST_VERSION_RUN_KEY]: chrome.runtime.getManifest().version
     });
   }
@@ -921,7 +956,7 @@ async function finalizeRun(state, reportTabId = null) {
   const notificationConfig = await getConfig();
   const hasPartial = Number(summary.partial || 0) > 0 || Number(summary.deferred || 0) > 0;
   const notify = summary.failed ? notificationConfig.notifyFailure !== false : hasPartial ? notificationConfig.notifyPartial !== false : notificationConfig.notifyComplete === true;
-  if (notify) {
+  if (notify && !state.stopRequestedAt) {
     chrome.notifications.create({
       type: "basic",
       iconUrl: "icon.svg",
@@ -938,6 +973,54 @@ async function finalizeRun(state, reportTabId = null) {
     chrome.alarms.create(RECOVERY_ALARM_NAME, { when: Date.now() + 1000 });
   }
   return summary;
+}
+
+// A run that ends after midnight still belongs to the day it started. Using
+// the finish date made the next 11:00 run look finished before it began.
+// Once today's own time has passed, a late finish does stand for today.
+function scheduledRunDateKey(state, config) {
+  const finished = new Date(Number(state.finalizedAt) || Date.now());
+  if (scheduleIsDue(config, finished)) return localDateKey(finished);
+  return localDateKey(new Date(Number(state.startedAt) || finished.getTime()));
+}
+
+// The user pressed stop. Saved listings stay; nothing further is opened.
+async function finishStoppedRun(state, tabId = null) {
+  const report = await getRunReport();
+  const now = Date.now();
+  if (report && report.runId === state.runId) {
+    for (const item of report.items || []) {
+      if (terminalReportStatus(item.status)) continue;
+      const started = item.status !== "pending";
+      Object.assign(item, { status: started ? "partial" : "skipped", stoppedByUser: true, finishedAt: now, updatedAt: now,
+        progressStage: null, message: started ? "직접 중지 · 여기까지 저장한 매물은 그대로 있습니다." : "직접 중지 · 이번에는 수집하지 않았습니다." });
+    }
+    report.updatedAt = now;
+    await saveRunReport(report);
+  }
+  state.retryQueue = [];
+  await appendLog({ level: "info", message: "사용자가 수집을 중지했습니다. 저장한 매물은 그대로 있습니다." });
+  const result = await finalizeRun(state, tabId);
+  if (state.closeTabs && tabId) await chrome.tabs.remove(tabId).catch(() => {});
+  return result;
+}
+
+async function stopActiveRun() {
+  const state = await getRunState();
+  if (!state || !state.active) return { ok: true, stopped: true, message: "진행 중인 수집이 없습니다." };
+  state.stopRequestedAt = state.stopRequestedAt || Date.now();
+  await saveRunState(state);
+  if (!Number.isInteger(state.currentTabId)) {
+    await finishStoppedRun(state);
+    return { ok: true, stopped: true, message: "수집을 중지했습니다. 저장한 매물은 그대로 있습니다." };
+  }
+  // The page's own safe stop finishes the batch being saved, then reports back.
+  const response = await Promise.race([
+    chrome.tabs.sendMessage(state.currentTabId, { type: "JS_AUTO_STOP_TARGET", targetRunId: state.targetRunId }).catch(() => null),
+    delay(5000).then(() => null)
+  ]);
+  return { ok: true, stopped: false, message: response && response.ok
+    ? "저장 중인 매물까지만 마치고 멈춥니다." : "지금 지역이 끝나는 대로 멈춥니다." };
 }
 
 async function restartPersistedRun(state, reason) {
@@ -1238,6 +1321,7 @@ async function failPendingSourceTargets(state, target, circuit) {
 }
 
 async function continueOrRetryCycle(state, completedTabId) {
+  if (state.stopRequestedAt) return finishStoppedRun(state, completedTabId);
   if (state.index < state.targets.length) return launchCurrentTarget(state, completedTabId);
   const completed = new Set(Array.isArray(state.completedKeys) ? state.completedKeys.map(String) : []);
   const retryQueue = uniqueTargets(state.retryQueue).filter((target) =>
@@ -1260,7 +1344,7 @@ async function continueOrRetryCycle(state, completedTabId) {
   if (completedTabId) await chrome.tabs.remove(completedTabId).catch(() => {});
   const delayMinutes = Math.max(1, (dueAt(state.targets[0]) - Date.now()) / 60000);
   return scheduleRecovery(state, delayMinutes,
-    `미완료 대상 ${state.targets.length}개를 ${delayMinutes}분 뒤 마지막 저장 지점부터 다시 실행합니다.`);
+    `미완료 대상 ${state.targets.length}개를 ${Math.max(1, Math.ceil(delayMinutes))}분 뒤 마지막 저장 지점부터 다시 실행합니다.`);
 }
 
 async function cleanupAuxiliaryTabs() {
@@ -1350,6 +1434,7 @@ async function acquireSingleProviderTab(runtimeTarget, reuseTabId = null) {
 
 async function launchCurrentTarget(state, reuseTabId = null) {
   if (!state || !state.active) return { ok: false, message: "실행 중인 자동수집이 없습니다." };
+  if (state.stopRequestedAt) return finishStoppedRun(state, reuseTabId);
   const report = await getRunReport();
   ensureRunCollections(state, report);
   const completed = new Set(state.completedKeys);
@@ -1545,6 +1630,12 @@ async function finishCurrentTarget(result, senderTabId) {
     progressCounts(target, result.progressStage || state.progressStage),
     resultCounts(result)
   );
+  if (state.stopRequestedAt && !successful && !warningCompletion) {
+    // Stopping is not a failure: no retry, no blocked source.
+    await updateRunReport(state, target, "partial", { finishedAt: Date.now(), elapsedMs, stoppedByUser: true,
+      message: "직접 중지 · 여기까지 저장한 매물은 그대로 있습니다.", counts: interruptedCounts, progressStage: null });
+    return finishStoppedRun(state, completedTabId);
+  }
   const wait = result && result.result && result.result.recoveryWaitV56;
   const retryAt = Number(wait && wait.retryAt);
   if (cleanSource(target.source) === "naver" && cleanSource(result.result && result.result.source) === "naver" &&
@@ -1662,7 +1753,7 @@ async function finishCurrentTarget(result, senderTabId) {
       message: canRetry
         ? `${message} · 다른 지역을 계속한 뒤 미완료 목록에서 다시 이어서 수집합니다.`
         : failureClass.sourceCircuit
-          ? `${message} · 동일 공급처의 자동 재시도를 24시간 중단합니다.`
+          ? `${message} · 같은 사이트는 이번 수집에서 더 시도하지 않고 다음 예약 때 다시 확인합니다.`
           : `${message} · 자동 재시도 없이 최종 실패로 기록했습니다.` });
     await updateRunReport(state, target, canRetry ? "retry_wait" : "failed", {
       finishedAt: canRetry ? null : Date.now(),
@@ -1873,6 +1964,7 @@ async function runAll(reason = "manual", selection = null, market = "lease") {
 
   const activeState = await getRunState();
   if (activeState && activeState.active) {
+    if (activeState.stopRequestedAt) return { ok: false, started: false, busy: true, message: "수집을 멈추는 중입니다. 멈춘 뒤 다시 눌러 주세요." };
     if (marketForRun(activeState) !== market) {
       return { ok: false, started: false, busy: true, message: "다른 거래유형의 수집이 진행 중입니다. 현재 수집 완료 후 실행해 주세요." };
     }
@@ -2157,7 +2249,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         getRunReport(),
         getRunReports()
       ]);
-      return { ok: true, config, logs: stored[LOG_KEY] || [], runState, runReport, runReports,
+      return { ok: true, config, logs: stored[LOG_KEY] || [], runState, runReport: withFailureReasons(runReport),
+        runReports: Object.fromEntries(Object.entries(runReports).map(([market, report]) => [market, withFailureReasons(report)])),
         readiness: await automationReadiness(config), reportPending: Boolean(((await chrome.storage.local.get(REPORT_UPLOAD_KEY))[REPORT_UPLOAD_KEY] || []).length),
         backgroundBuild: BACKGROUND_BUILD };
     }
@@ -2166,6 +2259,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     if (message.type === "JS_AUTO_IMPORT_CONFIG") {
       return { ok: true, config: await saveConfig(normalizePortableConfig(message.config)) };
+    }
+    if (message.type === "JS_AUTO_STOP") {
+      if (!sender || sender.url !== chrome.runtime.getURL("options.html")) throw new Error("확장 설정 화면에서 중지해 주세요.");
+      return stopActiveRun();
     }
     if (message.type === "JS_AUTO_RUN_NOW") {
       return runAll("manual", null, normalizeRunMarket(message.market));

@@ -12,7 +12,7 @@ test("Edge extension schedules one sequential daily collector run", () => {
   const background = read("edge-automation/extension/background.js");
   const content = read("edge-automation/extension/content.js");
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.version, "1.1.30");
+  assert.equal(manifest.version, "1.1.31");
   assert.ok(background.includes(`const BACKGROUND_BUILD = "${manifest.version}";`));
   assert.ok(manifest.content_scripts.some((entry) => entry.world === "MAIN" && entry.js.includes("auto-bridge.js")));
   assert.match(background, /const SOURCE_ORDER = \{ naver: 1, daangn: 2, gongsil: 3 \}/);
@@ -28,7 +28,7 @@ test("Edge extension schedules one sequential daily collector run", () => {
   assert.match(background, /function inferredTradeType\(target\)/);
   assert.match(background, /targets: Array\.isArray\(value\.targets\) \? value\.targets\.map\(normalizeStoredTarget\)/);
   assert.match(background, /const result = await runAll\(reason\)/);
-  assert.match(background, /LAST_SCHEDULE_KEY\]: localDateKey\(\)/);
+  assert.match(background, /LAST_SCHEDULE_KEY\]: scheduledRunDateKey\(state, await getConfig\(\)\)/);
   assert.match(background, /runScheduled\("browser-startup"\)/);
   assert.doesNotMatch(background, /chrome\.scripting\.executeScript/);
   assert.match(background, /async function launchCurrentTarget\(state, reuseTabId = null\)/);

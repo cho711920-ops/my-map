@@ -1,6 +1,6 @@
 "use strict";
 
-const EXPECTED_COLLECTOR_BUILD = "1.1.30";
+const EXPECTED_COLLECTOR_BUILD = "1.1.31";
 let updateReloadPending = false;
 
 let state = { config: { targets: [] }, logs: [], runState: null, runReport: null, runReports: {} };
@@ -231,6 +231,168 @@ function reportStatus(item) {
     counts.addressDeferred > 0 && !counts.failed ? "완료·주소보류" : STATUS_TEXT[item && item.status] || "대기";
 }
 
+const DISTRICTS = ["유성구", "서구", "중구", "동구", "대덕구"];
+const REASONS = {
+  login: ["로그인이 풀렸어요", "전용 수집 창에서 이 사이트에 로그인한 뒤 다시 수집해 주세요."],
+  blocked: ["사이트가 접속을 막았어요", "전용 수집 창에서 이 사이트가 열리는지, 로그인되어 있는지 확인해 주세요."],
+  site_changed: ["사이트 방식이 바뀌어 읽지 못했어요", "수집기를 고쳐야 합니다. 이 화면을 캡처해 알려 주세요."],
+  not_ready: ["사이트 화면이 늦게 열렸어요", "잠시 뒤 다시 수집해 주세요."],
+  count_changed: ["수집 중에 매물 수가 바뀌었어요", "매물은 저장했습니다. 내려간 광고만 다음 수집에서 다시 확인합니다."],
+  server_busy: ["서버가 붐벼 저장이 늦어졌어요", "잠시 뒤 다시 수집해 주세요."],
+  save_failed: ["일부 매물을 저장하지 못했어요", "덜 된 곳만 다시 수집하면 이어서 저장합니다."],
+  presence_unverified: ["내려간 광고를 확인하지 못했어요", "매물은 저장했습니다. 다음 수집에서 다시 확인합니다."],
+  tab_closed: ["수집 창이 닫혔어요", "수집하는 동안에는 전용 수집 창을 닫지 말아 주세요."],
+  timeout: ["너무 오래 걸려 멈췄어요", "덜 된 곳만 다시 수집해 주세요."],
+  network: ["인터넷 연결이 끊겼어요", "연결을 확인한 뒤 다시 수집해 주세요."],
+  unknown: ["끝까지 수집하지 못했어요", "덜 된 곳만 다시 수집해 주세요."]
+};
+const BOARD_STATUS = {
+  completed: ["완료", "done"], deferred: ["완료", "done"], running: ["수집 중", "now"], retrying: ["수집 중", "now"],
+  retry_wait: ["곧 다시", "now"], pending: ["대기", "wait"], partial: ["일부만", "check"], failed: ["안 됨", "fail"], skipped: ["안 함", "wait"]
+};
+const number = value => Number(value || 0).toLocaleString("ko-KR");
+const dayKey = value => new Date(value).toLocaleDateString("sv-SE");
+const clockText = value => new Date(value).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
+const dayText = value => new Date(value).toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" });
+
+function boardMarket() {
+  return state.runState && state.runState.active && state.runState.market === "sale" ? "sale" : "lease";
+}
+
+function targetDistrict(target) {
+  const name = target && (typeof target.district === "string" ? target.district : target.district && target.district.name);
+  return DISTRICTS.find(value => String(name || "").includes(value)) ||
+    DISTRICTS.find(value => String(target && target.label || "").includes(value)) || "";
+}
+
+// Everything the first screen says comes from the saved run report. Unknown
+// stays unknown: a missing count is never shown as zero.
+function todaySummary(now = Date.now()) {
+  const market = boardMarket();
+  const run = state.runState && state.runState.active ? state.runState : null;
+  const report = reportForMarket(market);
+  const items = report ? report.items : [];
+  const config = state.config || {};
+  const targets = (config.targets || []).filter(target => marketForTarget(target) === market &&
+    (market === "sale" || target.enabled !== false || items.some(item => item.key === keyForTarget(target))));
+  const active = Boolean(run && report && report.active !== false);
+  const isToday = Boolean(report && report.startedAt && dayKey(report.startedAt) === dayKey(now));
+  const settled = items.filter(item => ["completed", "deferred", "partial", "failed", "skipped"].includes(item.status)).length;
+  const stopped = items.some(item => item.stoppedByUser);
+  const problems = items.filter(item => ["failed", "partial"].includes(item.status) && !item.stoppedByUser);
+  const urgent = problems.filter(item => !["count_changed", "presence_unverified"].includes(item.reason));
+  const retry = items.filter(item => ["failed", "partial"].includes(item.status)).length;
+  const label = market === "sale" ? "매매" : "상가임대";
+  const period = report && report.startedAt ? `${isToday ? "오늘" : dayText(report.startedAt)} ${clockText(report.startedAt)}` +
+    (report.finishedAt ? `부터 ${dayKey(report.finishedAt) !== dayKey(report.startedAt) ? dayText(report.finishedAt) + " " : ""}${clockText(report.finishedAt)}까지` : "에 시작") : "";
+  let title = "", detail = "", tone = "calm";
+  if (run && run.stopRequestedAt) {
+    title = "수집을 멈추고 있어요"; detail = "저장 중인 매물까지만 마치고 멈춥니다."; tone = "now";
+  } else if (active) {
+    const target = (run.targets || [])[Number(run.index || 0)];
+    title = run.phase === "retry-wait" ? "잠시 쉬었다가 이어서 수집해요" : `${label} 매물을 수집하고 있어요`;
+    detail = run.phase === "retry-wait" && Number(run.retryAt) ? `${clockText(run.retryAt)}에 덜 된 곳부터 다시 시작합니다.`
+      : `${target && target.label || "다음 지역 준비 중"}`;
+    tone = "now";
+  } else if (isToday && settled < items.length) {
+    title = "오늘 수집이 중간에 멈췄어요"; detail = `${items.length}곳 중 ${settled}곳까지 확인했습니다. '지금 전체 수집'을 누르면 다시 시작합니다.`; tone = "check";
+  } else if (isToday) {
+    title = stopped ? "오늘 수집을 중지했어요" : urgent.length ? `수집은 끝났고, ${retry}곳이 덜 됐어요` : "오늘 수집이 잘 끝났어요";
+    detail = period; tone = stopped ? "calm" : urgent.length ? "check" : "done";
+  } else if (!config.enabled) {
+    title = "매일 자동수집이 꺼져 있어요"; detail = "켜려면 아래 '자동수집 시간과 설정'을 열어 주세요."; tone = "check";
+  } else {
+    const [hour, minute] = String(config.schedule || "11:00").split(":").map(Number);
+    const due = new Date(now).setHours(hour, minute, 0, 0);
+    // Windows starts the run within a few minutes of the set time.
+    const late = now > due + 10 * 60000;
+    title = late ? "오늘 수집이 아직 시작되지 않았어요" : `오늘 ${clockText(due)}에 자동으로 시작해요`;
+    detail = late ? "PC가 꺼져 있었을 수 있습니다. 바로 하려면 '지금 전체 수집'을 눌러 주세요."
+      : report ? "아래는 지난 수집 결과입니다." : "아직 수집한 기록이 없습니다.";
+    tone = late ? "check" : "calm";
+  }
+  const counts = items.map(item => ({ item, value: displayCounts(item) }));
+  const known = counts.filter(({ value }) => value.newSourceAdsReported === true && Number.isSafeInteger(value.newSourceAds));
+  const judged = counts.filter(({ value }) => value.presenceTracking && !value.presenceTrackingIssue && !value.presenceScopeEstablished);
+  const sum = (rows, key) => rows.reduce((total, { value }) => total + Number(value[key] || 0), 0);
+  const note = (rows) => rows.length && rows.length < items.length ? `${items.length}곳 중 ${rows.length}곳 기준` : "";
+  return { market, label, active, stopping: Boolean(run && run.stopRequestedAt), isToday, title, detail, tone, items, targets, settled, retry, problems, period,
+    numbers: [
+      { label: "확인한 매물", value: items.length ? number(sum(counts, "processed")) : "기록 없음", note: "" },
+      { label: "새로 들어온 매물", value: known.length ? number(sum(known, "newSourceAds")) : "기록 없음", note: note(known) },
+      { label: "내려간 광고", value: judged.length ? number(sum(judged, "deactivated")) : "기록 없음", note: note(judged) }
+    ] };
+}
+
+function renderToday() {
+  const view = todaySummary();
+  const byId = id => document.getElementById(id);
+  byId("todayDate").textContent = dayText(Date.now());
+  byId("todayTitle").textContent = view.title;
+  byId("todayDetail").textContent = view.detail;
+  document.querySelector(".today").dataset.tone = view.tone;
+  const progress = byId("todayProgress");
+  progress.hidden = !view.active;
+  progress.max = Math.max(1, view.items.length);
+  progress.value = view.settled;
+  if (view.active) byId("todayDetail").textContent += ` · ${view.items.length}곳 중 ${view.settled}곳 끝`;
+  const run = byId("todayRun");
+  run.textContent = view.stopping ? "멈추는 중" : view.active ? "수집 중지" : "지금 전체 수집";
+  run.classList.toggle("primary", !view.active);
+  run.classList.toggle("danger", view.active);
+  run.disabled = view.active ? view.stopping || !compatibleWorker() : executionBlocked("lease", "all") || !view.targets.length;
+  const retry = byId("todayRetry");
+  retry.textContent = view.retry ? `덜 된 ${view.retry}곳만 다시` : "다시 수집할 곳 없음";
+  retry.disabled = !view.retry || view.stopping || executionBlocked(view.market, "failed");
+  byId("todayNumbers").innerHTML = view.numbers.map(row => `<div><dt>${row.label}</dt><dd${/\d/.test(row.value) ? "" : ' class="none"'}>${row.value}</dd>${row.note ? `<small>${row.note}</small>` : ""}</div>`).join("");
+
+  const statusOf = new Map(view.items.map(item => [item.key, item]));
+  const cell = targets => {
+    if (!targets.length) return '<td class="empty-cell"><span aria-label="등록 안 됨">–</span></td>';
+    // Two registrations can share a cell; show the one that needs a look.
+    const order = ["fail", "check", "now", "wait", "done"];
+    const states = targets.map(target => BOARD_STATUS[(statusOf.get(keyForTarget(target)) || { status: view.items.length && !view.active ? "skipped" : "pending" }).status] || BOARD_STATUS.pending)
+      .sort((a, b) => order.indexOf(a[1]) - order.indexOf(b[1]));
+    return `<td><span class="mark mark-${states[0][1]}">${states[0][0]}</span></td>`;
+  };
+  const rows = SOURCE_ORDER.filter(source => source !== "gongsil").map(source => {
+    const mine = view.targets.filter(target => target.source === source);
+    return `<tr><th scope="row">${SOURCE_LABELS[source]}</th>${DISTRICTS.map(name => cell(mine.filter(target => targetDistrict(target) === name))).join("")}</tr>`;
+  }).join("");
+  byId("todayBoard").innerHTML = `<table><caption>${view.label} ${view.isToday || view.active ? "오늘 수집" : view.period ? "지난 수집 · " + escapeHtml(view.period) : "수집할 곳"}</caption>
+    <thead><tr><td></td>${DISTRICTS.map(name => `<th scope="col">${name}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>
+    <p>공실박스는 자동으로 돌지 않습니다. 공실박스 지도에서 직접 실행해 주세요.</p>`;
+
+  const groups = new Map();
+  for (const item of view.problems) {
+    const reason = REASONS[item.reason] ? item.reason : "unknown";
+    const key = (["login", "blocked"].includes(reason) ? item.source : "") + reason;
+    if (!groups.has(key)) groups.set(key, { reason, items: [] });
+    groups.get(key).items.push(item);
+  }
+  byId("todayTodo").innerHTML = groups.size ? `<h3>확인할 일</h3><ul>${[...groups.values()].map(({ reason, items }) =>
+    `<li><b>${escapeHtml(items.map(item => item.label || SOURCE_LABELS[item.source] || item.source).join(", "))}</b><span>${REASONS[reason][0]}. ${REASONS[reason][1]}</span></li>`).join("")}</ul>` : "";
+}
+
+function askConfirm({ title, text, ok }) {
+  const dialog = document.getElementById("confirmDialog");
+  document.getElementById("confirmTitle").textContent = title;
+  document.getElementById("confirmText").textContent = text;
+  document.getElementById("confirmOk").textContent = ok;
+  dialog.returnValue = "cancel";
+  dialog.showModal();
+  return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), { once: true }));
+}
+
+function openRunPreview(market, mode) {
+  if (!compatibleWorker()) return message("실행기 버전 확인 필요 · 전용 수집 브라우저를 재시작한 뒤 실행해 주세요.");
+  runPreviewMarket = market;
+  runPreviewMode = mode;
+  if (!previewRows().length) return message(`${MARKET_LABELS[market]}: ` +
+    (mode === "failed" ? "실패·부분완료 대상이 없습니다." : mode === "selected" ? "이번에 수집할 대상을 체크해 주세요." : "등록된 수집 대상이 없습니다."));
+  document.getElementById("runPreview").showModal();
+}
+
 function renderDiagnostics(item) {
   const rows = item && Array.isArray(item.diagnostics) ? item.diagnostics : [];
   if (!rows.length) return "";
@@ -387,6 +549,7 @@ function render() {
   document.getElementById("logs").innerHTML = logs.length ? logs.map((log) => `
     <div class="item"><div class="item-info"><b class="${escapeHtml(log.level)}">${escapeHtml(log.message)}</b><small>${escapeHtml(new Date(log.at).toLocaleString("ko-KR"))}</small></div></div>`).join("") : '<div class="empty">실행 기록이 없습니다.</div>';
   renderDeferredReview();
+  renderToday();
 }
 
 function renderDeferredReview() {
@@ -532,12 +695,15 @@ function previewRows() {
 document.getElementById("targets").addEventListener("click", event => {
   const button = event.target.closest("button[data-run-market]");
   if (!button || button.disabled) return;
-  if (!compatibleWorker()) return message("실행기 버전 확인 필요 · 전용 수집 브라우저를 재시작한 뒤 실행해 주세요.");
-  runPreviewMarket = button.dataset.runMarket;
-  runPreviewMode = button.dataset.runMode;
-  if (!previewRows().length) return message(`${MARKET_LABELS[runPreviewMarket]}: ` +
-    (runPreviewMode === "failed" ? "실패·부분완료 대상이 없습니다." : runPreviewMode === "selected" ? "이번에 수집할 대상을 체크해 주세요." : "등록된 수집 대상이 없습니다."));
-  document.getElementById("runPreview").showModal();
+  openRunPreview(button.dataset.runMarket, button.dataset.runMode);
+});
+document.getElementById("todayRetry").addEventListener("click", () => openRunPreview(boardMarket(), "failed"));
+document.getElementById("todayRun").addEventListener("click", async () => {
+  if (!(state.runState && state.runState.active)) return openRunPreview("lease", "all");
+  if (!await askConfirm({ title: "수집을 중지할까요?", text: "저장 중인 매물까지만 마치고 멈춥니다. 이미 저장한 매물은 그대로 있습니다. 오늘 예약 수집이었다면 오늘은 다시 자동으로 시작하지 않습니다.", ok: "중지" })) return;
+  const response = await runtime({ type: "JS_AUTO_STOP" });
+  await load();
+  message(response.message || (response.ok ? "중지를 요청했습니다." : "중지하지 못했습니다. 다시 눌러 주세요."));
 });
 for (const id of ["enabled", "schedule", "closeTabs", "notifyComplete", "notifyPartial", "notifyFailure"]) {
   document.getElementById(id).addEventListener("input", () => { settingsDirty = true; });
@@ -598,14 +764,20 @@ document.getElementById("targets").addEventListener("change", async (event) => {
 document.getElementById("targets").addEventListener("click", async (event) => {
   const index = Number(event.target.dataset.remove);
   if (!Number.isInteger(index) || !state.config.targets[index]) return;
-  selectedOnce.delete(keyForTarget(state.config.targets[index]));
-  state.config.targets.splice(index, 1);
-  const response = await runtime({ type: "JS_AUTO_SAVE_CONFIG", config: state.config });
-  if (response.ok) state.config = response.config;
+  const target = state.config.targets[index];
+  const key = keyForTarget(target);
+  if (!await askConfirm({ title: `'${target.label || SOURCE_LABELS[target.source] || target.source}'를 수집 목록에서 뺄까요?`,
+    text: "앞으로 이 지역은 수집하지 않습니다. 이미 저장한 매물은 지워지지 않습니다. 다시 넣으려면 사이트에서 새로 등록해야 합니다.", ok: "목록에서 빼기" })) return;
+  // The list may have been refreshed while the question was open.
+  const targets = state.config.targets.filter(item => keyForTarget(item) !== key);
+  const response = await runtime({ type: "JS_AUTO_SAVE_CONFIG", config: { ...state.config, targets } });
+  if (response.ok) { state.config = response.config; selectedOnce.delete(key); }
+  message(response.ok ? "수집 목록에서 뺐습니다." : "목록을 저장하지 못했습니다. 다시 눌러 주세요.");
   render();
 });
 
 document.getElementById("clear").addEventListener("click", async () => {
+  if (!await askConfirm({ title: "지난 기록을 지울까요?", text: "이 PC에 남은 실행 기록만 지웁니다. 매물과 설정은 그대로입니다.", ok: "기록 지우기" })) return;
   await runtime({ type: "JS_AUTO_CLEAR_LOGS" });
   await load();
 });

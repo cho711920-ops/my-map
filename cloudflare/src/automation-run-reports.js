@@ -2,6 +2,10 @@ import { normalizeCollectionCounts, normalizeNewSourceAdCounts } from "./collect
 
 const statuses = new Set(["pending", "running", "completed", "partial", "deferred", "failed", "retrying", "retry_wait", "skipped"]);
 const codes = new Set(["provider_auth", "provider_persisted_query", "provider_schema", "terminal", "deferred", "transient"]);
+// Why a target did not finish cleanly. A fixed list only: free text from a
+// provider page never reaches the server.
+const reasonCodes = new Set(["login", "blocked", "site_changed", "not_ready", "count_changed", "server_busy", "save_failed",
+  "presence_unverified", "tab_closed", "timeout", "network", "stopped", "unknown"]);
 const numericKeys = ["expected", "processed", "detailProcessed", "unchanged", "created", "updated", "review", "addressDeferred", "failed",
   "missingMarked", "deactivated", "adsReappeared"];
 const count = value => Math.min(10000000, Math.max(0, Math.floor(Number(value) || 0)));
@@ -43,6 +47,7 @@ export function sanitizeAutomationRunReport(input, now = Date.now()) {
       district: ["유성구", "대덕구", "중구", "서구", "동구"].includes(item.district) ? item.district : "",
       tradeType: item.tradeType === "sale" ? "sale" : "lease", status: normalizedItemStatus({...item, counts: counters}),
       counts: counters, terminalCode: codes.has(item.terminalCode) ? item.terminalCode : "",
+      ...(reasonCodes.has(item.reason) ? {reason: item.reason} : {}),
       ...(["tab_frozen"].includes(item.firstInterruption?.code) &&
         Number.isSafeInteger(item.firstInterruption.at) && item.firstInterruption.at >= startedAt && item.firstInterruption.at <= revision
         ? {firstInterruption: {code: item.firstInterruption.code, at: item.firstInterruption.at}} : {}) };
@@ -120,7 +125,8 @@ function reconcileReport(report, sessions) {
       ? "partial" : totals.addressDeferred ? "deferred" : "completed";
     finalizedAt = Math.max(finalizedAt, session.finished);
     reconciled = true;
-    return {...item, counts, status, serverConfirmed: true};
+    const {reason, ...confirmed} = item;
+    return {...confirmed, ...(reason && status === "partial" ? {reason} : {}), counts, status, serverConfirmed: true};
   });
   if (!reconciled && !items.every(item => finishedStatuses.has(item.status))) return report;
   const active = items.some(item => !finishedStatuses.has(item.status));

@@ -92,6 +92,17 @@ export function candidateMasterWhereSql(master = "l") {
 
 // Start the global ad count at the small, indexed eligible evidence set, not
 // at every historical raw-payload row in listing_sources.
+// The same set counted once: its ads, and the distinct masters they belong to
+// (exactly the masters that match candidateMasterWhereSql).
+export function candidateTotalsSql() {
+  return `SELECT COUNT(*) AS candidate_ad_count, COUNT(DISTINCT s.listing_id) AS transaction_candidates,
+      (SELECT COUNT(*) FROM listings l WHERE ${publicMasterWhereSql()} AND l.status='계약완료') AS manual_completed
+    FROM listing_source_availability candidate_availability
+    JOIN listing_sources s ON s.id=candidate_availability.source_id JOIN listings l ON l.id=s.listing_id
+    WHERE candidate_availability.kind IN ('legacy_candidate','census_missing') AND s.active=0
+      AND ${publicMasterWhereSql()} AND l.status<>'계약완료'`;
+}
+
 export function candidateAdCountSql() {
   return `(SELECT COUNT(*) FROM listing_source_availability candidate_availability
     JOIN listing_sources s ON s.id=candidate_availability.source_id JOIN listings l ON l.id=s.listing_id

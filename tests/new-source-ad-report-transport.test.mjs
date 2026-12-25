@@ -46,7 +46,7 @@ test('progress snapshots carry an explicit measured ad count without manufacturi
 });
 
 test('cloud report keeps only supported ad counts and preserves unknown legacy status', async () => {
-  const api=extract(read('edge-automation/extension/background.js'),['minimalAutomationReport'],{
+  const api=extract(read('edge-automation/extension/background.js'),['failureText','classifyTargetFailure','failureReason','minimalAutomationReport'],{
     BACKGROUND_BUILD:'1.1.15',getConfig:async()=>({targets:[]}),automationReadiness:async()=>({}),
     targetKey:value=>value.key,inferredTradeType:()=> 'lease'
   });

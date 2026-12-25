@@ -18,10 +18,12 @@ export async function loadOriginalPresentation(env, listingIds, includeLeaseMerg
   const scope = ids ? " AND listing_id IN (SELECT value FROM json_each(?1))" : "";
   const projection = prefix => `json_object(${MANUAL_REPRESENTATIVE_FIELDS.map(key =>
     `'${key}',json_extract(${prefix},'$.${key}')`).join(",")})`;
+  // CROSS JOIN fixes the read order: start at the few merge records. Left to
+  // itself SQLite walked every lease master first, even for two listings.
   const merges = includeLeaseMerge ? `UNION ALL SELECT choice.listing_id,choice.action,NULL,NULL,NULL,NULL,
       CASE WHEN json_valid(choice.after_json) THEN json_extract(choice.after_json,'$.primaryOriginalIdV306') END,
       CASE WHEN json_valid(choice.before_json) THEN json_extract(choice.before_json,'$.selected[0].source_url') END,choice.id
-    FROM listing_history choice JOIN listings l ON l.id=choice.listing_id
+    FROM listing_history choice CROSS JOIN listings l ON l.id=choice.listing_id
     WHERE choice.action='consolidateSelectedMasters' AND l.trade_type='lease' AND l.status<>'deleted'
       AND choice.id=(SELECT last.id FROM listing_history last WHERE last.listing_id=choice.listing_id
         AND last.action='consolidateSelectedMasters' ORDER BY last.id DESC LIMIT 1)

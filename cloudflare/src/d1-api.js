@@ -28,7 +28,7 @@ import { loadManualRoomOverrides, loadManualRepresentativeFields, withSourceOrig
 import { sourceSnapshotParentSql, sourceSnapshotProofSql, hashSourceSnapshotRows, createSourceSnapshotReadAccumulator } from "./source-snapshot-proof.js";
 import {
   SOURCE_CANDIDATE_POLICY_VERSION, availabilityKindSql, absenceMetadataSql, candidateSourceWhereSql,
-  publicSourceWhereSql, publicMasterWhereSql, publicMasterSourcesWhereSql, candidateMasterWhereSql, candidateAdCountSql
+  publicSourceWhereSql, publicMasterWhereSql, publicMasterSourcesWhereSql, candidateMasterWhereSql, candidateAdCountSql, candidateTotalsSql
 } from "./source-availability.js";
 
 const UNIFIED_FIELDS = [
@@ -1235,14 +1235,15 @@ async function workQueueStatus(env, user) {
 }
 
 async function computeOperationsDashboard(env) {
-  const result = await env.DB.prepare(`SELECT
+  // D1 runs one statement at a time. Keep these counts apart, so other reads
+  // and saves can run in between instead of waiting for all of them.
+  const totals = await env.DB.prepare(`SELECT
       (SELECT COUNT(*) FROM listings WHERE status <> 'deleted') AS active_master,
       (SELECT COUNT(*) FROM listing_sources WHERE active=1) AS raw_count,
-      (SELECT COUNT(*) FROM collector_raw WHERE processing_state IN ('pending','review')) AS pending_review,
-      (SELECT COUNT(*) FROM listings l WHERE ${candidateMasterWhereSql()}) AS transaction_candidates,
-      ${candidateAdCountSql()} AS candidate_ad_count,
-      (SELECT COUNT(*) FROM listings l WHERE ${publicMasterWhereSql()} AND l.status='계약완료') AS manual_completed,
-      (SELECT COUNT(*) FROM listing_history) AS history_count`).first();
+      (SELECT COUNT(*) FROM collector_raw WHERE processing_state IN ('pending','review')) AS pending_review`).first();
+  const availability = await env.DB.prepare(candidateTotalsSql()).first();
+  const history = await env.DB.prepare("SELECT COUNT(*) AS history_count FROM listing_history").first();
+  const result = { ...totals, ...availability, ...history };
   return {
     ok: true,
     action: "operationsDashboard",
@@ -1263,8 +1264,10 @@ async function computeOperationsDashboard(env) {
   };
 }
 
-async function saveOperationsSnapshot(env, payload) {
-  const now = new Date().toISOString();
+async function saveOperationsSnapshot(env, payload, calculatedAt = "") {
+  // Keep the original count time when nothing was recounted, or a run of memo
+  // edits could postpone the regular recount for ever.
+  const now = calculatedAt || new Date().toISOString();
   await env.DB.prepare(`INSERT INTO operations_snapshots (
       snapshot_key, payload_json, calculated_at, updated_at
     ) VALUES ('main', ?1, ?2, ?2)
@@ -1276,7 +1279,19 @@ async function saveOperationsSnapshot(env, payload) {
   return { ...(payload || {}), calculatedAt: now, source: "D1-SNAPSHOT" };
 }
 
-export async function refreshOperationsDashboard(env) {
+export async function refreshOperationsDashboard(env, { reuseWithinMs = 0 } = {}) {
+  if (reuseWithinMs > 0) {
+    // Warming the count after each district is optional: the read path recounts
+    // by itself once the saved one is over five minutes old.
+    const recent = await env.DB.prepare(
+      "SELECT payload_json, calculated_at FROM operations_snapshots WHERE snapshot_key='main' LIMIT 1"
+    ).first().catch(() => null);
+    const saved = parseJson(recent?.payload_json, {});
+    const age = Date.now() - Date.parse(recent?.calculated_at || "");
+    if (saved.advertisementPolicyVersion === SOURCE_CANDIDATE_POLICY_VERSION && age >= 0 && age < reuseWithinMs) {
+      return { ...saved, calculatedAt: recent.calculated_at, source: "D1-SNAPSHOT" };
+    }
+  }
   const payload = await computeOperationsDashboard(env);
   try {
     return await saveOperationsSnapshot(env, payload);
@@ -1289,7 +1304,7 @@ export async function adjustOperationsDashboard(env, adjustments = {}) {
   let row;
   try {
     row = await env.DB.prepare(
-      "SELECT payload_json FROM operations_snapshots WHERE snapshot_key='main' LIMIT 1"
+      "SELECT payload_json, calculated_at FROM operations_snapshots WHERE snapshot_key='main' LIMIT 1"
     ).first();
   } catch {
     return refreshOperationsDashboard(env);
@@ -1309,11 +1324,11 @@ export async function adjustOperationsDashboard(env, adjustments = {}) {
   // A manual completion, original move or deletion can change this boundary
   // without changing the source-row total. Recount only these indexed master
   // predicates; do not repeat the full operations/history aggregation.
-  const availability = await env.DB.prepare(`SELECT
-    (SELECT COUNT(*) FROM listings l WHERE ${candidateMasterWhereSql()}) AS unavailable,
-    ${candidateAdCountSql()} AS candidate_ad_count,
-    (SELECT COUNT(*) FROM listings l WHERE ${publicMasterWhereSql()} AND l.status='계약완료') AS manual_completed`).first();
-  payload.transactionCheckCandidates = Number(availability?.unavailable) || 0;
+  // It still reads every candidate advertisement, so skip it when the caller
+  // knows nothing moved (a memo, price or room edit).
+  if (adjustments.availabilityUnchanged === true) return saveOperationsSnapshot(env, payload, row.calculated_at);
+  const availability = await env.DB.prepare(candidateTotalsSql()).first();
+  payload.transactionCheckCandidates = Number(availability?.transaction_candidates) || 0;
   payload.totalUnavailable = payload.transactionCheckCandidates;
   payload.candidateAdCount = Number(availability?.candidate_ad_count) || 0;
   payload.manualCompleted = Number(availability?.manual_completed) || 0;
@@ -1995,7 +2010,9 @@ async function updateProperty(env, user, body, completion = null) {
     restoredSourceCount: recovery.recovered.length,
     sourceConflicts: recovery.conflicts, missingSources: recovery.missing,
     sourceLinksChanged: recovery.recovered.length > 0, fullReload: restoringCompleted,
-    operationAdjustments: { history: 1 }, source: "D1" };
+    // Only the status or a restored advertisement moves the availability totals.
+    operationAdjustments: { history: 1,
+      availabilityUnchanged: !recovery.recovered.length && !changes.some(entry => entry.column === "status") }, source: "D1" };
 }
 
 async function updateMemo(env, user, body) {
@@ -2025,7 +2042,7 @@ async function updateMemo(env, user, body) {
         .bind(before.id,clean(user?.email),JSON.stringify({operating_memo:before.operating_memo,contacts_json:before.contacts_json}),JSON.stringify({operating_memo:memo,contacts_json:JSON.stringify(contacts)}))
     ]);
     if (Number(result?.[0]?.meta?.changes || 0) !== 1) throw propertyEditConflictV1();
-    return {ok:true,persisted:true,queued:false,propertyId,memo,contacts,...(append ? {appendedLineV209:appendLine} : {}),operationAdjustments:{history:1},source:"D1"};
+    return {ok:true,persisted:true,queued:false,propertyId,memo,contacts,...(append ? {appendedLineV209:appendLine} : {}),operationAdjustments:{history:1,availabilityUnchanged:true},source:"D1"};
   }
   await env.DB.prepare(`INSERT INTO listing_history (listing_id, action, actor_email, before_json, after_json)
     SELECT id, 'updatePropertyMemo', ?1,
@@ -2038,7 +2055,7 @@ async function updateMemo(env, user, body) {
     .bind(clean(body.memo), JSON.stringify(contacts), now, propertyId).run();
   if (!Number(result?.meta?.changes || 0)) throw Object.assign(new Error("매물을 찾을 수 없습니다."), { statusCode: 404 });
   return { ok: true, persisted: true, queued: false, propertyId, memo: clean(body.memo), contacts,
-    operationAdjustments: { history: 1 }, source: "D1" };
+    operationAdjustments: { history: 1, availabilityUnchanged: true }, source: "D1" };
 }
 
 async function linkedSourceHistorySnapshot(env, listingId) {

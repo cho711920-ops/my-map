@@ -78,6 +78,7 @@ test("a hold note is private to exact point reads, rejects stale edits and clear
   const saved=await f.post({...request,holdNote:note,expectedHoldNote:""});
   assert.equal(saved.updated.holdNote,note);
   assert.equal(saved.updated.holdNotePresent,true);
+  assert.equal(saved.operationAdjustments.availabilityUnchanged,false,"a status change recounts");
   const point={action:"listingHoldNotes",ids:"test-123,test-124"};
   assert.deepEqual((await f.get(point)).items.map(row=>({...row})),[{propertyId:"test-124",holdNote:note}]);
   const changes=await f.get({action:"listingChanges",ids:"test-124"});
@@ -93,6 +94,7 @@ test("a hold note is private to exact point reads, rejects stale edits and clear
   assert.equal(f.db.prepare("SELECT operating_memo FROM listings WHERE id='b'").get().operating_memo,"다른 메모");
   const switched=await f.post({...request,holdReason:"residential",expectedHoldReason:"other"});
   assert.deepEqual(switched.changedFields,["hold_reason","hold_note"]);
+  assert.equal(switched.operationAdjustments.availabilityUnchanged,true,"other edits skip the recount");
   assert.deepEqual((await f.get(point)).items,[]);
   assert.equal(f.db.prepare("SELECT hold_note FROM listings WHERE id='b'").get().hold_note,"");
 });

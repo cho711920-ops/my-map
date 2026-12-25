@@ -1132,7 +1132,7 @@ async function handleApi(request, env, context) {
        */
       await Promise.all([invalidation, revisionUpdate]);
       if (context && typeof context.waitUntil === "function") {
-        context.waitUntil(Promise.resolve(refreshOperationsDashboard(env)).catch(() => null));
+        context.waitUntil(Promise.resolve(refreshOperationsDashboard(env, { reuseWithinMs: 60 * 60_000 })).catch(() => null));
         context.waitUntil(runElevatorEnrichmentMaintenance(env, context, "collectorElevatorEnrichment"));
       }
     }

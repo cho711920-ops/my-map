@@ -237,6 +237,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     });
     return false;
   }
+  if (message && message.type === "JS_AUTO_STOP_TARGET") {
+    // Use the collector's own safe-stop button; it never cuts a save in half.
+    const button = collectorSessions.has(message.targetRunId) && document.querySelector(
+      ["naver", "daangn", "gongsil"].map(name => `#js-${name}-collector-panel [data-action="stop"]:not(:disabled)`).join(","));
+    if (button) button.click();
+    sendResponse({ ok: Boolean(button) });
+    return false;
+  }
   if (!message || message.type !== "JS_AUTO_RUN_TARGET") return false;
   const session = runPageCollector(message.target || {}, message.runId, message.parentRunId);
   session.started.then(() => sendResponse({ ok: true, started: true })).catch((error) => {
@@ -289,7 +297,7 @@ async function acknowledgeWindowsStartup(query) {
     acknowledge("unavailable","자동수집 확장 응답을 확인하지 못했습니다. 확장 관리 화면에서 상태를 확인해 주세요.");
     return true;
   }
-  if (current.backgroundBuild !== "1.1.30" || chrome.runtime.getManifest().version !== "1.1.30") {
+  if (current.backgroundBuild !== "1.1.31" || chrome.runtime.getManifest().version !== "1.1.31") {
     acknowledge("update-required","실행 중인 수집은 유지합니다. 수집 종료 후 확장 업데이트를 적용해 주세요.");
     return true;
   }
