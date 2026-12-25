@@ -3,6 +3,9 @@ import {createPreviewServer} from '../preview/server.mjs';
 import {openDetailedFilters} from './open-detailed-filters.mjs';
 
 let server, origin;
+// Memos carry the date in Korea; the machines of GitHub live in UTC.
+test.use({timezoneId: 'Asia/Seoul'});
+
 test.beforeEach(async () => {
   server = createPreviewServer({count: 600});
   await new Promise(done => server.listen(0, '127.0.0.1', done));
