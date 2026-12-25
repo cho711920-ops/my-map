@@ -388,6 +388,7 @@
     if (!drawer) return;
     var land = !!item && trade.isSale(item) && trade.normalizedSaleCategory(item) === 'land';
     drawer.toggleAttribute('data-nv-land', land);
+    if (global.JSCapacityBesideV1) global.JSCapacityBesideV1.show(drawer, land ? item : null);
     var primary = body.querySelector('.wide-detail-primary-v26'), summary = body.querySelector('.unified-detail-summary-v8');
     if (!land || !primary || !summary) return;
     var facts = trade.saleSummary(item), area = Number(facts.landAreaM2) || 0, price = Number(trade.displayPrice(item)) || 0, address = String(item.address || '');
@@ -411,10 +412,11 @@
     var tools = part('section', 'nv-land-tools', '<button type="button" data-nv-parcel="valuemap">밸류맵 ↗</button><button type="button" data-nv-parcel="eum">토지이음 ↗</button><button type="button" data-nv-capacity>신축 규모 계산</button><button type="button" data-nv-review>매입검토 계산</button><p role="status" aria-live="polite"></p>');
     tools.setAttribute('aria-label', '토지 검토 도구');
     tools.querySelectorAll('[data-nv-parcel]').forEach(function(button) { button.addEventListener('click', function() { openParcel(button, address, tools); }); });
-    tools.querySelector('[data-nv-capacity]').addEventListener('click', function() { global.openBuildCapacity(address); });
+    tools.querySelector('[data-nv-capacity]').addEventListener('click', function() { if (!global.JSCapacityBesideV1 || !global.JSCapacityBesideV1.reveal()) global.openBuildCapacity(address); });
     var review = body.querySelector('.sale-tools-v1 [data-sale-action="worksheet"]'), reviewed = tools.querySelector('[data-nv-review]');
     if (review) reviewed.addEventListener('click', function() { review.click(); }); else reviewed.remove();
     if (description) { summary.prepend(description); description.after(tools); } else summary.prepend(tools);
+    landPrice(drawer, tools, item);
     if (publicData) {
       tools.after(publicData);
       // The lot is asked for only where the advertisement does not give it.
@@ -436,6 +438,23 @@
     }
     (publicData || tools).after(more);
     landOfficial(body);
+  }
+  // How the official price of this lot moved, right under the memo. It is asked
+  // for once the detail has stayed open, not for every listing passed by.
+  function landPrice(drawer, tools, item) {
+    var links = global.JSParcelExternalLinksV1, review = global.JSSalePublicReviewV6;
+    if (!links || !links.parseAddress(item.address) || !review || !review.mountLandPrice) return;
+    var section = part('section', 'nv-land-price', '<p role="status">공시지가 변동 추이를 불러오고 있습니다…</p>'), note = section.firstChild;
+    function active() { return section.isConnected && drawer.getAttribute('aria-hidden') !== 'true'; }
+    function load() {
+      note.textContent = '공시지가 변동 추이를 불러오고 있습니다…';
+      review.mountLandPrice(section, item, active, {trend: true, unit: root.dataset.saleAreaUnitV9 === 'm2' ? 'm2' : 'py'}).then(function() { if (active()) note.remove(); }).catch(function(error) {
+        note.textContent = '공시지가 변동 추이를 불러오지 못했습니다. ' + (/^[가-힣]/.test(error && error.message || '') ? error.message : '');
+        var again = part('button', '', '다시 불러오기'); again.type = 'button'; again.addEventListener('click', load); note.append(again);
+      });
+    }
+    tools.before(section);
+    global.setTimeout(function() { if (section.isConnected) load(); }, 350);
   }
   // What the official record of this very lot adds, once it has been looked up.
   function landOfficial(body) {
@@ -486,6 +505,7 @@
     drawer.style.setProperty('--wide-detail-width-v26', Math.floor(width) + 'px');
     drawer.dataset.wideLayoutV26 = 'stack';
     if (global.JSPurchaseReviewV1) global.JSPurchaseReviewV1.watch(drawer);
+    if (global.JSCapacityBesideV1) global.JSCapacityBesideV1.place();
     return true;
   }
 

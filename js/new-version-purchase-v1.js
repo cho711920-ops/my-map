@@ -286,15 +286,19 @@
 
   function place() {
     if (!item || !watched) return;
-    var detail = watched.getBoundingClientRect(), list = document.getElementById('sidebar').getBoundingClientRect(), room = detail.left - Math.max(0, list.right), open = !panel.hidden;
-    var width = Math.min(WIDTH, room - 2 * GAP >= NARROW ? room - 2 * GAP : WIDTH), top = parseFloat(watched.style.top) || 0, side = Math.round(root.clientWidth - detail.left);
-    // A card of its own on the map, as tall as its content.
-    panel.style.top = top + GAP + 'px'; panel.style.right = side + GAP + 'px'; tab.style.right = side + 'px'; panel.style.width = width + 'px'; panel.style.maxHeight = global.innerHeight - top - 2 * GAP + 'px';
+    return beside(watched, panel, tab);
+  }
+  // A card of its own on the map, beside the detail and as tall as its content.
+  function beside(drawer, card, handle) {
+    var detail = drawer.getBoundingClientRect(), list = document.getElementById('sidebar').getBoundingClientRect(), room = detail.left - Math.max(0, list.right);
+    var width = Math.min(WIDTH, room - 2 * GAP >= NARROW ? room - 2 * GAP : WIDTH), top = parseFloat(drawer.style.top) || 0, side = Math.round(root.clientWidth - detail.left);
+    card.style.top = top + GAP + 'px'; card.style.right = side + GAP + 'px'; handle.style.right = side + 'px'; card.style.setProperty('--nv-beside-width', width + 'px'); card.style.setProperty('--nv-beside-height', global.innerHeight - top - 2 * GAP + 'px');
     // The map's own buttons wait until there is room.
     var free = room - width - GAP;
-    if (open && free < 180) root.dataset.nvMapCovered = free < 100 ? 'all' : 'part'; else root.removeAttribute('data-nv-map-covered');
-    return room;
+    if (!card.hidden && free < 180) root.dataset.nvMapCovered = free < 100 ? 'all' : 'part'; else root.removeAttribute('data-nv-map-covered');
+    return room >= NARROW + 2 * GAP;
   }
+  global.JSPurchaseReviewV1.beside = beside;
   function show(open) { panel.hidden = !open; tab.hidden = open; place(); }
   function sync() {
     queued = false;
@@ -309,7 +313,7 @@
     if (!panel) build();
     var other = nextKey !== key || data !== shown; item = next; key = nextKey; shown = data;
     if (other) { out('[data-buy-address]').textContent = clean(item.address); out('[data-buy-paste]').value = ''; out('[data-buy-paste-note]').textContent = ''; redraw(); load(); }
-    if (placed !== key) { placed = key; show(place() >= NARROW + 2 * GAP); } else place();
+    if (placed !== key) { placed = key; show(place()); } else place();
   }
   function queue() { if (!queued) { queued = true; requestAnimationFrame(sync); } }
   global.JSPurchaseReviewV1.watch = function(drawer) {

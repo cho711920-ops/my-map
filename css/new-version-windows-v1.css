@@ -353,3 +353,14 @@
   button { padding: 0 18px; border: 1.5px solid var(--nv-edge); border-radius: 22px; background: #fff; color: var(--nv-ink); font-weight: 700; }
   button[data-device-check-copy] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
 }
+/* ---------- Computer: new building size beside a land detail ---------- */
+#nvCapacity:empty { visibility: hidden; }
+#nvCapacity { position: fixed; z-index: 9210; width: var(--nv-beside-width); max-height: var(--nv-beside-height); margin: 0; display: flex; flex-direction: column; height: auto; border: 0; border-radius: 16px; box-shadow: 0 10px 34px rgb(20 61 52 / .28); overflow: hidden;
+  .bc-head { min-height: 52px; padding: 4px 8px 4px 18px; border: 0; } .bc-head h2 { font: 700 16px/1.35 var(--js-app-font); }
+  .bc-body { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+  .bc-result { order: -1; flex: none; padding: 14px 18px; border: 0; background: var(--nv-paper); }
+  .bc-form { flex: none; gap: 14px; padding: 16px 18px 20px; }
+  .bc-top { grid-template-columns: auto 1fr; align-items: baseline; gap: 0 10px; > span { grid-column: 1 / -1; } strong { font-size: 34px; } }
+  .bc-areas { margin: 10px 0; padding: 10px 0; }
+  .bc-land, .bc-pick { grid-column: 1 / -1; }
+}

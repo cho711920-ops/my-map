@@ -1,11 +1,16 @@
 /* 신축 규모 계산 창. 메뉴를 누를 때 처음 만들어지고, 열기 전에는 DOM·네트워크를 건드리지 않는다.
  * JSBuildCapacity.open({ address, pnu, landAreaM2, zoning })  값은 모두 선택
+ * JSBuildCapacity.open(preset, { host, advertised })  host 안에 배경을 막지 않는 창으로 연다.
+ *   advertised: { landAreaM2, zoning } 공식 자료가 오기 전과 조회 실패 때 쓰는 광고 값
  * JSBuildCapacity.configure({ lookup })  lookup({address, pnu}, {signal}) => Promise<조회값>
  *   조회값: { address, landAreaM2, zoning, secondaryZoning, northSouthM, districtPlan, notices, eumUrl } */
 (function () {
   "use strict";
   const core = window.JSBuildCapacityCore;
   let dialog = null;
+  let box = null;
+  let advertised = null;
+  let touched = false;
   let form = null;
   let lookup = null;
   let request = null;
@@ -18,7 +23,7 @@
   const number = (name, label, unit, placeholder = "") =>
     `<label class="bc-field"><span>${label}</span><span class="bc-unit"><input name="${name}" type="number" inputmode="decimal" min="0" step="any" placeholder="${placeholder}"><i>${unit}</i></span></label>`;
   const select = (name, label, list, first) =>
-    `<label class="bc-field"><span>${label}</span><select name="${name}">${options(list, first)}</select></label>`;
+    `<label class="bc-field bc-pick"><span>${label}</span><select name="${name}">${options(list, first)}</select></label>`;
   // 상한을 넘겨 보이지 않도록 면적은 내림한다.
   const floor1 = value => (Math.floor(value * 10 + 1e-6) / 10).toLocaleString("ko-KR", { maximumFractionDigits: 1 });
   const pyeong = value => floor1(value / core.m2PerPyeong) + "평";
@@ -66,30 +71,32 @@
         <section class="bc-result" aria-live="polite" aria-label="계산 결과" data-result></section>
       </div>`;
     document.body.append(dialog);
-    form = dialog.querySelector("form");
+    box = dialog;
+    form = box.querySelector("form");
     form.addEventListener("input", event => {
-      if (event.target.name === "address") { cancel(); parcel = ""; if (filled) clearParcel(); }
+      touched = true;
+      if (event.target.name === "address") { cancel(); parcel = ""; advertised = null; if (filled) clearParcel(); }
       render();
     });
     form.addEventListener("submit", event => { event.preventDefault(); if (lookup) runLookup(); });
-    dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
-    dialog.querySelector("[data-lookup]").addEventListener("click", runLookup);
+    box.querySelector("[data-close]").addEventListener("click", () => { if (box === dialog) dialog.close(); else box.dispatchEvent(new Event("bc-close")); });
+    box.querySelector("[data-lookup]").addEventListener("click", runLookup);
     dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
     // close 이벤트는 늦게 온다. 곧바로 다시 연 창의 조회까지 취소하지 않는다.
-    dialog.addEventListener("close", () => { if (!dialog.open) cancel(); });
+    dialog.addEventListener("close", () => { if (!dialog.open && box === dialog) cancel(); });
   }
 
   const values = () => Object.fromEntries(new FormData(form));
   function status(message) {
-    const line = dialog.querySelector("[data-status]");
+    const line = box.querySelector("[data-status]");
     line.textContent = message || "";
     line.hidden = !message;
   }
   function cancel() {
     if (request) request.abort();
     request = null;
-    if (!dialog) return;
-    dialog.querySelector("[data-lookup]").disabled = false;
+    if (!box) return;
+    box.querySelector("[data-lookup]").disabled = false;
     status("");
   }
 
@@ -98,7 +105,7 @@
     filled = false;
     notes = [];
     for (const name of ["land", "zone", "dep", "wid", "nroad", "cut", "obcr", "ofar", "oh", "ofl"]) form.elements[name].value = "";
-    dialog.querySelector(".bc-eum").href = "https://www.eum.go.kr";
+    box.querySelector(".bc-eum").href = "https://www.eum.go.kr";
   }
 
   function apply(data) {
@@ -111,7 +118,7 @@
     const zone = String(data.zoning || "").replace(/\s/g, "");
     if (zone) form.elements.zone.value = core.zones.includes(zone) ? zone : "";
     if (Number(data.northSouthM) > 0) form.elements.dep.value = data.northSouthM;
-    if (/^https:\/\/www\.eum\.go\.kr\//.test(data.eumUrl || "")) dialog.querySelector(".bc-eum").href = data.eumUrl;
+    if (/^https:\/\/www\.eum\.go\.kr\//.test(data.eumUrl || "")) box.querySelector(".bc-eum").href = data.eumUrl;
     if (zone && !core.zones.includes(zone)) notes.push(`조회된 용도지역 "${data.zoning}"은 계산표에 없습니다. 직접 선택해 주세요.`);
     if (data.secondaryZoning) notes.push(`땅이 두 용도지역에 걸쳐 있습니다(${data.secondaryZoning}). 이 결과를 그대로 쓰지 말고 구청에 확인하세요.`);
     notes.push(...(data.notices || []));
@@ -123,35 +130,52 @@
     if (!address) { form.elements.address.focus(); return status("주소를 입력해 주세요."); }
     cancel();
     const current = request = new AbortController();
-    clearParcel();
-    dialog.querySelector("[data-lookup]").disabled = true;
-    status("땅 정보를 조회하고 있습니다.");
+    const early = advertised;
+    touched = false;
+    if (!early) clearParcel();
+    box.querySelector("[data-lookup]").disabled = true;
+    status(early ? "광고에 적힌 값으로 먼저 계산했습니다. 토지이음 자료를 확인하고 있습니다." : "땅 정보를 조회하고 있습니다.");
     render();
     try {
+      // 목록을 빠르게 넘기는 동안에는 지나친 매물까지 조회하지 않는다.
+      if (early) await new Promise(done => setTimeout(done, 400));
+      if (request !== current) return;
       const data = await lookup({ address, pnu: parcel }, { signal: current.signal });
       if (request !== current) return;
+      if (early && touched) {
+        status("직접 고친 값을 그대로 두었습니다. 토지이음 값으로 바꾸려면 땅 정보 조회를 눌러 주세요.");
+        advertised = null;
+        return finish();
+      }
+      if (early) clearParcel();
       apply(data || {});
+      const told = Number(early?.landAreaM2), official = Number(data?.landAreaM2);
+      if (told > 0 && official > 0 && Math.abs(told - official) > 1) notes.unshift(`광고 면적은 ${pyeong(told)}입니다. 이 지번의 공식 면적으로 계산했으니 여러 필지나 일부 지분인지 확인해 주세요.`);
+      advertised = null;
       status(form.elements.land.value && form.elements.zone.value ? "면적과 용도지역을 불러왔습니다." : "일부 값을 찾지 못했습니다. 빈칸을 직접 입력해 주세요.");
     } catch (error) {
       if (request !== current) return;
       // 기존 조회 코드의 한국어 안내는 살리고 내부 오류 문구는 보이지 않게 한다.
       const reason = /^[가-힣]/.test(error?.message || "") ? error.message : "땅 정보를 조회하지 못했습니다.";
-      status(reason + " 면적과 용도지역은 직접 입력할 수도 있습니다.");
+      status(reason + (early && form.elements.land.value ? " 광고에 적힌 값으로 계산한 결과입니다." : " 면적과 용도지역은 직접 입력할 수도 있습니다."));
     }
+    finish();
+  }
+  function finish() {
     request = null;
-    dialog.querySelector("[data-lookup]").disabled = false;
+    box.querySelector("[data-lookup]").disabled = false;
     render();
   }
 
   function render() {
     const input = values();
-    dialog.querySelector("[data-sun]").hidden = !core.isResidential(input.zone);
+    box.querySelector("[data-sun]").hidden = !core.isResidential(input.zone);
     // 숨긴 칸의 값이 다른 용도지역 결과에 섞이지 않게 뺀다.
     if (!core.isResidential(input.zone)) { delete input.dep; delete input.nroad; }
-    const box = dialog.querySelector("[data-result]");
+    const out = box.querySelector("[data-result]");
     const result = core.calculate(input);
-    box.replaceChildren();
-    const add = (tag, className, text, parent = box) => {
+    out.replaceChildren();
+    const add = (tag, className, text, parent = out) => {
       const node = document.createElement(tag);
       if (className) node.className = className;
       if (text !== undefined) node.textContent = text;
@@ -199,24 +223,38 @@
     add("p", "bc-foot", "대전시 기준 사전 검토용입니다. 반듯한 직사각형 땅으로 보고 계산하며, 최종 규모는 건축사와 구청 건축과에서 확정합니다.");
   }
 
-  function open(preset) {
+  function open(preset, { host, advertised: known } = {}) {
     if (!dialog) build();
-    const button = dialog.querySelector("[data-lookup]");
+    const next = host || dialog;
+    if (next !== box) {
+      if (dialog.open) dialog.close();
+      next.append(...box.children);
+      box = next;
+    }
+    const button = box.querySelector("[data-lookup]");
     button.hidden = !lookup;
     if (preset && Object.keys(preset).length) {
       cancel();
       form.reset();
       notes = [];
       parcel = String(preset.pnu || "");
-      dialog.querySelector(".bc-eum").href = "https://www.eum.go.kr";
+      box.querySelector(".bc-eum").href = "https://www.eum.go.kr";
       form.elements.address.value = preset.address || "";
       apply(preset);
+      advertised = known || null;
+      if (advertised) {
+        const zone = String(advertised.zoning || "").replace(/\s/g, "");
+        apply({ landAreaM2: advertised.landAreaM2, zoning: core.zones.includes(zone) ? zone : "" });
+      }
     }
     render();
-    if (!dialog.open) dialog.showModal();
-    form.elements[form.elements.address.value ? "land" : "address"].focus();
+    // 상세카드 옆 창은 저절로 열리므로 보고 있던 곳의 초점을 가져가지 않는다.
+    if (!host) {
+      if (!dialog.open) dialog.showModal();
+      form.elements[form.elements.address.value ? "land" : "address"].focus();
+    }
     // 매물 주소로 열면 바로 조회한다.
-    if (lookup && preset?.address && !form.elements.land.value) runLookup();
+    if (lookup && preset?.address && (advertised || !form.elements.land.value)) runLookup();
   }
 
   window.JSBuildCapacity = Object.freeze({ open,

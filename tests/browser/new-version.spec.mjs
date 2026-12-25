@@ -723,7 +723,7 @@ test('land is read like a building: photo, price, facts, description, tools and 
   await expect(drawer.locator('.nv-land-facts')).toBeVisible();
   await expect(page.locator('#unifiedDetailTitleV8')).toHaveText(known.address);
   for (const gone of ['.sale-detail-pager-v12', '.sale-dossier-nav-v3', '.sale-land-basics-v93', '.sale-evidence-calculation-v36']) await expect(drawer.locator(gone)).toBeHidden();
-  const tops = await drawer.evaluate(node => ['.wide-detail-media-v26', '.sale-overview-price-v2', '.nv-land-facts', '.wide-detail-description-v35', '.nv-land-tools', '.sale-public-review-v6', '.nv-land-more'].map(part => node.querySelector(part).getBoundingClientRect().top));
+  const tops = await drawer.evaluate(node => ['.wide-detail-media-v26', '.sale-overview-price-v2', '.nv-land-facts', '.wide-detail-description-v35', '.nv-land-price', '.nv-land-tools', '.sale-public-review-v6', '.nv-land-more'].map(part => node.querySelector(part).getBoundingClientRect().top));
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
   await decoded(drawer.locator('.unified-detail-gallery-v8 img').first());
   const unit = known.salePrice / (known.saleDetails.landAreaM2 / 3.305785);
@@ -732,6 +732,8 @@ test('land is read like a building: photo, price, facts, description, tools and 
   await expect(drawer.locator('.nv-land-missing')).not.toContainText('길에 닿은');
   await expect(drawer.locator('.nv-land-facts .sale-unit-switch-v9')).toBeVisible();
 
+  // The graph has asked for this lot by itself: count only the buttons.
+  await expect(page.locator('.nv-land-price .history-line')).toBeVisible();
   // Each button opens this very lot, never another one.
   await page.evaluate(() => { window.asked = []; window.openBuildCapacity = address => window.asked.push(address); window.open = () => ({closed: false, close() {}, location: {replace: url => window.asked.push(url)}}); JSParcelExternalLinksV1.resolve = async address => { window.asked.push(address); return {pnu: '3017010700104190037'}; }; });
   for (const name of ['밸류맵 ↗', '토지이음 ↗', '신축 규모 계산']) await drawer.locator('.nv-land-tools').getByRole('button', {name}).click();
@@ -748,6 +750,100 @@ test('land is read like a building: photo, price, facts, description, tools and 
   await expect(page.locator('#unifiedDetailTitleV8')).toHaveText(bare.address);
   await expect(drawer.locator('.nv-land-missing')).toContainText('길에 닿은 땅인지 확인하세요');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a land detail opens with the new building size beside it, and stays usable', async ({page}, info) => {
+  if (!isPhone(info)) await page.setViewportSize({width: 1680, height: 900});
+  const errors = await open(page, info);
+  if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('land_sale'); else await page.locator('[data-market-v249=land_sale]').click();
+  const rows = page.locator('#list .listing-land-card-v4'), drawer = page.locator('#unifiedDetailDrawerV8'), panel = page.locator('#nvCapacity'), tab = page.locator('#nvCapacityTab');
+  const item = async at => { const id = await rows.nth(at).getAttribute('data-property-id'); return server.listings.find(one => one.propertyId === id); };
+  const first = await item(0), second = await item(1), show = one => page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), one.propertyId);
+  // The first lookup is held, so that what is shown before the answer can be read.
+  let release; const held = new Promise(done => { release = done; });
+  await page.route('**/api/data?**', async route => { if (new URL(route.request().url()).searchParams.get('action') === 'saleParcelFacts') await held; return route.fallback(); });
+  await show(first);
+  await expect(drawer.locator('.nv-land-facts')).toBeVisible();
+  if (isPhone(info)) {
+    release(); await expect(panel).toHaveCount(0);
+    await drawer.locator('[data-nv-capacity]').click();
+    await expect(page.locator('dialog.bc-dialog')).toBeVisible();
+    await expect(page.locator('.bc-status')).toContainText('불러왔습니다');
+    expect(errors).toEqual([]);
+    return;
+  }
+  await expect(panel.locator('.bc-status')).toContainText('광고에 적힌 값으로 먼저 계산했습니다');
+  await expect(panel.locator('[name=address]')).toHaveValue(first.address);
+  expect(Number(await panel.locator('[name=land]').inputValue())).toBeCloseTo(first.saleDetails.landAreaM2, 3);
+  release();
+  await expect(panel.locator('.bc-status')).toContainText('불러왔습니다');
+  await expect(panel.locator('.bc-top strong')).toHaveText(/^\d+층$/);
+  await expect(panel).toContainText('광고 면적은');
+  // Beside the detail, inside the screen, and nothing behind it is blocked.
+  const [card, detail] = [await panel.boundingBox(), await drawer.boundingBox()];
+  expect(card.width).toBeLessThanOrEqual(392); expect(card.x).toBeGreaterThanOrEqual((await page.locator('#sidebar').boundingBox()).x + (await page.locator('#sidebar').boundingBox()).width); expect(card.x + card.width).toBeLessThanOrEqual(detail.x); expect(card.y + card.height).toBeLessThanOrEqual(page.viewportSize().height);
+  expect(await page.evaluate(() => [document.querySelectorAll('dialog[open]').length, !!document.activeElement.closest('#nvCapacity')])).toEqual([0, false]);
+  await page.screenshot({path: info.outputPath('land-beside.png')});
+
+  await panel.locator('.bc-close').click();
+  await expect(panel).toBeHidden(); await expect(drawer).toBeVisible();
+  await tab.click(); await expect(panel).toBeVisible();
+  await panel.locator('.bc-close').click();
+  // Another lot opens it again, with its own values.
+  await rows.nth(1).locator('.item-address-text').first().click();
+  await expect(panel.locator('[name=address]')).toHaveValue(second.address);
+  await expect(panel.locator('.bc-status')).toContainText('불러왔습니다');
+  // The menu still opens the calculator as a window; afterwards the card is back.
+  await page.evaluate(() => window.openBuildCapacity());
+  await expect(page.locator('dialog.bc-dialog')).toBeVisible();
+  await page.locator('dialog.bc-dialog .bc-close').click();
+  await expect(panel.locator('[name=address]')).toHaveValue(second.address);
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden(); await expect(tab).toBeHidden();
+  // Without room for it beside the detail, only the handle is offered.
+  await page.setViewportSize({width: 1280, height: 800});
+  await show(first); await expect(tab).toBeVisible(); await expect(panel).toBeHidden();
+  await tab.click(); await expect(panel.locator('[name=address]')).toHaveValue(first.address);
+  await page.keyboard.press('Escape'); await expect(panel).toBeHidden();
+  await page.setViewportSize({width: 1680, height: 900});
+  // A building keeps its purchase review and gets no land calculator.
+  await page.locator('[data-market-v249=building_sale]').click();
+  await page.locator('#list .sale-photo-card-v356').first().click();
+  await expect(page.locator('#nvPurchase')).toBeVisible(); await expect(panel).toBeHidden(); await expect(tab).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('the memo of a land is followed by a graph of its official price', async ({page}, info) => {
+  const errors = await open(page, info);
+  if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('land_sale'); else await page.locator('[data-market-v249=land_sale]').click();
+  const id = await page.locator('#list .listing-land-card-v4').first().getAttribute('data-property-id');
+  let fail = true, asked = 0;
+  await page.route('**/api/data?**', route => {
+    if (new URL(route.request().url()).searchParams.get('action') !== 'saleLandPriceHistory') return route.fallback();
+    asked++; return fail ? route.fulfill({json: {ok: false, code: 'history_unavailable', message: '연도별 공시지가를 확인하지 못했습니다.'}}) : route.fallback();
+  });
+  await page.evaluate(one => JSUnifiedListingsV8.toggleCardDetail(one), id);
+  const chart = page.locator('.nv-land-price');
+  await expect(chart).toContainText('확인하지 못했습니다'); await expect(chart.locator('svg')).toHaveCount(0);
+  fail = false;
+  await chart.getByRole('button', {name: '다시 불러오기'}).click();
+  await expect(chart.locator('.history-line')).toBeVisible();
+  await expect(chart.locator('circle')).toHaveCount(10);
+  await expect(chart.locator('.land-history-summary-v39')).toContainText('2017년보다+66.1%');
+  await expect(chart.locator('.land-history-summary-v39 strong').first()).toHaveText(/^[\d,]+원\/평$/);
+  await chart.getByRole('button', {name: '5년'}).click();
+  await expect(chart.locator('circle')).toHaveCount(5); await expect(chart.locator('.land-history-summary-v39')).toContainText('2022년보다');
+  await chart.locator('circle').last().focus();
+  await expect(chart.locator('.land-history-selection-v39')).toContainText('2026.01');
+  expect(asked).toBe(2);
+  // The official records below do not draw the same graph a second time.
+  await page.locator('[data-sale-section="publicland"] [data-public-load]').click();
+  await expect(page.locator('[data-official-land-data]')).toContainText('공부면적');
+  await expect(page.locator('.land-price-history-v39:visible')).toHaveCount(1);
+  expect(await page.locator('#unifiedDetailBodyV8').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await chart.scrollIntoViewIfNeeded(); await page.mouse.move(2, 2);
+  await page.screenshot({path: info.outputPath('land-price.png')});
   expect(errors).toEqual([]);
 });
 

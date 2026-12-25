@@ -177,6 +177,11 @@
     }catch(e){if(active(el))status.textContent=e.message;}finally{button.disabled=false;}};
     root.append(el);
   }
+  // The price graph on its own, for a detail that shows it without the panel above.
+  async function mountLandPrice(target,item,isActive,options){
+    var result=await resolve(item);
+    if(isActive()&&global.JSLandPriceHistoryV39)global.JSLandPriceHistoryV39.mount(target,result.pnu,read,isActive,options);
+  }
   function transactionKind(item){
     var category=global.JSListingTradeV1.normalizedSaleCategory(item);
     if(category==='land')return 'land';
@@ -249,5 +254,5 @@
     };
     slot.insertBefore(container,slot.querySelector('.unified-detail-utility-actions-v8'));fill();
   }
-  global.JSSalePublicReviewV6={mount:mount,buildingRows:buildingRows,buildingHtml:buildingHtml,landPublicHtml:landPublicHtml,transactionKind:transactionKind,comparable:comparable,transactionHtml:transactionHtml,crosscheckHtml:crosscheckHtml,cachedLandForComparison:cachedLandForComparison,landForComparison:landForComparison,referencesForPrint:referencesForPrint};
+  global.JSSalePublicReviewV6={mount:mount,buildingRows:buildingRows,buildingHtml:buildingHtml,landPublicHtml:landPublicHtml,transactionKind:transactionKind,comparable:comparable,transactionHtml:transactionHtml,crosscheckHtml:crosscheckHtml,cachedLandForComparison:cachedLandForComparison,landForComparison:landForComparison,mountLandPrice:mountLandPrice,referencesForPrint:referencesForPrint};
 })(window);

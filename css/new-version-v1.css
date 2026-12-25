@@ -573,6 +573,35 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   .sale-public-panel-v6 > header h3 { margin: 0; color: var(--nv-ink); font: 800 16px/1.4 var(--js-app-font); }
 }
 .nv-land-more > :not(summary) { margin: 10px 0 0; }
+/* The graph under the memo already says it. */
+.nv-land-price ~ .sale-public-review-v6 .land-price-history-v39 { display: none; }
+.nv-land-price { padding: 14px 0 6px; border-top: 1px solid var(--nv-line);
+  > p { margin: 0; color: var(--nv-sub); font: 500 13px/1.6 var(--js-app-font); }
+  > p button { margin-left: 8px; min-height: 32px; padding: 0 12px; border: 1.5px solid var(--nv-edge); border-radius: 16px; background: #fff; color: var(--nv-ink); font: 600 13px var(--js-app-font); cursor: pointer; }
+  .land-price-history-v39 { margin: 0; padding: 0; border: 0; background: none; color: var(--nv-ink); }
+  .land-price-history-v39 h4 { margin: 0; color: var(--nv-ink); font: 800 16px/1.4 var(--js-app-font); }
+  .land-price-history-v39 header { align-items: center; }
+  .land-price-history-v39 header p, .land-history-legend-v39 { display: none; }
+  .land-history-status-v39, .land-history-note-v39, .land-history-source-v39 { color: var(--nv-sub); font-size: 13px; }
+  .land-price-history-v39[data-ready] :is(.land-history-status-v39, [data-history-retry]) { display: none; }
+  .land-price-history-v39 button { min-height: 34px; padding: 0 13px; border: 1.5px solid var(--nv-edge); border-radius: 17px; background: #fff; color: var(--nv-ink); font: 600 13px var(--js-app-font); }
+  .land-price-history-v39 button[aria-pressed="true"] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
+  .land-history-summary-v39 { grid-template-columns: 1.7fr 1fr 1fr; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--nv-pale); }
+  .land-history-summary-v39 span { color: var(--nv-sub); font-size: 13px; }
+  .land-history-summary-v39 strong { margin-top: 2px; color: var(--nv-ink); font-size: 16px; }
+  .land-history-plot-v39 { margin-top: 28px; }
+  .land-history-axis-v39 { top: -18px; color: var(--nv-sub); font-size: 13px; }
+  .land-history-plot-v39 text { fill: var(--nv-sub); font-size: 13px; }
+  .land-history-plot-v39 .history-grid { stroke: var(--nv-line); }
+  .land-history-plot-v39 .history-line { stroke: var(--nv-go); stroke-width: 3; }
+  .land-history-plot-v39 circle { stroke: var(--nv-go); }
+  /* The line under the graph says the same without covering it. */
+  .land-history-tip-v39 { display: none; }
+  .land-history-selection-v39 { margin: 4px 0 8px; color: var(--nv-ink); font-size: 13px; }
+  .land-history-table-v39 { border-color: var(--nv-line); font-size: 14px; }
+  .land-history-table-v39 summary { padding: 4px 0; color: var(--nv-ink); font-weight: 600; }
+  .land-history-table-v39 :is(th, td) { border-color: var(--nv-line); font-size: 13px; }
+}
 
 /* Status, contact and hold windows */
 .lease-popup-v283 { border: 0; border-radius: 16px; color: var(--nv-ink); box-shadow: 0 18px 48px rgb(20 61 52 / .32); }
@@ -613,9 +642,9 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 }
 
 /* ---------- Computer: purchase review beside a building for sale ---------- */
-#nvPurchase[hidden], #nvPurchaseTab[hidden] { display: none; }
-#nvPurchaseTab { position: fixed; z-index: 9210; bottom: 84px; padding: 14px 9px; border: 0; border-radius: 12px 0 0 12px; background: var(--nv-go); color: #fff; box-shadow: -3px 3px 12px rgb(20 61 52 / .28); font: 700 14px/1.25 var(--js-app-font); writing-mode: vertical-rl; cursor: pointer; }
-#nvPurchase { position: fixed; z-index: 9210; display: flex; flex-direction: column; box-sizing: border-box; background: #fff; color: var(--nv-ink); box-shadow: 0 10px 34px rgb(20 61 52 / .28); border-radius: 16px; overflow: hidden; font: 500 14px/1.45 var(--js-app-font); }
+#nvPurchase[hidden], #nvPurchaseTab[hidden], #nvCapacity[hidden], #nvCapacityTab[hidden] { display: none; }
+:is(#nvPurchaseTab, #nvCapacityTab) { position: fixed; z-index: 9210; bottom: 84px; padding: 14px 9px; border: 0; border-radius: 12px 0 0 12px; background: var(--nv-go); color: #fff; box-shadow: -3px 3px 12px rgb(20 61 52 / .28); font: 700 14px/1.25 var(--js-app-font); writing-mode: vertical-rl; cursor: pointer; }
+#nvPurchase { position: fixed; z-index: 9210; width: var(--nv-beside-width); max-height: var(--nv-beside-height); display: flex; flex-direction: column; box-sizing: border-box; background: #fff; color: var(--nv-ink); box-shadow: 0 10px 34px rgb(20 61 52 / .28); border-radius: 16px; overflow: hidden; font: 500 14px/1.45 var(--js-app-font); }
 #nvPurchase * { box-sizing: border-box; }
 #nvPurchase > header { flex: none; display: flex; align-items: center; gap: 6px; min-height: 56px; padding: 6px 8px 6px 18px; }
 #nvPurchase > header > div { flex: 1; min-width: 0; }
