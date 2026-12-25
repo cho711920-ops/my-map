@@ -29,11 +29,44 @@
     };
   }
 
-  async function lookup({ address }) {
-    const service = global.JSSalePublicReviewV6;
-    if (!service || !service.landForComparison) throw new Error("토지이음 조회를 준비하지 못했습니다. 새로고침 후 다시 눌러 주세요.");
-    return fromParcelFacts(await service.landForComparison({ address }), global.JSBuildCapacityCore.zones);
+  // 토지이음이 멈췄을 때 쓰는 같은 지번의 건축물대장. 계산표에 있는 이름이 하나일 때만 채운다.
+  function fromRegister(data, zones, known) {
+    const buildings = data.buildings || [];
+    const names = buildings.flatMap(one => one.zones || []).map(zone => String(zone.name || zone.detail || "").replace(/\s+/g, ""));
+    const found = [...new Set(names.filter(name => zones.includes(name)))];
+    if (found.length !== 1) return null;
+    const area = Number(known?.landAreaM2) || (buildings.length === 1 ? Number(buildings[0].siteArea) : 0) || null;
+    return {
+      landAreaM2: area, zoning: found[0], districtPlan: names.some(name => name.includes("지구단위계획구역")),
+      message: "토지이음이 응답하지 않아 용도지역은 건축물대장에서 가져왔습니다.",
+      notices: ["건축물대장의 용도지역은 지금과 다를 수 있습니다. 계약 전에 토지이음에서 다시 확인해 주세요."]
+    };
+  }
+  async function readRegister(address) {
+    const { pnu, address: lot } = await global.JSParcelExternalLinksV1.resolve(address);
+    const url = new URL("/api/data", global.location.origin);
+    const query = { action: "buildingRegister", mode: "full", sigunguCd: pnu.slice(0, 5), bjdongCd: pnu.slice(5, 10), platGbCd: pnu[10] === "2" ? "1" : "0", bun: pnu.slice(11, 15), ji: pnu.slice(15), address: lot };
+    Object.entries(query).forEach(([key, value]) => url.searchParams.set(key, value));
+    const response = await global.fetch(url, { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(30000) });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error("register");
+    return data;
   }
 
-  global.JSBuildCapacityLookup = Object.freeze({ fromParcelFacts, lookup });
+  async function lookup({ address, known }) {
+    const service = global.JSSalePublicReviewV6, zones = global.JSBuildCapacityCore.zones;
+    if (!service || !service.landForComparison) throw new Error("토지이음 조회를 준비하지 못했습니다. 새로고침 후 다시 눌러 주세요.");
+    try {
+      return fromParcelFacts(await service.landForComparison({ address }), zones);
+    } catch (error) {
+      // 지번이 틀렸거나 광고에 용도지역이 있으면 다른 자료로 바꾸지 않는다.
+      const down = error?.code === "source_unavailable" || error?.name === "TimeoutError";
+      if (!down || global.document?.documentElement.dataset.ui !== "new" || zones.includes(String(known?.zoning || "").replace(/\s/g, ""))) throw error;
+      const facts = await readRegister(address).then(data => fromRegister(data, zones, known), () => null);
+      if (facts) return facts;
+      throw new Error("토지이음이 응답하지 않고 건축물대장에서도 용도지역을 찾지 못했습니다. 용도지역을 직접 선택하거나 잠시 후 땅 정보 조회를 다시 눌러 주세요.");
+    }
+  }
+
+  global.JSBuildCapacityLookup = Object.freeze({ fromParcelFacts, fromRegister, lookup });
 })(typeof window === "undefined" ? globalThis : window);

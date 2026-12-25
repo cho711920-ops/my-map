@@ -62,7 +62,7 @@ function photo(name) {
 const mime = {html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', json: 'application/json', webmanifest: 'application/manifest+json', woff2: 'font/woff2'};
 
 export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
-  const masters = previewListings(count).map((item, index) => ({...item, sheetRow: index + 2, sourceSnapshotKey: hash(1)}));
+  const masters = previewListings(count).map((item, index) => ({...item, sheetRow: index + 2, sourceSnapshotKey: hash(1), advertisedMemo: item.memo}));
   const byId = new Map(masters.map(item => [item.propertyId, item])), saved = new Map(), packets = new Map(), attachments = attachmentStore();
   const writes = [], receipts = new Map();
   // A purchase review is kept per listing; the other scopes hold one record here.
@@ -71,8 +71,9 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
   let notice = false, revision = 1, delay = 0, failWrites = false, signedIn = true;
   const options = {role};
   // Every tenth listing has two advertisements, so splitting and moving can be tried.
-  const originals = (item, origin) => { const [ad] = one(item, origin); return item.propertyId.endsWith('3') ? [ad, {...ad, originalId: ad.originalId + '-2', source: '당근', providerSourceId: '37' + item.propertyId.slice(-5) + '002'}] : [ad]; };
-  const one = (item, origin) => [{...item, originalId: item.propertyId + '-ORIGINAL', active: 1, availabilityKind: 'active', providerSourceId: '26' + item.propertyId.slice(-5) + '001',
+  const originals = (item, origin) => { const [ad] = one(item, origin); return item.twoAds || item.propertyId.endsWith('3') ? [ad, {...ad, originalId: ad.originalId + '-2', source: '당근', providerSourceId: '37' + item.propertyId.slice(-5) + '002'}] : [ad]; };
+  // An advertisement keeps its own text; a memo written here belongs to the listing.
+  const one = (item, origin) => [{...item, memo: item.advertisedMemo, originalId: item.propertyId + '-ORIGINAL', active: 1, availabilityKind: 'active', providerSourceId: '26' + item.propertyId.slice(-5) + '001',
     buildingName: item.name, monthlyRent: item.rent || 0, photoCount: item.photos, revision: 1, link: origin + '/__preview/original', manualDisplayFields: item.manual || '',
     thumbnail: item.photos ? `${origin}/__preview/photo-${item.propertyId}-1.svg` : '', images: Array.from({length: item.photos}, (_, n) => `${origin}/__preview/photo-${item.propertyId}-${n + 1}.svg`)}];
   const unified = (items, origin) => ({ok: true, format: 'expanded-v2', groups: Object.fromEntries(items.map(item => [item.propertyId, originals(item, origin)])),

@@ -1,7 +1,7 @@
 /* 첫 화면에는 이 작은 파일만 싣는다. 나머지는 메뉴를 처음 누를 때 받는다. */
 (function () {
   "use strict";
-  const version = "2";
+  const version = "3";
   let ready = null;
   const load = (tag, props) => new Promise((resolve, reject) => {
     const node = Object.assign(document.createElement(tag), props);

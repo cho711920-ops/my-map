@@ -140,7 +140,7 @@
       // 목록을 빠르게 넘기는 동안에는 지나친 매물까지 조회하지 않는다.
       if (early) await new Promise(done => setTimeout(done, 400));
       if (request !== current) return;
-      const data = await lookup({ address, pnu: parcel }, { signal: current.signal });
+      const data = await lookup({ address, pnu: parcel, known: early }, { signal: current.signal });
       if (request !== current) return;
       if (early && touched) {
         status("직접 고친 값을 그대로 두었습니다. 토지이음 값으로 바꾸려면 땅 정보 조회를 눌러 주세요.");
@@ -152,7 +152,7 @@
       const told = Number(early?.landAreaM2), official = Number(data?.landAreaM2);
       if (told > 0 && official > 0 && Math.abs(told - official) > 1) notes.unshift(`광고 면적은 ${pyeong(told)}입니다. 이 지번의 공식 면적으로 계산했으니 여러 필지나 일부 지분인지 확인해 주세요.`);
       advertised = null;
-      status(form.elements.land.value && form.elements.zone.value ? "면적과 용도지역을 불러왔습니다." : "일부 값을 찾지 못했습니다. 빈칸을 직접 입력해 주세요.");
+      status(data?.message ? data.message : form.elements.land.value && form.elements.zone.value ? "면적과 용도지역을 불러왔습니다." : "일부 값을 찾지 못했습니다. 빈칸을 직접 입력해 주세요.");
     } catch (error) {
       if (request !== current) return;
       // 기존 조회 코드의 한국어 안내는 살리고 내부 오류 문구는 보이지 않게 한다.

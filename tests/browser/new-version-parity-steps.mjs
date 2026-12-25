@@ -95,9 +95,13 @@ const steps = {
   'single review sheet': async t => { await t.market('building_sale'); const [id] = await t.ids(); await t.detail(id); await t.press('#unifiedDetailDrawerV8 button', '개별 검토서'); await t.page.waitForTimeout(1500); return t.text('dialog[open]'); },
   'land records': async t => { await t.market('land_sale'); const [id] = await t.ids(); await t.detail(id); await t.press('#unifiedDetailDrawerV8 [data-public-load]'); await expect(t.page.locator('#unifiedDetailDrawerV8')).toContainText('1,986,600'); await t.page.waitForTimeout(1500);
     // /new puts the parts of the detail in another order and adds its own: every original part has to say the same.
+    // Its price graph has already read this lot, so there the price history says that it comes from the saved answer.
+    const mark = '· 저장된 조회자료', isNew = new URL(t.page.url()).pathname === '/new', history = t.page.locator('#unifiedDetailDrawerV8 .sale-public-review-v6 .land-history-source-v39');
+    await expect(history).toHaveCount(1); if (isNew) await expect(history).toContainText(mark); else await expect(history).not.toContainText(mark);
+    const saved = async text => isNew ? (await text).replace(mark, '') : text;
     const button = t.page.locator('#unifiedDetailDrawerV8 .attachment-entry-v181'); await expect(button).toHaveCount(1); await expect(button).toBeVisible();
     return Promise.all(['.unified-detail-source-address-v827', '.unified-detail-gallery-v8', '.sale-overview-price-v2 strong', '.sale-land-basics-v93', '.wide-detail-description-v35', '.sale-public-review-v6', '.listing-sale-details-v1', '.sale-asking-history-v9', '.sale-source-details-v1', '[data-sale-calculations-v38]', '.sale-tools-v1', '.wide-detail-management-v26'].map(async part => {
-      const found = t.page.locator('#unifiedDetailDrawerV8 ' + part); const many = await found.count(); if (part !== '.wide-detail-management-v26') expect(many, part).toBeGreaterThan(0); return [part, many, many ? await read(found.first()) : ''];
+      const found = t.page.locator('#unifiedDetailDrawerV8 ' + part); const many = await found.count(); if (part !== '.wide-detail-management-v26') expect(many, part).toBeGreaterThan(0); return [part, many, many ? await saved(read(found.first())) : ''];
     })); },
   'asking price history': async t => { await t.market('building_sale'); const [id] = await t.ids(); await t.detail(id); await t.page.locator('#unifiedDetailDrawerV8 .sale-asking-history-v9').evaluate(node => { for (let one = node; one; one = one.parentElement) if (one.tagName === 'DETAILS') one.open = true; }); await t.press('#unifiedDetailDrawerV8 .sale-asking-history-v9 button'); await t.page.waitForTimeout(900); return t.text('#unifiedDetailDrawerV8 .sale-asking-history-v9'); },
   'lookup of a lot': async t => { await t.page.evaluate(() => JSSaleWorkbenchV1.openTopLookup()); return t.text('dialog[open]'); },
@@ -277,7 +281,11 @@ const steps = {
     await t.press('#mapOfficeV313'); await t.page.waitForTimeout(700); seen.push(await center());
     await t.press('[data-current-location-v96]'); await t.page.waitForTimeout(4000); seen.push(await center(), await t.page.locator('#mapCurrentLocationStatusV96').textContent()); return seen;
   },
-  'public building record': async (t, first) => { await t.detail(first); await t.press('#unifiedDetailDrawerV8 button', '대장'); await t.page.waitForTimeout(2500); return t.page.locator('.building-register-dialog, .js-eais-guide, dialog[open]').evaluateAll(nodes => nodes.filter(node => node.offsetParent || node.open).map(node => node.textContent.replace(/\s+/g, ' ').trim())); },
+  'public building record': async (t, first) => { await t.detail(first); await t.press('#unifiedDetailDrawerV8 button', '대장'); await t.page.waitForTimeout(2500);
+    // Different on purpose: / copies the address for the government site, /new shows the register itself (its content is checked in new-version.spec.mjs).
+    const shown = await t.page.locator('.building-register-dialog, .js-eais-guide, dialog[open]').evaluateAll(nodes => nodes.filter(node => node.offsetParent || node.open).map(node => node.textContent.replace(/\s+/g, ' ').trim())), register = shown.filter(text => text.includes('일반건축물대장(갑)')).length;
+    expect([shown.length, register]).toEqual([1, new URL(t.page.url()).pathname === '/new' ? 1 : 0]); if (!register) expect(shown[0]).toContain('주소를 직접 복사해 주세요');
+    return 'each page opened its own window'; },
   'a memo that cannot be saved': async (t, first) => {
     await t.page.evaluate(() => fetch('/__preview/control?fail=1')); await t.press(`#list .item[data-property-id="${first}"] .item-memo-toggle`); await t.page.waitForTimeout(500);
     const card = `#list .item[data-property-id="${first}"]`; await t.press(card + ' .item-memo-panel button', '수정'); await t.page.locator(card + ' .item-memo-panel textarea').first().fill('저장 못 한 메모'); await t.press(card + ' .item-memo-panel button', '저장'); await t.page.waitForTimeout(15000);

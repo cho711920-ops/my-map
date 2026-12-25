@@ -2,43 +2,57 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import '../js/new-version-purchase-v1.js';
 
-const {amount, won, parseRooms, totals, review} = globalThis.JSPurchaseReviewV1;
-const read = text => parseRooms(text).rooms.map(room => [room.name, room.deposit, room.rent, room.vacant]);
+const {amount, won, totals, acquisitionTax, regionOf, homeShare, review} = globalThis.JSPurchaseReviewV1;
 
 test('amounts are read the way they are spoken and typed', () => {
   for (const [text, value] of [['3억', 30000], ['3억5천', 35000], ['1억 2,000', 12000], ['500', 500], ['500만원', 500], ['5000000원', 500], ['2천5백', 2500], ['', null], ['글자', null], ['-5', null]]) assert.equal(amount(text), value, text);
   assert.deepEqual([65000, -1200, 0].map(won), ['6억 5,000만원', '-1,200만원', '0원']);
 });
 
-test('rooms are read from a message of the landlord', () => {
-  assert.deepEqual(read('101호 500/35\n102호 전세 6000\n201호 공실 500/40\n202호 1억2000/50 관리비 5\n1층 상가 3000/150 만기 26.5.1'), [
-    ['101호', 500, 35, false], ['102호', 6000, null, false], ['201호', 500, 40, true], ['202호', 12000, 50, false], ['1층 상가', 3000, 150, false]]);
-  assert.deepEqual(read('301호 보증금 300 월세 40 관리비5만원 010-0000-0000\n302호: 보300 월30\n지하 1층 2000/100\n주인세대 전세 1억5천\n3층 302호 10평 500/45 2026.05.01'), [
-    ['301호', 300, 40, false], ['302호', 300, 30, false], ['지하 1층', 2000, 100, false], ['주인세대', 15000, null, false], ['3층 302호', 500, 45, false]]);
-  assert.deepEqual(read('101호 500/35, 102호 1000/40, 103호 공실'), [['101호', 500, 35, false], ['102호', 1000, 40, false], ['103호', null, null, true]]);
+test('the rooms of an older review become one total, empty ones only when asked', () => {
+  const rooms = [{deposit: 500, rent: 35}, {deposit: 1000, rent: 40, vacant: true}, {deposit: null, rent: null}];
+  assert.deepEqual({...totals(rooms, false)}, {deposit: 500, rent: 35});
+  assert.deepEqual({...totals(rooms, true)}, {deposit: 1500, rent: 75});
 });
 
-test('rooms copied from a spreadsheet may be in whole won, and totals are not a room', () => {
-  assert.deepEqual(read('호실\t보증금\t월세\n101\t5,000,000\t350,000\n102\t3000\t20\n합계\t800\t70'), [['101호', 500, 35, false], ['102호', 3000, 20, false]]);
+test('the acquisition tax follows the building and the customer', () => {
+  const tax = (price, who) => Math.round(acquisitionTax(price, who).total * 10) / 10;
+  assert.equal(tax(100000, {kind: 'shop', company: true}), 4600);
+  assert.deepEqual([50000, 75000, 90000, 100000].map(price => tax(price, {kind: 'home', homes: 2})), [550, 1650, 2970, 3300]);
+  assert.equal(tax(50000, {kind: 'home', big: true}), 650);
+  assert.deepEqual([3, 4].map(homes => tax(100000, {kind: 'home', homes})), [8400, 12400]);
+  assert.deepEqual([tax(100000, {kind: 'home', homes: 3, big: true}), tax(100000, {kind: 'home', company: true, big: true})], [9000, 13400]);
+  // A home with a low official price is taxed as usual, whoever buys it.
+  assert.equal(tax(20000, {kind: 'home', homes: 4, cheap: true}), 220);
+  // The first home saves up to 200만원 of the tax itself, up to a price of 12억.
+  assert.deepEqual([tax(50000, {kind: 'home', first: true}), tax(130000, {kind: 'home', first: true}), tax(50000, {kind: 'home', first: true, homes: 2})], [350, 4290, 550]);
+  // Homes above a shop: each part has its own rate.
+  assert.equal(tax(100000, {kind: 'mixed', share: 60}), 2500);
+  assert.equal(tax(100000, {kind: 'mixed', share: 60, homes: 3}), 6880);
+  assert.equal(acquisitionTax(null, {kind: 'shop'}), null);
 });
 
-test('lines that are not rooms are handed back instead of guessed', () => {
-  const result = parseRooms('101호 500/35\n문의주세요 3번');
-  assert.equal(result.rooms.length, 1);
-  assert.deepEqual([...result.skipped], ['문의주세요 3번']);
+test('the address decides which rules apply', () => {
+  const rules = address => { const {name, metro, zone} = regionOf(address); return [name, metro, zone]; };
+  for (const [address, name, metro, zone] of [['유성구 봉명동 224-29', '대전', false, false], ['대전 서구 괴정동 1', '대전', false, false], ['부산광역시 해운대구 우동 1', '부산', false, false], ['세종특별자치시 나성동 1', '세종', false, false],
+    ['서울 강남구 역삼동 1', '서울', true, true], ['인천 서구 가정동 1', '인천', true, false], ['경기도 구리시 인창동 1', '경기', true, true], ['경기 용인시 기흥구 보정동 1', '경기', true, true], ['경기 용인시 처인구 김량장동 1', '경기', true, false], ['경기 광주시 경안동 1', '경기', true, false]]) assert.deepEqual(rules(address), [name, metro, zone], address);
+  const tax = who => Math.round(acquisitionTax(100000, who).total);
+  assert.deepEqual([1, 2, 3].map(homes => tax({kind: 'home', homes, zone: true})), [3300, 8400, 12400]);
+  assert.equal(tax({kind: 'home', homes: 2, zone: true, moving: true}), 3300);
+  assert.equal(tax({kind: 'shop', company: true, young: true}), 9400);
 });
 
-test('empty rooms count only when asked', () => {
-  const {rooms} = parseRooms('101호 500/35\n102호 공실 1000/40');
-  assert.deepEqual({...totals(rooms, false)}, {deposit: 500, rent: 35, count: 2, vacant: 1});
-  assert.deepEqual({...totals(rooms, true)}, {deposit: 1500, rent: 75, count: 2, vacant: 1});
+test('the part of homes in a building comes from the floors of its register', () => {
+  assert.equal(homeShare([{mainUse: '제2종근린생활시설', area: 100}, {mainUse: '다가구주택(3가구)', area: 150}, {mainUse: '단독주택', area: 150}, {mainUse: '주차장', area: 80}]), 75);
+  assert.equal(homeShare([{mainUse: '소매점', area: 100}]), null);
 });
-
-test('the cash needed is compared with the customer', () => {
-  const result = review({price: 180000, deposit: 55000, loan: 60000, rate: 5, rent: 551, costRate: 5, expense: 20, funds: 80000});
-  assert.equal(result.cost, 9000); assert.equal(result.need, 74000); assert.equal(result.left, 6000);
-  assert.equal(result.interest, 250); assert.equal(result.net, 281);
-  assert.equal(Number(result.yield.toFixed(2)), 4.56);
+test('the real yield is what is left after interest, empty rooms and costs, on the cash put in', () => {
+  const result = review({price: 180000, deposit: 55000, loan: 60000, rate: 5, rent: 600, vacancy: 10, taxRate: 4.6, extra: 100, expense: 20, funds: 80000});
+  assert.deepEqual([result.tax, result.cost].map(Math.round), [8280, 8380]);
+  assert.equal(result.need, 73380); assert.equal(result.left, 6620);
+  assert.equal(result.interest, 250); assert.equal(result.empty, 60); assert.equal(result.net, 270);
+  assert.equal(Number(result.yield.toFixed(2)), 4.42); assert.equal(Number(result.plain.toFixed(2)), 4.68);
+  assert.equal(Number(result.cover.toFixed(2)), 2.16); assert.equal(Math.round(result.share), 33);
   assert.equal(review({price: null, funds: 100}).need, null);
   assert.equal(review({price: 100, deposit: 120, rent: 1}).yield, null);
 });

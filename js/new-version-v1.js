@@ -164,23 +164,62 @@
   function detailMemo(body, item) {
     if (!item || !item.propertyId) return;
     readMemo(body.querySelector('.unified-detail-memo-v8'), item);
+    ownMemo(body, item);
     var register = document.querySelector('#unifiedDetailDrawerV8 [data-wide-action-v26="register"]');
     if (register) register.title = '건축물대장 보기';
   }
+  // The detail shows the text of the chosen advertisement, but what I wrote is
+  // kept with the listing: it is shown whichever advertisement is open.
+  var ownShown = null;
+  function ownMemo(body, item) {
+    var drawer = byId('unifiedDetailDrawerV8'), opened = drawer && drawer.__detailPresentationV2, id = String(opened && opened.propertyId || item.propertyId), old = body.querySelector('.nv-own-memo');
+    ownShown = {body: body, item: item};
+    if (old) old.remove();
+    if (typeof global.getMemoItemV655 !== 'function' || !global.JSDataAccessV6) return;
+    var row = (global.currentItems || []).find(function(one) { return String(one.propertyId) === id; }), members = row && row.wholeBuildingMembersV55 || [];
+    var summary = body.querySelector('.unified-detail-summary-v8'), description = body.querySelector('.wide-detail-description-v35'), content = body.querySelector('.unified-detail-memo-v8');
+    if (!summary) return;
+    var box = document.createElement('section'), seen = new Set(), text = content ? content.cloneNode(true) : null;
+    // Lines that the text below has as well got their red box there.
+    if (text) { text.querySelectorAll('details').forEach(function(one) { one.remove(); }); text.textContent.split('\n').forEach(function(line) { seen.add(memoLine(line)); }); }
+    box.className = 'nv-own-memo'; box.hidden = true; 
+    // It stands there without its title until there is a memo to show.
+    if (description) description.before(box); else summary.append(box);
+    Array.from(new Set([id, String(item.propertyId)].concat(members.map(String)))).forEach(function(owner) {
+      var part = document.createElement('div'); box.append(part); fill(owner, part, 0);
+    });
+    function fill(owner, part, tried) {
+      var master = global.getMemoItemV655('property:' + owner), memo = String(master && master.memo || '');
+      // The memo of a listing arrives with its detail, sometimes after the first drawing.
+      if ((!master || master.memo == null) && tried < 20) global.setTimeout(function() { if (box.isConnected) fill(owner, part, tried + 1); }, 250);
+      if (!memo.trim()) return;
+      memoEdits(owner, memo, function(edits) {
+        if (!box.isConnected) return;
+        var mine = new Set(); edits.map(typedLines).forEach(function(edit) { edit.lines.forEach(function(line) { mine.add(memoLine(line)); }); });
+        var lines = memo.split(/\r?\n/).filter(function(line) { var key = memoLine(line); if (!key || !mine.has(key) || seen.has(key)) return false; seen.add(key); return true; });
+        if (!lines.length) return;
+        part.textContent = lines.join('\n'); drawMemo(part, edits);
+        if (box.hidden) { box.insertAdjacentHTML('afterbegin', '<h3>내가 쓴 메모</h3>'); box.hidden = false; }
+      }, function() {});
+    }
+  }
   function readMemo(content, row) {
     if (!content || content.dataset.nvMemo || !row.propertyId || !global.JSDataAccessV6) return;
-    var key = global.JSAuthenticatedAccountEmail + '\n' + row.propertyId + '\n' + content.textContent, known = memoReads.get(key);
     content.dataset.nvMemo = 'read';
-    if (Array.isArray(known)) { drawMemo(content, known); return; }
+    memoEdits(row.propertyId, content.textContent, function(edits) { if (content.isConnected) drawMemo(content, edits); }, function() { delete content.dataset.nvMemo; });
+  }
+  function memoEdits(propertyId, text, done, failed) {
+    var key = global.JSAuthenticatedAccountEmail + '\n' + propertyId + '\n' + text, known = memoReads.get(key);
+    if (Array.isArray(known)) { done(known); return; }
     if (!known) {
-      known = global.JSDataAccessV6.read('listingHistory', {propertyId: row.propertyId, memoOnly: 1}).then(function(result) {
+      known = global.JSDataAccessV6.read('listingHistory', {propertyId: propertyId, memoOnly: 1}).then(function(result) {
         if (memoReads.size > 200) memoReads.clear();
         memoReads.set(key, result.edits || []); return result.edits || [];
       });
       memoReads.set(key, known);
       known.catch(function() { memoReads.delete(key); });
     }
-    known.then(function(edits) { if (content.isConnected) drawMemo(content, edits); }).catch(function() { delete content.dataset.nvMemo; });
+    known.then(done).catch(failed);
   }
   // The app redraws an open memo through one function, defined after this file.
   function watchMemo() {
@@ -189,6 +228,8 @@
     global.refreshMemoCardV655 = function(key, focus, preferred) {
       var result = refresh.apply(this, arguments), card = global.getMemoCardV655(key, preferred), row = card && global.getMemoItemV655(key);
       if (row) markMemo(card, row);
+      // A memo saved in the list while its detail is open.
+      if (row && ownShown && ownShown.body.isConnected && !card.querySelector('.memo-inline-status.saving') && byId('unifiedDetailDrawerV8').getAttribute('aria-hidden') === 'false') ownMemo(ownShown.body, ownShown.item);
       return result;
     };
     global.refreshMemoCardV655.nvWatched = true;

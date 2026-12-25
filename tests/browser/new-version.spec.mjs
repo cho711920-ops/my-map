@@ -119,7 +119,7 @@ test('the calculator writes its totals and the loan into that one listing after 
   await expect(card).toBeVisible(); const id = await card.getAttribute('data-property-id');
   await card.click({position: {x: 250, y: 30}});
   await expect(panel).toBeVisible(); await expect(apply).toBeDisabled();
-  await panel.locator('[data-buy-paste]').fill('101호 3000/111\n102호 4000/222'); await panel.locator('[data-buy-act=paste]').click();
+  await panel.locator('[data-buy=deposit]').fill('7000'); await panel.locator('[data-buy=rent]').fill('333');
   await panel.locator('[data-buy=loan]').fill('2억'); await panel.locator('[data-buy=funds]').fill('1000');
   await apply.click();
   await expect(ask.locator('label')).toHaveCount(3); await expect(ask).toContainText('7,000만원'); await expect(ask).toContainText('333만원'); await expect(ask).toContainText('2억원');
@@ -279,10 +279,43 @@ test('my own memo lines get the red box in every market, on the list and in the 
     await expect(row.locator('.nv-my-memo')).toHaveCount(1);
     await expect(row.locator('.nv-my-memo')).toContainText(text);
     await page.evaluate(one => JSUnifiedListingsV8.toggleCardDetail(one), id);
-    const box = page.locator('#unifiedDetailDrawerV8 .unified-detail-memo-v8 .nv-my-memo');
-    await expect(box).toHaveCount(1); await expect(box).toContainText(text);
+    const drawer = page.locator('#unifiedDetailDrawerV8'), box = drawer.locator('.nv-my-memo');
+    await expect(box).toHaveCount(1); await expect(box).toBeVisible(); await expect(box).toContainText(text);
+    await expect(drawer.locator('.nv-own-memo h3')).toHaveText('내가 쓴 메모');
+    // It stays inside the detail and above the text of the advertisement.
+    await expect(drawer.locator('.unified-detail-memo-v8')).not.toContainText(text);
+    expect(await drawer.locator('.nv-own-memo').evaluate(node => !!(node.compareDocumentPosition(node.parentElement.querySelector('.wide-detail-description-v35')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
     expect(await box.evaluate(node => getComputedStyle(node).borderTopColor)).toBe('rgb(214, 58, 47)');
+    await expect(() => box.scrollIntoViewIfNeeded({timeout: 1000})).toPass(); await page.screenshot({path: info.outputPath('own-memo-' + market + '.png')});
     await page.keyboard.press('Escape'); await expect(page.locator('#unifiedDetailDrawerV8')).toHaveAttribute('aria-hidden', 'true');
+  }
+});
+
+test('my memo stays when another advertisement of the same listing is chosen', async ({page}, info) => {
+  await open(page, info);
+  const drawer = page.locator('#unifiedDetailDrawerV8'), box = drawer.locator('.nv-own-memo .nv-my-memo'), rows = drawer.locator('.unified-detail-originals-v8 [data-original-id]');
+  for (const market of ['lease', 'building_sale', 'land_sale']) {
+    const item = server.listings.find(one => market === 'lease' ? one.tradeType === 'lease' : one.saleCategory + '_sale' === market);
+    item.twoAds = true;
+    item.memo = (item.memo || '') + '\n' + market + ' 비번 7120\n남이 쓴 줄';
+    item.memoEdits = [{at: '2026-11-03T03:00:00Z', added: true, lines: [market + ' 비번 7120', '지금은 지운 줄']}];
+  }
+  await page.reload(); await expect(page.locator('#mapListingCountV825')).toHaveAttribute('data-pending', 'false');
+  for (const market of ['lease', 'building_sale', 'land_sale']) {
+    if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption(market); else await page.locator('[data-market-v249=' + market + ']').click();
+    await showList(page, info);
+    await expect.poll(() => page.locator('#list .item').first().evaluate(node => node.classList.contains('listing-land-card-v4') ? 'land_sale' : node.classList.contains('listing-building-card-v5') ? 'building_sale' : 'lease')).toBe(market);
+    const item = server.listings.find(one => String(one.memo).includes(market + ' 비번 7120'));
+    await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), item.propertyId);
+    await expect.poll(() => rows.evaluateAll((nodes, id) => nodes.filter(node => node.dataset.originalId.startsWith(id)).length, item.propertyId)).toBe(2);
+    for (const at of [1, 0]) {
+      const id = await rows.nth(at).getAttribute('data-original-id');
+      await page.evaluate(([one, original]) => JSUnifiedListingsV8.open(one, original), [item.propertyId, id]);
+      await expect.poll(() => drawer.evaluate(node => node.__detailPresentationV2.originalId)).toBe(id);
+      await expect(box).toHaveCount(1); await expect(box).toBeVisible(); await expect(box).toContainText(market + ' 비번 7120');
+      await expect(drawer.locator('.nv-own-memo')).not.toContainText('남이 쓴 줄'); await expect(drawer.locator('.nv-own-memo')).not.toContainText('지금은 지운 줄');
+    }
+    await page.keyboard.press('Escape'); await expect(drawer).toHaveAttribute('aria-hidden', 'true');
   }
 });
 
@@ -908,6 +941,36 @@ test('a land detail opens with the new building size beside it, and stays usable
   expect(errors).toEqual([]);
 });
 
+test('while the land service is down, the zoning comes from the building register and says so', async ({page}, info) => {
+  if (!isPhone(info)) await page.setViewportSize({width: 1680, height: 900});
+  let zones = [{type: '용도지역', name: '제2종일반주거지역'}];
+  const errors = await open(page, info), asked = [];
+  await page.route('**/api/data?**', async route => {
+    const q = new URL(route.request().url()).searchParams, action = q.get('action');
+    if (action === 'saleParcelFacts') return route.fulfill({json: {ok: false, code: 'source_unavailable', message: '토지이음의 필지 기본정보를 검증하지 못했습니다. 공식 원문을 확인해 주세요.'}});
+    if (action !== 'buildingRegister' || q.get('mode') !== 'full') return route.fallback();
+    asked.push(q.get('propertyId')); return route.fulfill({json: {ok: true, action, buildings: [{siteArea: 279, zones}]}});
+  });
+  if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('land_sale'); else await page.locator('[data-market-v249=land_sale]').click();
+  await expect(page.locator('#list .listing-land-card-v4').first()).toBeAttached();
+  const address = server.listings.find(one => one.propertyId === '' || one.saleDetails?.landAreaM2)?.address;
+  const calculate = known => page.evaluate(([lot, facts]) => window.openBuildCapacity(lot, {advertised: facts}), [address, known]);
+  const box = page.locator('dialog.bc-dialog'), zone = box.locator('[name=zone]'), status = box.locator('.bc-status');
+  await calculate({landAreaM2: 1218, zoning: ''});
+  await expect(status).toHaveText('토지이음이 응답하지 않아 용도지역은 건축물대장에서 가져왔습니다.');
+  await expect(zone).toHaveValue('제2종일반주거지역'); await expect(box.locator('[name=land]')).toHaveValue('1218');
+  await expect(box.locator('.bc-top strong')).toHaveText(/^\d+층$/); await expect(box).toContainText('계약 전에 토지이음에서 다시 확인해 주세요');
+  expect(asked).toEqual([null]);
+  await page.screenshot({path: info.outputPath('zoning-from-register.png')});
+  // The zoning of the advertisement is kept, and nothing is guessed from an unclear register.
+  await calculate({landAreaM2: 1218, zoning: '준주거지역'});
+  await expect(status).toContainText('광고에 적힌 값으로 계산한 결과입니다'); await expect(zone).toHaveValue('준주거지역'); expect(asked).toHaveLength(1);
+  zones = [{type: '용도지역', name: '일반주거지역'}];
+  await calculate({landAreaM2: 1218, zoning: ''});
+  await expect(status).toContainText('건축물대장에서도 용도지역을 찾지 못했습니다'); await expect(zone).toHaveValue('');
+  expect(errors).toEqual([]);
+});
+
 test('the memo of a land is followed by a graph of its official price', async ({page}, info) => {
   const errors = await open(page, info);
   if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('land_sale'); else await page.locator('[data-market-v249=land_sale]').click();
@@ -1044,12 +1107,28 @@ test('a computer window as narrow as a phone wears the new design too', async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(520);
 });
 
+test('the calculator takes the tax rules of the place from the address', async ({page}, info) => {
+  test.skip(isPhone(info), 'the calculator is for computers');
+  const item = server.listings.find(one => one.saleCategory === 'building' && !one.propertyId.endsWith('3')); item.address = '서울 강남구 역삼동 12-3'; item.saleCategory = 'house';
+  await open(page, info); await page.setViewportSize({width: 1612, height: 1000});
+  await page.locator('[data-market-v249=building_sale]').click(); await showList(page, info);
+  await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), item.propertyId);
+  const panel = page.locator('#nvPurchase'), tax = panel.locator('#nvPurchaseTax'), total = panel.locator('[data-buy-out=tax]');
+  await expect(panel).toBeVisible(); await panel.locator('[data-buy=price]').fill('10억'); await panel.locator('[data-buy-act=taxOpen]').click();
+  await tax.getByRole('button', {name: '주택', exact: true}).click(); await expect(tax.locator('[data-tax-check=zone]')).toBeChecked(); await expect(tax.locator('[data-tax-help]')).toContainText('서울 기준으로 계산했습니다 (조정대상지역)');
+  await tax.getByRole('button', {name: '2채', exact: true}).click(); await expect(total).toHaveText('8,400만원'); await expect(tax).toContainText('공시가격이 1억원 이하');
+  await tax.locator('[data-tax-check=moving]').check(); await expect(total).toHaveText('3,300만원');
+  await panel.locator('[data-buy-act=taxOpen]').evaluate(node => node.scrollIntoView()); await page.screenshot({path: info.outputPath('tax-seoul.png')});
+  await tax.getByRole('button', {name: '상가·건물'}).click(); await tax.getByRole('button', {name: '법인'}).click(); await expect(total).toHaveText('4,600만원');
+  await tax.locator('[data-tax-check=young]').check(); await expect(total).toHaveText('9,400만원');
+});
+
 test('a building for sale opens with the purchase calculator beside it', async ({page}, info) => {
   await open(page, info);
   if (isPhone(info)) { await expect(page.locator('#nvPurchase')).toHaveCount(0); return; }
   await page.setViewportSize({width: 1612, height: 1000});
   await page.locator('.market-tabs-v249 button', {hasText: '건물매매'}).click();
-  const cards = page.locator('#list .sale-photo-card-v356'), panel = page.locator('#nvPurchase'), field = name => panel.locator(`[data-buy="${name}"]`);
+  const cards = page.locator('#list .sale-photo-card-v356'), panel = page.locator('#nvPurchase'), field = name => panel.locator(`[data-buy="${name}"]`), value = name => panel.locator(`[data-buy-out="${name}"]`);
   await expect(cards.nth(2)).toBeVisible();
   await cards.first().click({position: {x: 250, y: 30}});
   await expect(panel).toBeVisible();
@@ -1059,38 +1138,58 @@ test('a building for sale opens with the purchase calculator beside it', async (
     return [detail.left - card.right, card.top - detail.top].every(gap => Math.abs(gap - 12) < 2) && card.left >= box('sidebar').right + 11 && card.bottom <= innerHeight - 11;
   })).toBe(true);
   await expect(panel.locator('[data-buy-status]')).toHaveText('반영을 눌러야 매물 정보가 바뀝니다');
-  await field('price').fill('10억'); await field('loan').fill('4억'); await panel.locator('summary').click(); await field('rate').fill('6'); await field('funds').fill('3억');
-  await panel.locator('[data-buy-paste]').fill('101호 5000/100\n102호 전세 1억\n201호 공실 5000/100\n알 수 없는 줄 1');
-  await panel.locator('[data-buy-act=paste]').click();
-  await expect(panel.locator('tbody tr')).toHaveCount(3);
-  await expect(panel.locator('[data-buy-paste]')).toHaveValue('알 수 없는 줄 1');
-  await panel.locator('[data-buy-paste]').fill('101호 5000/100'); await panel.locator('[data-buy-act=paste]').click();
-  await expect(panel.locator('tbody tr')).toHaveCount(3);
-  // Two rooms sent together under one name are two rooms.
-  await panel.locator('[data-buy-paste]').fill('3층 100/10\n3층 200/20'); await panel.locator('[data-buy-act=paste]').click();
-  await expect(panel.locator('tbody tr')).toHaveCount(5);
-  for (const n of [1, 2]) { await panel.locator('[data-buy-act=remove]').last().click(); await expect(panel.locator('tbody tr')).toHaveCount(5 - n); }
-  await expect(field('price')).toHaveValue('100,000');
-  await expect(field('deposit')).toHaveValue('15,000');
-  await expect(panel.locator('[data-buy-answer]')).toHaveText('1억 5,000만원 부족해요');
-  await expect(panel.locator('[data-buy-out=net]')).toHaveText('-100만원');
-  await panel.locator('[data-buy-full]').check();
-  await expect(panel.locator('[data-buy-answer]')).toHaveText('1억원 부족해요');
+  // The tax of a building is there already, no brokerage is counted; the rate has to be told.
+  await expect(field('taxRate')).toHaveValue('4.6'); await expect(panel).not.toContainText('중개보수');
+  await expect(panel.locator('table input, textarea, [data-buy-act=add], [data-buy-act=paste]')).toHaveCount(0);
+  await field('price').fill('10억'); await field('deposit').fill('1억5천'); await field('rent').fill('500');
+  await panel.locator('[data-share="40"]').click();
+  await expect(field('loan')).toHaveValue('40,000'); await expect(panel.locator('[data-share="40"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(value('yield')).toHaveText('대출 금리를 넣어 주세요'); await expect(value('net')).toHaveText('-');
+  await field('rate').fill('6');
+  await expect(value('interest')).toHaveText('200만원'); await expect(value('net')).toHaveText('300만원'); await expect(value('need')).toHaveText('4억 9,600만원');
+  await expect(value('yield')).toHaveText('7.26%'); await expect(value('plain')).toHaveText('대출 없이 사면 6.7%');
+  await panel.evaluate(node => { node.querySelector('.nv-buy-body').scrollTop = 0; }); await page.screenshot({path: info.outputPath('purchase-top.png')});
+  // Pressing the tax asks only what changes it: the building, the buyer and their homes.
+  const tax = panel.locator('#nvPurchaseTax'), choose = (name, text) => tax.locator(`[data-tax-row=${name}]`).getByRole('button', {name: text, exact: true});
+  // Homes above shops are found in the register, whatever the advertisement calls the building.
+  await page.route('**/api/data?**', route => new URL(route.request().url()).searchParams.get('action') === 'buildingRegister' ? route.fulfill({json: {ok: true, buildings: [{floors: [{mainUse: '제1종근린생활시설', area: 100}, {mainUse: '다가구주택', area: 150}]}]}}) : route.fallback());
+  await panel.locator('[data-buy-act=taxOpen]').click(); await expect(tax).toBeVisible();
+  await expect(value('tax')).toHaveText('2,500만원'); await expect(field('share')).toHaveValue('60'); await expect(tax.getByRole('button', {name: '상가주택'})).toHaveAttribute('aria-pressed', 'true'); await expect(tax.locator('[data-tax-help]')).toContainText('주택과 상가가 함께'); await expect(tax.locator('[data-tax-help]')).toContainText('대전 기준'); await expect(tax.locator('[data-tax-row=zone]')).toBeHidden();
+  await choose('kind', '상가·건물').click();
+  await expect(value('tax')).toHaveText('4,600만원'); await expect(tax.locator('[data-tax-row=homes]')).toBeHidden(); await page.screenshot({path: info.outputPath('tax-shop.png')});
+  await choose('kind', '주택').click(); await expect(value('tax')).toHaveText('3,300만원');
+  await choose('homes', '3채').click(); await expect(value('tax')).toHaveText('8,400만원'); await expect(value('need')).toHaveText('5억 3,400만원');
+  await tax.locator('[data-tax-check=cheap]').check(); await expect(value('tax')).toHaveText('3,300만원'); await tax.locator('[data-tax-check=cheap]').uncheck();
+  await choose('company', '법인').click(); await expect(value('tax')).toHaveText('1억 2,400만원'); await expect(tax.locator('[data-tax-row=homes]')).toBeHidden();
+  await choose('company', '개인').click(); await choose('homes', '1채').click(); await tax.locator('[data-tax-check=first]').check(); await expect(value('tax')).toHaveText('3,100만원');
+  await tax.locator('[data-tax-check=first]').uncheck();
+  await choose('kind', '상가주택').click(); await expect(field('share')).toHaveValue('60'); await expect(value('tax')).toHaveText('2,500만원'); await expect(panel.locator('[data-buy-basis]')).toHaveText('주택 1채, 주택 1.1% 상가 4.6%');
+  await panel.locator('[data-buy-act=taxOpen]').evaluate(node => node.scrollIntoView()); await page.screenshot({path: info.outputPath('tax-mixed.png')});
+  await field('share').fill('50'); await expect(value('tax')).toHaveText('2,850만원');
+  // A rate typed in wins until it is emptied again.
+  await field('taxRate').fill('1'); await expect(value('tax')).toHaveText('1,000만원'); await field('taxRate').fill(''); await field('taxRate').blur(); await expect(value('tax')).toHaveText('2,850만원');
+  await choose('kind', '상가·건물').click(); await expect(value('tax')).toHaveText('4,600만원'); await panel.locator('[data-buy-act=taxOpen]').click(); await expect(tax).toBeHidden();
+  await panel.locator('summary').click(); await expect(panel.locator('[data-buy-lines]')).toContainText('4,600만원');
+  await page.setViewportSize({width: 1612, height: 1400}); await page.screenshot({path: info.outputPath('purchase-all.png')}); await page.setViewportSize({width: 1612, height: 1000});
+  await field('vacancy').fill('10'); await field('expense').fill('50'); await expect(value('net')).toHaveText('200만원');
+  await field('vacancy').fill(''); await field('expense').fill('');
+  await field('funds').fill('3억');
+  await expect(panel.locator('[data-buy-answer]')).toHaveText('1억 9,600만원 부족해요');
   await panel.locator('[data-buy-act=borrow]').click();
-  await expect(field('loan')).toHaveValue('50,000');
+  await expect(field('loan')).toHaveValue('59,600');
   await expect(panel.locator('[data-buy-answer]')).toHaveText('자금이 딱 맞아요');
   await panel.locator('[data-buy-act=save]').click();
   await expect(panel.locator('footer')).toContainText('내 계정에 저장됨');
 
-  // The customer stays while buildings are compared; the rooms belong to one building.
+  // The customer and the rate stay while buildings are compared; the amounts belong to one building.
   await cards.nth(1).click({position: {x: 250, y: 30}});
-  await expect(panel.locator('tbody tr')).toHaveCount(0);
-  await expect(field('funds')).toHaveValue('30,000');
+  await expect(field('price')).not.toHaveValue('100,000');
+  await expect(field('funds')).toHaveValue('30,000'); await expect(field('rate')).toHaveValue('6');
   await page.reload();
-  await page.locator('.market-tabs-v249 button', {hasText: '건물매매'}).click();
+  await page.locator('.market-tabs-v249 button', {hasText: '건물매매'}).click(); await expect(page.locator('#mapListingCountV825')).toHaveAttribute('data-pending', 'false'); await page.waitForTimeout(500);
   await cards.first().click({position: {x: 250, y: 30}});
-  await expect(panel.locator('tbody tr')).toHaveCount(3);
-  await expect(field('loan')).toHaveValue('50,000');
+  await expect(field('deposit')).toHaveValue('15,000'); await expect(field('rent')).toHaveValue('500');
+  await expect(field('loan')).toHaveValue('59,600');
 
   await panel.locator('[data-buy-act=close]').click();
   await expect(panel).toBeHidden();
