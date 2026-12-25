@@ -264,6 +264,100 @@ test('lines I add to or change in a memo get a red box, the rest does not', asyn
   expect(whole.length).toBeGreaterThan((await box.innerText()).length);
 });
 
+test('my own memo lines get the red box in every market, on the list and in the detail', async ({page}, info) => {
+  await open(page, info);
+  for (const market of ['lease', 'building_sale', 'land_sale']) {
+    if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption(market); else await page.locator('[data-market-v249=' + market + ']').click();
+    await showList(page, info);
+    const row = page.locator('#list .item').first();
+    await expect.poll(() => row.evaluate(node => node.classList.contains('listing-land-card-v4') ? 'land_sale' : node.classList.contains('listing-building-card-v5') ? 'building_sale' : 'lease')).toBe(market);
+    const id = await idOf(row), text = market + ' 주인 통화 완료';
+    await row.locator('.item-memo-toggle').click();
+    await row.locator('.memo-add-btn').click();
+    await row.locator('.item-memo-editor').fill(text);
+    await row.locator('.memo-save-btn').click();
+    await expect(row.locator('.nv-my-memo')).toHaveCount(1);
+    await expect(row.locator('.nv-my-memo')).toContainText(text);
+    await page.evaluate(one => JSUnifiedListingsV8.toggleCardDetail(one), id);
+    const box = page.locator('#unifiedDetailDrawerV8 .unified-detail-memo-v8 .nv-my-memo');
+    await expect(box).toHaveCount(1); await expect(box).toContainText(text);
+    expect(await box.evaluate(node => getComputedStyle(node).borderTopColor)).toBe('rgb(214, 58, 47)');
+    await page.keyboard.press('Escape'); await expect(page.locator('#unifiedDetailDrawerV8')).toHaveAttribute('aria-hidden', 'true');
+  }
+});
+
+// One lot with two buildings of numbered units, the way the public record lists them.
+function sharedBuildings(address) {
+  const title = (key, dongName) => ({managementKey: key, registerType: '집합 · 표제부', buildingName: '예시아파트', dongName, lotAddress: address + '번지', roadAddress: '대전광역시 서구 예시로 10', mainAnnex: '주건축물', mainUse: '공동주택', otherUse: '아파트', structure: '철근콘크리트구조', roof: '평지붕', groundFloors: 3, undergroundFloors: 1, siteArea: 0, buildingArea: 400, totalArea: 1600, floorArea: 1200, buildingCoverageRatio: 20, floorAreaRatio: 60, householdCount: 6, familyCount: 0, passengerElevators: 1, emergencyElevators: 0, indoorSelfParking: 0, outdoorSelfParking: 12, approvalDate: '20020304', zones: [{type: '용도지역', name: '제2종일반주거지역'}], floors: [{floorType: '지상', floorNo: 1, floorName: '1층', structure: '철근콘크리트구조', mainUse: '아파트', area: 400}]});
+  const unit = (key, dongName, room) => ({managementKey: key, buildingName: '예시아파트', dongName, lotAddress: address, registerType: '집합 · 전유부', floorType: '지상', floorNo: Number(room[0]), floorName: room[0] + '층', roomName: room + '호', mainUse: '아파트', structure: '철근콘크리트구조', area: null,
+    areas: [{areaType: '전유', floorType: '지상', floorNo: Number(room[0]), floorName: room[0] + '층', structure: '철근콘크리트구조', mainUse: '아파트', area: 84.97}, {areaType: '공용', floorType: '지상', floorNo: 1, floorName: '각층', structure: '철근콘크리트구조', mainUse: '계단실', area: 21.5}]});
+  return {buildings: [title('A', '101동'), title('B', '102동')], recaps: [{...title('R', ''), registerType: '집합 · 총괄표제부', mainAnnex: ''}], units: ['101', '102', '201'].map(room => unit('A', '101동', room)).concat(['101', '301'].map(room => unit('B', '102동', room)))};
+}
+test('the register button opens the building register in the form of the original', async ({page, context}, info) => {
+  const errors = await open(page, info), popups = []; context.on('page', one => popups.push(one.url()));
+  await showList(page, info);
+  const first = await idOf(page.locator('#list .item').first()), lease = server.listings.find(item => item.propertyId === first), modal = page.locator('#buildingRegisterModalV640'), sheet = modal.locator('.reg-sheet'), detail = page.locator('#unifiedDetailDrawerV8');
+  let shared = null, room = lease.room, asked = [];
+  await page.route('**/api/data?**', async route => {
+    const q = new URL(route.request().url()).searchParams;
+    if (q.get('action') !== 'buildingRegister') return route.fallback();
+    if (q.get('mode') === 'full') asked.push(q.get('propertyId'));
+    if (!shared) return route.fallback();
+    const text = await (await route.fetch()).text(), start = text.indexOf('{'), end = text.lastIndexOf('}') + 1, summary = q.get('mode') === 'summary';
+    const data = {...JSON.parse(text.slice(start, end)), ...shared, units: summary ? [] : shared.units, partial: summary};
+    return route.fulfill({contentType: 'application/javascript; charset=utf-8', body: text.slice(0, start) + JSON.stringify(data) + text.slice(end)});
+  });
+  const press = async () => {
+    await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), lease.propertyId);
+    await expect(detail).toHaveAttribute('aria-hidden', 'false');
+    asked = [];
+    // The unit is set on this page only; the button passes the opened listing.
+    if (shared) await page.evaluate(room => { const open = window.openBuildingRegisterV640; window.openBuildingRegisterV640 = (key, item) => { window.openBuildingRegisterV640 = open; open(key, {...item, room}); }; }, room);
+    await detail.getByRole('button', {name: '대장', exact: true}).click();
+  };
+  await press();
+  await expect(sheet.locator('h3')).toHaveText('일반건축물대장(갑)');
+  await expect(sheet).toContainText('건축물 현황'); await expect(sheet).toContainText('소유자 현황');
+  await expect(sheet.locator('table').first().locator('tbody tr')).not.toHaveCount(1);
+  for (const label of ['고유번호', '대지위치', '지번', '도로명주소', '용적률 산정용 연면적', '주구조', '사용승인일', '승용 승강기']) await expect(sheet.locator('.reg-cell > span').filter({hasText: new RegExp('^※?' + label + '$')})).toHaveCount(1);
+  // What the public record does not carry is never shown as an empty cell.
+  await expect(sheet.locator('.reg-cell').filter({hasText: '위반건축물'})).toContainText('미제공');
+  // Looking is not saving: the server is not told which listing it is for.
+  expect(asked.length).toBeGreaterThan(0); expect(asked.filter(Boolean)).toEqual([]);
+  expect(await sheet.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  await page.screenshot({path: info.outputPath('register.png')});
+  if (!isPhone(info)) await page.setViewportSize({width: 1280, height: 1500});
+  await sheet.screenshot({path: info.outputPath('register-sheet.png')});
+  if (!isPhone(info)) await page.setViewportSize({width: 1280, height: 800});
+  await page.keyboard.press('Escape');
+  await expect(modal).not.toHaveClass(/open/); await expect(detail).toHaveAttribute('aria-hidden', 'false');
+  await page.keyboard.press('Escape'); await expect(page.locator('#unifiedDetailDrawerV8')).toHaveAttribute('aria-hidden', 'true');
+
+  // Units: 301 exists once on the lot, so it opens by itself.
+  shared = sharedBuildings(lease.address); room = '3층 301호';
+  await page.evaluate(() => Object.keys(localStorage).filter(key => /building/.test(key)).forEach(key => localStorage.removeItem(key)));
+  await press();
+  await expect(sheet.locator('h3')).toHaveText('집합건축물대장(전유부, 갑)');
+  await expect(sheet.locator('.reg-cell').filter({hasText: '호명칭'})).toContainText('301호'); await expect(modal.locator('[data-reg-building]')).toHaveValue('1');
+  await expect(sheet).toContainText('84.97'); await expect(sheet).toContainText('21.5');
+  await sheet.screenshot({path: info.outputPath('register-unit.png')});
+  await modal.locator('[data-reg-view=recap]').click();
+  await expect(sheet.locator('h3')).toHaveText('건축물대장 총괄표제부(갑)'); await expect(sheet.locator('table').first().locator('tbody tr')).toHaveCount(2);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await expect(page.locator('#unifiedDetailDrawerV8')).toHaveAttribute('aria-hidden', 'true');
+
+  // 101 exists in both buildings: nothing is guessed.
+  room = '1층 101호'; await press();
+  await expect(sheet.locator('h3')).toHaveText('집합건축물대장(표제부, 갑)');
+  await expect(modal.locator('.reg-hint')).toContainText('같은 호수가 2곳');
+  await modal.locator('[data-reg-building]').selectOption('1'); await modal.locator('[data-reg-view=rooms]').click();
+  await expect(modal.locator('.reg-rooms button')).toHaveText(['301호', '101호']);
+  await page.screenshot({path: info.outputPath('register-rooms.png')});
+  await modal.locator('.reg-rooms button', {hasText: '101호'}).click();
+  await expect(sheet.locator('.reg-cell').filter({hasText: '명칭'}).first()).toContainText('102동');
+  await expect(sheet.locator('h3')).toHaveText('집합건축물대장(전유부, 갑)');
+  expect(popups).toEqual([]); expect(errors).toEqual([]);
+});
+
 test('markers on the map carry the color of the state shown on the list', async ({page}, info) => {
   await open(page, info);
   await showMap(page, info);

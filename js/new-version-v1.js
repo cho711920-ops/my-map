@@ -159,8 +159,16 @@
   var memoReads = new Map();
   function memoLine(text) { return String(text).replace(/\s+/g, ' ').trim(); }
   function markMemo(card, row) {
-    var content = card.querySelector('.item-memo-panel:not(.editing) .item-memo-content');
-    if (!content || content.dataset.nvMemo || !row.propertyId || card.querySelector('.memo-inline-status.saving') || !global.JSDataAccessV6) return;
+    if (!card.querySelector('.memo-inline-status.saving')) readMemo(card.querySelector('.item-memo-panel:not(.editing) .item-memo-content'), row);
+  }
+  function detailMemo(body, item) {
+    if (!item || !item.propertyId) return;
+    readMemo(body.querySelector('.unified-detail-memo-v8'), item);
+    var register = document.querySelector('#unifiedDetailDrawerV8 [data-wide-action-v26="register"]');
+    if (register) register.title = '건축물대장 보기';
+  }
+  function readMemo(content, row) {
+    if (!content || content.dataset.nvMemo || !row.propertyId || !global.JSDataAccessV6) return;
     var key = global.JSAuthenticatedAccountEmail + '\n' + row.propertyId + '\n' + content.textContent, known = memoReads.get(key);
     content.dataset.nvMemo = 'read';
     if (Array.isArray(known)) { drawMemo(content, known); return; }
@@ -488,7 +496,7 @@
     [['JSListingTradeV1', 'saleOverviewHtml', 0], ['JSListingTradeV1', 'saleDetailsHtml', 0], ['JSSaleWorkbenchV1', 'detailTools', 0], ['JSWideDetailV26', 'mount', 1]].forEach(function(one) {
       var owner = global[one[0]], original = owner && owner[one[1]];
       if (!original || original.nvManaged) return;
-      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail].forEach(function(step) { step(args[0], args[1]); }); return result; };
+      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail, detailMemo].forEach(function(step) { step(args[0], args[1]); }); return result; };
       owner[one[1]].nvManaged = true;
     });
   }

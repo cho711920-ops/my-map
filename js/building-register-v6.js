@@ -1187,6 +1187,7 @@
     if (showSavedSummary || (force && state.data?.ok)) {
       state.detailsLoading = true;
       updateRefreshButton();
+      if (window.JSBuildingRegisterFormV1) render();
     } else {
       setLoading(force ? "최신 건축물대장을 다시 조회하고 있습니다" : "건축물대장을 조회하고 있습니다");
     }
@@ -1203,6 +1204,7 @@
 
       state.detailsLoading = true;
       updateRefreshButton();
+      if (window.JSBuildingRegisterFormV1) render();
       return requestRegister(false, "full", true).then(function (fullData) {
         if (requestToken !== state.requestToken) return null;
         state.detailsLoading = false;
@@ -1211,6 +1213,7 @@
         if (requestToken !== state.requestToken) return null;
         state.detailsLoading = false;
         updateRefreshButton();
+        if (window.JSBuildingRegisterFormV1) render();
         return data;
       });
     }).catch(function (error) {
@@ -1597,7 +1600,8 @@
     }
     var unit = selectedVisibleIndex >= 0 ? visibleUnits[selectedVisibleIndex].row : null;
     var listingFloor = extractListingFloor(state.item && state.item.room);
-    var parkingTotal = sumKnown([
+    var form = window.JSBuildingRegisterFormV1;
+    var parkingTotal = form ? null : sumKnown([
       building.indoorMechanicalParking,
       building.outdoorMechanicalParking,
       building.indoorSelfParking,
@@ -1625,6 +1629,26 @@
         '<strong>동일매물 원본 지번의 대장을 표시합니다.</strong>' +
         '<p><b>' + esc(requestedAddress) + '</b>은 공공 대장이 0건이라, 같은 매물 원본에 기록된 <b>' +
         esc(resolvedAddress) + '</b>의 공식 대장을 조회했습니다.</p></div>';
+    }
+
+    if (form) {
+      form.draw(body, {
+        token: state.openedV1, data: data, item: state.item, parcel: state.parcel, loading: state.detailsLoading,
+        building: building, buildings: buildings, units: visibleUnits, unit: unit, notice: parcelFallbackNotice, roomKey: roomKey,
+        redraw: render,
+        choose: function (index) {
+          var owner = buildings.findIndex(function (row) { return unitMatchesBuilding(units[index], row, buildings); });
+          if (owner >= 0 && !unitMatchesBuilding(units[index], building, buildings)) state.buildingIndex = owner;
+          state.unitIndex = index;
+          render();
+        },
+        chooseBuilding: function (index) {
+          state.buildingIndex = index;
+          state.unitIndex = -1;
+          render();
+        }
+      });
+      return;
     }
 
     var unitSelector = unitBrowserHtml(visibleUnits, unit);
@@ -1761,6 +1785,7 @@
     state.previewShown = true;
     state.exactAddress = exactAddress;
     var requestToken = ++state.requestToken;
+    state.openedV1 = requestToken;
     openModal();
     var cachedParcel = readParcelCache(item);
     if (cachedParcel) {
@@ -1895,6 +1920,11 @@
     // Only the selected lot is eligible. Never substitute a nearby or merged parcel.
     var parcel = window.JSParcelExternalLinksV1?.parseAddress(item.address);
     var address = parcel ? parcel.query : String(item.address || "").trim();
+    if (window.JSBuildingRegisterFormV1) {
+      // Read only: without an ID nothing is written back to the listing.
+      openBuildingRegisterForItemV313({ address: address, room: item.room, name: item.name, type: item.type }, !!parcel);
+      return;
+    }
     if (parcel && !eaisHandheld()) {
       // A live extension claims the action before any first-visit prompt.
       if (sendEaisAddress(address)) return;
