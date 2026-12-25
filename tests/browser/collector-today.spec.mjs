@@ -1,6 +1,8 @@
 import {test, expect} from "@playwright/test";
 import {readFile} from "node:fs/promises";
 
+// The office PC and the schedule are on Korean time; the test runner may not be.
+test.use({timezoneId: "Asia/Seoul"});
 const extensionRoot = new URL("../../edge-automation/extension/", import.meta.url);
 const now = new Date("2026-12-25T14:20:00+09:00").getTime();
 const at = text => new Date("2026-12-" + text + ":00+09:00").getTime();
