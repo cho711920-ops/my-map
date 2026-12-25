@@ -27,7 +27,7 @@ function uiFixture() {
     document: { getElementById(id) { if (!nodes.has(id)) nodes.set(id, {}); return nodes.get(id); } }
   };
   const ui = extract(read('edge-automation/extension/options.js'), [
-    'compatibleWorker', 'canQueueFailed', 'executionBlocked', 'marketForTarget', 'reportForMarket', 'escapeHtml', 'registeredTime', 'targetSummary',
+    'compatibleWorker', 'canQueueFailed', 'executionBlocked', 'marketForTarget', 'reportForMarket', 'dayReportForMarket', 'escapeHtml', 'registeredTime', 'targetSummary',
     'reportItem', 'displayCounts', 'countText', 'statusDetail', 'failureGuidance', 'reportStatus',
     'renderDiagnostics', 'renderRunSummary', 'portableTarget', 'renderTarget', 'renderSourceGroups',
     'renderTargets', 'previewRows', 'renderDeferredReview', 'currentRunStatus'

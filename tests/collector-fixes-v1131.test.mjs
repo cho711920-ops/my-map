@@ -193,3 +193,33 @@ test("saving a memo skips the heavy recount without postponing the next one", as
   await adjustOperationsDashboard(edit.env, {history: 1});
   assert.equal(edit.statements.filter(sql => /COUNT\(/.test(sql)).length, 1);
 });
+
+test("collecting one area again keeps the rest of that day's result", async () => {
+  const h = extension({now: local(24, 12, 30), startedAt: local(24, 11), statuses: ["completed", "failed"]});
+  await h.context.saveRunReport({...h.data[REPORT], active: false, finishedAt: local(24, 12)});
+  delete h.data[RUN];
+  const again = status => ({runId: "run-again", market: "lease", active: status === "running", startedAt: local(24, 12, 30), updatedAt: local(24, 12, 40),
+    items: [{key: "naver-동구", source: "naver", label: "동구", tradeType: "lease", status, counts: {}}]});
+  const day = async () => (await h.dispatch({type: "JS_AUTO_GET_STATE"})).dayReports.lease;
+  await h.context.saveRunReport(again("pending"));
+  assert.deepEqual((await day()).items.map(item => item.status), ["completed", "failed"], "not started yet: the earlier result stands");
+  await h.context.saveRunReport(again("completed"));
+  assert.deepEqual((await day()).items.map(item => item.status), ["completed", "completed"]);
+  assert.equal((await day()).startedAt, local(24, 11));
+  assert.equal((await day()).rerun, true);
+  assert.equal(h.data[REPORT].items.length, 1, "the run report itself is still exactly one run");
+  assert.equal(h.data[UPLOAD].at(-1).items.length, 1);
+  await h.context.saveRunReport({...again("completed"), runId: "run-next-day", startedAt: local(25, 11), updatedAt: local(25, 11)});
+  assert.equal((await day()).items.length, 1, "another day starts empty");
+});
+
+test("an area that failed earlier the same day can still be collected again after another retry", async () => {
+  const h = extension({now: local(24, 12, 30), startedAt: local(24, 11), statuses: ["failed", "failed"]});
+  await h.context.saveRunReport({...h.data[REPORT], active: false, finishedAt: local(24, 12)});
+  delete h.data[RUN];
+  await h.context.saveRunReport({runId: "run-again", market: "lease", active: false, startedAt: local(24, 12, 30), updatedAt: local(24, 12, 40),
+    items: [{key: "naver-동구", source: "naver", label: "동구", tradeType: "lease", status: "completed", counts: {}}]});
+  const reply = await h.dispatch({type: "JS_AUTO_RUN_SELECTED", market: "lease", keys: ["naver-서구", "naver-동구"], failedOnly: true});
+  assert.equal(reply.ok, true);
+  assert.deepEqual(h.data[RUN].targets.map(target => target.key), ["naver-서구"]);
+});

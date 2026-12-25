@@ -60,6 +60,12 @@ function reportForMarket(market) {
   return items.length ? { ...latest, items } : null;
 }
 
+// The whole day's result per area; one area collected again replaces only itself.
+function dayReportForMarket(market) {
+  const day = state.dayReports && state.dayReports[market], latest = reportForMarket(market);
+  return day && Array.isArray(day.items) && latest && day.runId === latest.runId ? day : latest;
+}
+
 function message(value) {
   document.getElementById("status").textContent = value;
 }
@@ -270,12 +276,15 @@ function targetDistrict(target) {
 function todaySummary(now = Date.now()) {
   const market = boardMarket();
   const run = state.runState && state.runState.active ? state.runState : null;
-  const report = reportForMarket(market);
+  const latest = reportForMarket(market);
+  const active = Boolean(run && latest && latest.active !== false);
+  const dayReport = dayReportForMarket(market);
+  const report = active ? latest : dayReport;
   const items = report ? report.items : [];
+  const dayItems = dayReport ? dayReport.items : [];
   const config = state.config || {};
   const targets = (config.targets || []).filter(target => marketForTarget(target) === market &&
-    (market === "sale" || target.enabled !== false || items.some(item => item.key === keyForTarget(target))));
-  const active = Boolean(run && report && report.active !== false);
+    (market === "sale" || target.enabled !== false || dayItems.some(item => item.key === keyForTarget(target))));
   const isToday = Boolean(report && report.startedAt && dayKey(report.startedAt) === dayKey(now));
   const settled = items.filter(item => ["completed", "deferred", "partial", "failed", "skipped"].includes(item.status)).length;
   const stopped = items.some(item => item.stoppedByUser);
@@ -285,6 +294,9 @@ function todaySummary(now = Date.now()) {
   const label = market === "sale" ? "매매" : "상가임대";
   const period = report && report.startedAt ? `${isToday ? "오늘" : dayText(report.startedAt)} ${clockText(report.startedAt)}` +
     (report.finishedAt ? `부터 ${dayKey(report.finishedAt) !== dayKey(report.startedAt) ? dayText(report.finishedAt) + " " : ""}${clockText(report.finishedAt)}까지` : "에 시작") : "";
+  const [hour, minute] = String(config.schedule || "11:00").split(":").map(Number);
+  const due = new Date(now).setHours(hour, minute, 0, 0);
+  const missed = targets.filter(target => !items.some(item => item.key === keyForTarget(target) && item.status !== "skipped")).length;
   let title = "", detail = "", tone = "calm";
   if (run && run.stopRequestedAt) {
     title = "수집을 멈추고 있어요"; detail = "저장 중인 매물까지만 마치고 멈춥니다."; tone = "now";
@@ -297,13 +309,11 @@ function todaySummary(now = Date.now()) {
   } else if (isToday && settled < items.length) {
     title = "오늘 수집이 중간에 멈췄어요"; detail = `${items.length}곳 중 ${settled}곳까지 확인했습니다. '지금 전체 수집'을 누르면 다시 시작합니다.`; tone = "check";
   } else if (isToday) {
-    title = stopped ? "오늘 수집을 중지했어요" : urgent.length ? `수집은 끝났고, ${retry}곳이 덜 됐어요` : "오늘 수집이 잘 끝났어요";
-    detail = period; tone = stopped ? "calm" : urgent.length ? "check" : "done";
+    title = stopped ? "오늘 수집을 중지했어요" : urgent.length ? `수집은 끝났고, ${retry}곳이 덜 됐어요` : missed ? `${label} ${targets.length}곳 중 ${targets.length - missed}곳만 수집했어요` : "오늘 수집이 잘 끝났어요";
+    detail = period + (missed && market === "lease" && config.enabled && now < due ? `. 전체 수집은 ${clockText(due)}에 시작합니다.` : ""); tone = stopped || missed && !urgent.length ? "calm" : urgent.length ? "check" : "done";
   } else if (!config.enabled) {
     title = "매일 자동수집이 꺼져 있어요"; detail = "켜려면 아래 '자동수집 시간과 설정'을 열어 주세요."; tone = "check";
   } else {
-    const [hour, minute] = String(config.schedule || "11:00").split(":").map(Number);
-    const due = new Date(now).setHours(hour, minute, 0, 0);
     // Windows starts the run within a few minutes of the set time.
     const late = now > due + 10 * 60000;
     title = late ? "오늘 수집이 아직 시작되지 않았어요" : `오늘 ${clockText(due)}에 자동으로 시작해요`;
@@ -311,14 +321,14 @@ function todaySummary(now = Date.now()) {
       : report ? "아래는 지난 수집 결과입니다." : "아직 수집한 기록이 없습니다.";
     tone = late ? "check" : "calm";
   }
-  const counts = items.map(item => ({ item, value: displayCounts(item) }));
+  const counts = dayItems.map(item => ({ item, value: displayCounts(item) }));
   const known = counts.filter(({ value }) => value.newSourceAdsReported === true && Number.isSafeInteger(value.newSourceAds));
   const judged = counts.filter(({ value }) => value.presenceTracking && !value.presenceTrackingIssue && !value.presenceScopeEstablished);
   const sum = (rows, key) => rows.reduce((total, { value }) => total + Number(value[key] || 0), 0);
-  const note = (rows) => rows.length && rows.length < items.length ? `${items.length}곳 중 ${rows.length}곳 기준` : "";
-  return { market, label, active, stopping: Boolean(run && run.stopRequestedAt), isToday, title, detail, tone, items, targets, settled, retry, problems, period,
+  const note = (rows) => rows.length && rows.length < dayItems.length ? `${dayItems.length}곳 중 ${rows.length}곳 기준` : "";
+  return { market, label, active, stopping: Boolean(run && run.stopRequestedAt), isToday, title, detail, tone, items, dayItems, rerun: Boolean(dayReport && dayReport.rerun), targets, settled, retry, problems, period,
     numbers: [
-      { label: "확인한 매물", value: items.length ? number(sum(counts, "processed")) : "기록 없음", note: "" },
+      { label: "확인한 매물", value: dayItems.length ? number(sum(counts, "processed")) : "기록 없음", note: "" },
       { label: "새로 들어온 매물", value: known.length ? number(sum(known, "newSourceAds")) : "기록 없음", note: note(known) },
       { label: "내려간 광고", value: judged.length ? number(sum(judged, "deactivated")) : "기록 없음", note: note(judged) }
     ] };
@@ -346,12 +356,12 @@ function renderToday() {
   retry.disabled = !view.retry || view.stopping || executionBlocked(view.market, "failed");
   byId("todayNumbers").innerHTML = view.numbers.map(row => `<div><dt>${row.label}</dt><dd${/\d/.test(row.value) ? "" : ' class="none"'}>${row.value}</dd>${row.note ? `<small>${row.note}</small>` : ""}</div>`).join("");
 
-  const statusOf = new Map(view.items.map(item => [item.key, item]));
+  const statusOf = new Map(view.dayItems.concat(view.active ? view.items : []).map(item => [item.key, item]));
   const cell = targets => {
     if (!targets.length) return '<td class="empty-cell"><span aria-label="등록 안 됨">–</span></td>';
     // Two registrations can share a cell; show the one that needs a look.
     const order = ["fail", "check", "now", "wait", "done"];
-    const states = targets.map(target => BOARD_STATUS[(statusOf.get(keyForTarget(target)) || { status: view.items.length && !view.active ? "skipped" : "pending" }).status] || BOARD_STATUS.pending)
+    const states = targets.map(target => BOARD_STATUS[(statusOf.get(keyForTarget(target)) || { status: view.dayItems.length && !(view.active && view.items.some(item => item.key === keyForTarget(target))) ? "skipped" : "pending" }).status] || BOARD_STATUS.pending)
       .sort((a, b) => order.indexOf(a[1]) - order.indexOf(b[1]));
     return `<td><span class="mark mark-${states[0][1]}">${states[0][0]}</span></td>`;
   };
@@ -361,7 +371,7 @@ function renderToday() {
   }).join("");
   byId("todayBoard").innerHTML = `<table><caption>${view.label} ${view.isToday || view.active ? "오늘 수집" : view.period ? "지난 수집 · " + escapeHtml(view.period) : "수집할 곳"}</caption>
     <thead><tr><td></td>${DISTRICTS.map(name => `<th scope="col">${name}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>
-    <p>공실박스는 자동으로 돌지 않습니다. 공실박스 지도에서 직접 실행해 주세요.</p>`;
+    <p>${view.rerun ? "다시 수집한 곳은 마지막 결과를 보여줍니다. " : ""}공실박스는 자동으로 돌지 않습니다. 공실박스 지도에서 직접 실행해 주세요.</p>`;
 
   const groups = new Map();
   for (const item of view.problems) {
@@ -667,7 +677,8 @@ document.getElementById("save").addEventListener("click", async () => {
 function previewRows() {
   const targets = Array.isArray(state.config.targets) ? state.config.targets.filter(target => marketForTarget(target) === runPreviewMarket).filter(target => {
     if (runPreviewMode === "selected") return selectedOnce.has(keyForTarget(target));
-    const previous = reportItem(target);
+    const source = state.runState && state.runState.active ? reportForMarket(runPreviewMarket) : dayReportForMarket(runPreviewMarket);
+    const previous = source && source.items.find(item => item.key === keyForTarget(target));
     return runPreviewMode !== "failed" || previous && ["failed", "partial"].includes(previous.status);
   }) : [];
   const body = document.getElementById("runPreviewBody");

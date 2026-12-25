@@ -35,6 +35,7 @@ const RUN_LOCK_KEY = "jsAutoCollectorRunLockV1";
 const RUN_STATE_KEY = "jsAutoCollectorRunStateV2";
 const RUN_REPORT_KEY = "jsAutoCollectorRunReportV1";
 const RUN_REPORTS_KEY = "jsAutoCollectorRunReportsByMarketV1";
+const DAY_REPORTS_KEY = "jsAutoCollectorDayReportsV1";
 const LAST_SCHEDULE_KEY = "jsAutoCollectorLastScheduleV1";
 const PENDING_SCHEDULE_KEY = "jsAutoCollectorPendingLeaseScheduleV1";
 const LAST_VERSION_RUN_KEY = "jsAutoCollectorLastVersionRunV1";
@@ -647,6 +648,30 @@ async function getRunReports() {
   return Object.fromEntries(Object.entries(reports).map(([market, report]) => [market, normalizeFinishedReport(report)]));
 }
 
+// One day's result per area for the first screen. Collecting one area again
+// replaces that area only. The run report itself stays exactly one run.
+function mergeDayReport(previous, report) {
+  const day = value => new Date(value).toLocaleDateString("sv-SE");
+  if (!previous || !Array.isArray(previous.items) || day(previous.startedAt) !== day(report.startedAt)) return report;
+  const fresh = new Map(report.items.map(item => [item.key, item]));
+  const keep = (old, item) => !item || ["pending", "skipped"].includes(item.status) ? old : item;
+  const known = new Set(previous.items.map(item => item.key));
+  return { ...report, startedAt: Math.min(previous.startedAt, report.startedAt), rerun: previous.rerun === true || previous.runId !== report.runId,
+    items: previous.items.map(item => keep(item, fresh.get(item.key))).concat(report.items.filter(item => !known.has(item.key))) };
+}
+
+async function saveDayReports(report) {
+  const days = (await chrome.storage.local.get(DAY_REPORTS_KEY))[DAY_REPORTS_KEY] || {};
+  for (const [market, scoped] of Object.entries(await reportsByMarket(report, await getConfig()))) days[market] = mergeDayReport(days[market], scoped);
+  await chrome.storage.local.set({ [DAY_REPORTS_KEY]: days });
+}
+
+async function getDayReports(runReports) {
+  const days = (await chrome.storage.local.get(DAY_REPORTS_KEY))[DAY_REPORTS_KEY] || {};
+  return Object.fromEntries(["lease", "sale"].map(market => [market,
+    days[market] && days[market].runId === runReports[market]?.runId ? normalizeFinishedReport(days[market]) : runReports[market] || null]));
+}
+
 async function saveRunReport(report) {
   if (!report) return null;
   const previous = await getRunReport();
@@ -654,6 +679,7 @@ async function saveRunReport(report) {
   const reports = await getRunReports();
   Object.assign(reports, await reportsByMarket(report, await getConfig()));
   await chrome.storage.local.set({ [RUN_REPORT_KEY]: report, [RUN_REPORTS_KEY]: reports });
+  await saveDayReports(report).catch(() => {});
   try {
     const stored = (await chrome.storage.local.get(REPORT_UPLOAD_KEY))[REPORT_UPLOAD_KEY];
     const queue = (Array.isArray(stored) ? stored : stored ? [stored] : []).filter(item => item.runId !== report.runId);
@@ -2249,8 +2275,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         getRunReport(),
         getRunReports()
       ]);
+      const dayReports = await getDayReports(runReports);
       return { ok: true, config, logs: stored[LOG_KEY] || [], runState, runReport: withFailureReasons(runReport),
         runReports: Object.fromEntries(Object.entries(runReports).map(([market, report]) => [market, withFailureReasons(report)])),
+        dayReports: Object.fromEntries(Object.entries(dayReports).map(([market, report]) => [market, withFailureReasons(report)])),
         readiness: await automationReadiness(config), reportPending: Boolean(((await chrome.storage.local.get(REPORT_UPLOAD_KEY))[REPORT_UPLOAD_KEY] || []).length),
         backgroundBuild: BACKGROUND_BUILD };
     }
@@ -2272,7 +2300,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const market = normalizeRunMarket(message.market);
       const keys = Array.isArray(message.keys) ? [...new Set(message.keys.map(String))].slice(0, 40) : [];
       if (!keys.length) return {ok: false, message: "이번에 실행할 대상을 선택해 주세요."};
-      const previous = await getRunReport(market);
+      const activeRun = await getRunState();
+      const previous = activeRun && activeRun.active ? await getRunReport(market) : (await getDayReports(await getRunReports()))[market];
       const selected = message.failedOnly ? keys.filter(key => (previous && previous.items || []).some(item => item.key === key && ["failed", "partial"].includes(item.status))) : keys;
       if (!selected.length) return {ok: false, message: "선택한 실패·부분완료 대상이 없습니다."};
       return runAll(message.failedOnly ? "manual-failed" : "manual-selected", selected, market);

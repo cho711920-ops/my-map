@@ -16,7 +16,7 @@ const report = (items, patch = {}) => ({runId: "run-today", market: "lease", act
 async function open(page, baseURL, patch = {}) {
   const lease = patch.lease === undefined ? report(targets.map(target => item(target))) : patch.lease;
   const snapshot = {ok: true, backgroundBuild: "1.1.31", config: {enabled: true, schedule: "11:00", closeTabs: true, targets, ...patch.config}, logs: [],
-    runState: patch.runState || null, runReport: lease, runReports: {lease}, readiness: {}};
+    runState: patch.runState || null, runReport: lease, runReports: {lease}, dayReports: {lease: patch.day || lease}, readiness: {}};
   await page.clock.setFixedTime(patch.now || now);
   await page.route("**/*", async route => {
     const url = new URL(route.request().url()), name = url.pathname.split("/").at(-1);
@@ -106,8 +106,8 @@ test("before, after and without a schedule the headline never claims a collectio
   await check({}, "오늘 수집이 아직 시작되지 않았어요");
   await check({config: {enabled: false, schedule: "11:00", targets}}, "매일 자동수집이 꺼져 있어요");
   const broken = report(targets.map((target, i) => item(target, i ? {status: "pending"} : {})), {finishedAt: null, active: true});
-  await check({runReport: broken, runReports: {lease: broken}}, "오늘 수집이 중간에 멈췄어요");
-  await check({runReport: null, runReports: {}, config: {enabled: true, schedule: "18:00", targets}}, "오늘 오후 6:00에 자동으로 시작해요");
+  await check({runReport: broken, runReports: {lease: broken}, dayReports: {lease: broken}}, "오늘 수집이 중간에 멈췄어요");
+  await check({runReport: null, runReports: {}, dayReports: {}, config: {enabled: true, schedule: "18:00", targets}}, "오늘 오후 6:00에 자동으로 시작해요");
   await expect(page.locator("#todayNumbers dd")).toHaveText(["기록 없음", "기록 없음", "기록 없음"]);
 });
 
@@ -128,4 +128,28 @@ test("removing a registered area and clearing the log ask first", async ({page, 
   await page.locator("#clear").click();
   await page.locator("#confirmCancel").click();
   expect(await sent(page, "JS_AUTO_CLEAR_LOGS")).toEqual([]);
+});
+
+test("after one area is collected again the whole day stays on the board", async ({page, baseURL}, info) => {
+  const items = targets.map(target => item(target));
+  Object.assign(items[8], {status: "failed", reason: "login", counts: {}});
+  const again = report([item(targets[3])], {runId: "run-again", startedAt: at("25T13:10"), finishedAt: at("25T13:20")});
+  await open(page, baseURL, {lease: again, day: report(items, {runId: "run-again", finishedAt: at("25T13:20"), rerun: true})});
+  await expect(page.locator("#todayTitle")).toHaveText("수집은 끝났고, 1곳이 덜 됐어요");
+  await expect(page.locator("#todayDetail")).toHaveText("오늘 오전 11:00부터 오후 1:20까지");
+  await expect(page.locator("#todayBoard .mark-done")).toHaveCount(9);
+  await expect(page.locator("#todayNumbers dd").first()).toHaveText("7,200");
+  await expect(page.locator("#todayBoard p")).toContainText("다시 수집한 곳은 마지막 결과를 보여줍니다.");
+  await page.screenshot({path: info.outputPath("today-again.png"), fullPage: true});
+  await page.locator("#todayRetry").click();
+  await page.locator("#runConfirmed").click();
+  await expect.poll(async () => (await sent(page, "JS_AUTO_RUN_SELECTED")).map(message => message.keys)).toEqual([["daangn-서구"]]);
+});
+
+test("collecting only one area by hand is not called a finished day", async ({page, baseURL}) => {
+  const one = report([item(targets[3])], {startedAt: at("25T09:00"), finishedAt: at("25T09:10")});
+  await open(page, baseURL, {lease: one, now: at("25T09:30")});
+  await expect(page.locator("#todayTitle")).toHaveText("상가임대 10곳 중 1곳만 수집했어요");
+  await expect(page.locator("#todayDetail")).toHaveText("오늘 오전 9:00부터 오전 9:10까지. 전체 수집은 오전 11:00에 시작합니다.");
+  await expect(page.locator("#todayRetry")).toBeDisabled();
 });
