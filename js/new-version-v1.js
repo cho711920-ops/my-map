@@ -159,7 +159,15 @@
   var memoReads = new Map();
   function memoLine(text) { return String(text).replace(/\s+/g, ' ').trim(); }
   function markMemo(card, row) {
-    if (!card.querySelector('.memo-inline-status.saving')) readMemo(card.querySelector('.item-memo-panel:not(.editing) .item-memo-content'), row);
+    if (!card.querySelector('.memo-inline-status.saving')) readMemo(card.querySelector('.item-memo-panel:not(.editing) .item-memo-content'), row, true);
+  }
+  // A line that I wrote stays in sight, even one that reads like advertising.
+  function keepMine(content, edits) {
+    var shown = content.querySelector('.source-description-clean-v140'), whole = content.querySelector('.source-description-original-v140 > div');
+    if (!shown || !whole) return;
+    var seen = memoLine(shown.textContent), mine = new Set();
+    edits.map(typedLines).forEach(function(edit) { edit.lines.forEach(function(line) { mine.add(memoLine(line)); }); });
+    whole.textContent.split('\n').forEach(function(line) { var key = memoLine(line); if (key && mine.has(key) && !seen.includes(key)) shown.append('\n' + line.trim()); });
   }
   function detailMemo(body, item) {
     if (!item || !item.propertyId) return;
@@ -203,10 +211,10 @@
       }, function() {});
     }
   }
-  function readMemo(content, row) {
+  function readMemo(content, row, inList) {
     if (!content || content.dataset.nvMemo || !row.propertyId || !global.JSDataAccessV6) return;
     content.dataset.nvMemo = 'read';
-    memoEdits(row.propertyId, content.textContent, function(edits) { if (content.isConnected) drawMemo(content, edits); }, function() { delete content.dataset.nvMemo; });
+    memoEdits(row.propertyId, content.textContent, function(edits) { if (!content.isConnected) return; if (inList) keepMine(content, edits); drawMemo(content, edits); }, function() { delete content.dataset.nvMemo; });
   }
   function memoEdits(propertyId, text, done, failed) {
     var key = global.JSAuthenticatedAccountEmail + '\n' + propertyId + '\n' + text, known = memoReads.get(key);
@@ -458,12 +466,11 @@
     primary.append(section);
 
     var description = summary.querySelector('.wide-detail-description-v35'), publicData = body.querySelector('.sale-public-review-v6');
-    var tools = part('section', 'nv-land-tools', '<button type="button" data-nv-parcel="valuemap">밸류맵 ↗</button><button type="button" data-nv-parcel="eum">토지이음 ↗</button><button type="button" data-nv-capacity>신축 규모 계산</button><button type="button" data-nv-review>매입검토 계산</button><p role="status" aria-live="polite"></p>');
+    var tools = part('section', 'nv-land-tools', '<button type="button" data-nv-parcel="valuemap">밸류맵 ↗</button><button type="button" data-nv-parcel="eum">토지이음 ↗</button><button type="button" data-nv-capacity>신축 규모 계산</button><p role="status" aria-live="polite"></p>');
     tools.setAttribute('aria-label', '토지 검토 도구');
     tools.querySelectorAll('[data-nv-parcel]').forEach(function(button) { button.addEventListener('click', function() { openParcel(button, address, tools); }); });
     tools.querySelector('[data-nv-capacity]').addEventListener('click', function() { if (!global.JSCapacityBesideV1 || !global.JSCapacityBesideV1.reveal()) global.openBuildCapacity(address); });
-    var review = body.querySelector('.sale-tools-v1 [data-sale-action="worksheet"]'), reviewed = tools.querySelector('[data-nv-review]');
-    if (review) reviewed.addEventListener('click', function() { review.click(); }); else reviewed.remove();
+    var review = body.querySelector('.sale-tools-v1 [data-sale-action="worksheet"]');
     if (description) { summary.prepend(description); description.after(tools); } else summary.prepend(tools);
     landPrice(drawer, tools, item);
     if (publicData) {

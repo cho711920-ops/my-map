@@ -310,6 +310,9 @@
     var raw = String(value == null ? "" : value);
     if (!original || original.masterFallback || !/^(?:네이버|당근|공실박스)$/.test(text(original.source))) return saleOccupancyMemoHtmlV180(raw, original);
     var result = cleanSourceDescriptionV140(raw);
+    // Loaded in the new version only.
+    var closer = typeof JSMemoCleanV1 === 'object' && JSMemoCleanV1.clean(result.text);
+    if (closer && closer.changed) result = closer;
     if (!result.changed) return saleOccupancyMemoHtmlV180(raw, original);
     return '<span class="source-description-clean-v140">' +
       (result.text.trim() ? saleOccupancyMemoHtmlV180(result.text, original) : '매물 설명은 원문에서 확인할 수 있습니다.') + '</span>' +

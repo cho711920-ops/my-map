@@ -188,6 +188,16 @@
   .bc-eum { color: var(--nv-go); }
   .bc-seg input:checked + span { background: var(--nv-go); color: #fff; }
   .bc-result { background: var(--nv-paper); }
+  .bc-compare { display: grid; gap: 10px; margin: 0 0 14px; padding: 0 0 14px; border-bottom: 1px solid var(--nv-line);
+    p { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; color: var(--nv-sub); font-size: 13px; font-weight: 500; }
+  }
+  .bc-auto { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--nv-go); font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .bc-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+    b { grid-column: 1 / -1; font-size: 13px; font-weight: 700; }
+    button { display: grid; align-content: start; justify-items: start; min-height: 74px; padding: 8px 9px; border: 1.5px solid var(--nv-edge); border-radius: 10px; background: #fff; color: var(--nv-ink); text-align: left; cursor: pointer; }
+    span, small { color: var(--nv-sub); font-size: 12px; font-weight: 500; line-height: 1.4; } strong { font-size: 16px; font-weight: 800; line-height: 1.4; }
+    button[aria-pressed="true"] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; } button[aria-pressed="true"] :is(span, small) { color: #d5e7df; }
+  }
 }
 
 /* ---------- Building record ---------- */

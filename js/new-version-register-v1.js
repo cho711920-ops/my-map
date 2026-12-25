@@ -1,4 +1,4 @@
-﻿/* Building register laid out like the government form (/new). The records come
+/* Building register laid out like the government form (/new). The records come
  * from building-register-v6.js unchanged; this only draws them. Cells the
  * public record does not carry say so, so an empty cell is never read as "none".
  */
@@ -66,7 +66,8 @@
   }
   function waiting(ctx, key, none) {
     if (ctx.loading) return '불러오고 있습니다…';
-    if (ctx.data.partial || (ctx.data.endpointErrors || []).some(function(one) { return one.endpoint === key; })) return '불러오지 못했습니다. 아래 최신조회를 눌러 주세요.';
+    var errors = ctx.data.endpointErrors || [];
+    if (errors.length ? errors.some(function(one) { return one.endpoint === key; }) : ctx.data.partial) return '불러오지 못했습니다. 아래 최신조회를 눌러 주세요.';
     return none;
   }
   function titlePage(ctx) {

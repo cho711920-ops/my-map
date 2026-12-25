@@ -61,7 +61,7 @@ function snapshot(page) {
 test('More → capacity loads on demand, looks up official parcels and preserves the background',async({page,isMobile}, info) => {
   const {files,reads,writes,errors} = await setup(page);
   const assets = index.split('<template id="jsAuthenticatedBodyAssets">')[1].split('</template>')[0];
-  expect(assets.match(/<script[^>]*build-capacity[^>]*>/g)).toEqual(['<script src="js/build-capacity-entry.js?v=3">']);
+  expect(assets.match(/<script[^>]*build-capacity[^>]*>/g)).toEqual(['<script src="js/build-capacity-entry.js?v=4">']);
   expect(files).toEqual(['/js/build-capacity-entry.js']);
   expect(reads).toEqual([]);
   await page.evaluate(address => {

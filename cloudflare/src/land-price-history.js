@@ -1,4 +1,4 @@
-import {parseEumLandHtml,validateParcelPnu} from './sale-parcel-facts.js';
+import {isEumPageOf,parseEumLandHtml,validateParcelPnu} from './sale-parcel-facts.js';
 
 const EUM='https://www.eum.go.kr',TTL=6*3600000,pending=new WeakMap();
 const message='연도별 공시지가를 확인하지 못했습니다. 잠시 후 다시 조회하거나 토지이음 원문을 확인해 주세요.';
@@ -40,10 +40,14 @@ async function load(env,pnu){
     if(cached?.ok&&cached.pnu===pnu&&Array.isArray(cached.records)&&cached.records.length&&age>=0&&age<TTL)return {...cached,cached:true};
   }catch(_) {}}
   const sourcePage=EUM+'/web/ar/lu/luLandDet.jsp?selGbn=umd&isNoScr=script&mode=search&pnu='+pnu;
-  const base=await read(sourcePage),parcel=parseEumLandHtml(base.text,pnu),cookie=publicSession(base.response.headers);
+  const base=await read(sourcePage),cookie=publicSession(base.response.headers);
+  // The yearly prices come from their own request, so they stay available while
+  // the page of the very same parcel comes without its address and area.
+  if(!isEumPageOf(base.text,pnu))throw unavailable();
+  let address='';try{address=parseEumLandHtml(base.text,pnu).address;}catch(_) {}
   const history=await read(EUM+'/web/ar/lu/luLandDetYearAjax.jsp?pnu='+pnu,{cookie,referer:sourcePage,'X-Requested-With':'XMLHttpRequest'});
   const records=parseLandPriceHistory(history.text);
-  const result={ok:true,action:'saleLandPriceHistory',pnu,address:parcel.address,records,source:'토지이음 공개 열람 · 연도별 개별공시지가',sourcePage,
+  const result={ok:true,action:'saleLandPriceHistory',pnu,address,records,source:'토지이음 공개 열람 · 연도별 개별공시지가',sourcePage,
     fetchedAt:new Date().toISOString(),cached:false,regionalAverages:{available:false,message:'동·구 평균은 검증된 집계 자료가 아직 연결되지 않았습니다.'}};
   if(env.MEDIA){try{await env.MEDIA.put(key,JSON.stringify(result),{httpMetadata:{contentType:'application/json'}});}catch(_) {}}
   return result;

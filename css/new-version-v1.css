@@ -411,8 +411,8 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   .unified-detail-utility-actions-v8 { --nv-clip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.700 4.700L9.300 17a1.700 1.700 0 0 1-2.400-2.400L14.500 7'/%3E%3C/svg%3E"); }
   .building-more-v183 .sale-fact-group-v2 > dt { display: none; }
   .building-areas-v183 { padding-bottom: 14px; }
-  .unified-detail-summary-v8 > .building-parcel-links-v183 { padding-bottom: 0; }
-  .unified-detail-summary-v8 > .building-calculator-entry-v199 { padding: 8px 0 14px; border-top: 0; }
+  .unified-detail-summary-v8 > .building-parcel-links-v183 { padding-bottom: 14px; }
+  .unified-detail-summary-v8 > .building-calculator-entry-v199 { padding: 0 0 14px; border-top: 0; }
   .unified-detail-memo-v8 { margin: 6px 0 0; padding: 0; border: 0; background: none; color: var(--nv-ink); font: 500 15px/1.65 var(--js-app-font); }
 .unified-detail-summary-v8 summary { color: var(--nv-ink); font: 700 14px/1.6 var(--js-app-font); cursor: pointer; }
 :is(.wide-detail-primary-v26, .unified-detail-summary-v8) button:not(.unified-detail-source-link-v827) { min-height: 40px; padding: 0 14px; border: 1.5px solid var(--nv-edge); border-radius: 20px; background: #fff; color: var(--nv-ink); box-shadow: none; font: 700 14px/1.2 var(--js-app-font); }
@@ -464,6 +464,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   .lease-filter-tools-v308 > button { box-shadow: 0 1px 4px rgb(20 61 52 / .22); }
   .lease-filter-tools-v308 > button[data-lease-open="all"]:not(.is-applied, [aria-expanded="true"]) { background: #fff; box-shadow: inset 0 0 0 1.5px var(--nv-go), 0 1px 4px rgb(20 61 52 / .22); }
   .lease-filter-tools-v308 > [data-lease-reset] { background: #fff; }
+  .map-site-panel-v313 { z-index: 9800; }
   #jsPhoneMapListV2 { border: 0; border-radius: 24px; background: var(--nv-go); color: #fff; box-shadow: 0 4px 14px rgb(20 61 52 / .3); }
 
   #listToolbar { border-bottom: 1px solid var(--nv-line); background: #fff; }
@@ -577,6 +578,11 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   .sale-public-panel-v6 > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 0; border: 0; background: none; }
   .sale-public-panel-v6 > header h3 { margin: 0; color: var(--nv-ink); font: 800 16px/1.4 var(--js-app-font); }
 }
+#unifiedDetailDrawerV8[data-nv-land] .sale-public-review-v6 [data-sale-section="transactions"] { display: none; }
+/* On a computer both calculators open beside the detail by themselves. */
+:root:not(.js-phone-app-v2):not(.js-mobile-app-v1) #unifiedDetailDrawerV8 :is(.nv-land-tools [data-nv-capacity], .building-calculator-entry-v199) { display: none; }
+/* A building shows its photo over the whole width, with the price below it. */
+#unifiedDetailDrawerV8[data-building-compact-v183][data-wide-layout-v26="stack"] .wide-detail-layout-v26 { grid-template-columns: minmax(0, 1fr); gap: 0; }
 .nv-land-more > :not(summary) { margin: 10px 0 0; }
 /* The graph under the memo already says it. */
 .nv-land-price ~ .sale-public-review-v6 .land-price-history-v39 { display: none; }
@@ -706,6 +712,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #nvPurchase td { color: var(--nv-ink); font-weight: 600; text-align: right; }
 #nvPurchase .nv-buy-sum > :is(th, td) { padding-bottom: 12px; border-top: 1.5px solid var(--nv-ink); color: var(--nv-ink); font-weight: 800; }
 #nvPurchase button[hidden] { display: none; }
+#nvPurchase [data-buy-act="findShare"] { margin-top: 6px; }
 #nvPurchase .nv-buy-compare { padding-top: 24px; }
 #nvPurchase [data-buy-answer] { margin: 0; font: 800 16px/1.35 var(--js-app-font); }
 #nvPurchase [data-buy-answer][data-tone=""] { color: var(--nv-sub); font-size: 13px; font-weight: 500; line-height: 40px; }

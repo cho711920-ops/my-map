@@ -5,6 +5,9 @@ const API_BASE = "https://apis.data.go.kr/1613000/BldRgstHubService";
 const CACHE_REVALIDATE_MS = 7 * 24 * 60 * 60 * 1000;
 const CACHE_RETRY_MS = 15 * 60 * 1000;
 const registerRefreshStates = new WeakMap();
+const ENDPOINT_RETRY_MS = [500, 1500];
+const PARTS_KEEP_MS = 2 * 60 * 1000;
+const registerParts = new WeakMap();
 const ENDPOINTS = {
   title: ["getBrTitleInfo", "건축물 표제부"],
   recap: ["getBrRecapTitleInfo", "건축물 총괄표제부"],
@@ -415,7 +418,37 @@ async function getBuildingRegisterForParcel(env, query, parcel, mode) {
     }
   }
   const requested = mode === "summary" ? ["title", "recap"] : Object.keys(ENDPOINTS);
-  const settled = await Promise.allSettled(requested.map((name) => fetchEndpoint(env, name, parcel)));
+  // One busy endpoint must not cost the other five. What did arrive is kept for
+  // a moment, and only the missing endpoints are asked again. When nothing at
+  // all answers, the service is down and is not asked again here.
+  const partsOwner = env.DB || env;
+  let partsByParcel = registerParts.get(partsOwner);
+  if (!partsByParcel) { partsByParcel = new Map(); registerParts.set(partsOwner, partsByParcel); }
+  const saved = partsByParcel.get(key);
+  const parts = saved && Date.now() - saved.at < PARTS_KEEP_MS ? saved.parts : new Map();
+  const whole = (entry) => entry?.status === "fulfilled" && !entry.value.pageErrors?.length;
+  const answers = new Map(requested.filter((name) => parts.has(name)).map((name) => [name, { status: "fulfilled", value: parts.get(name) }]));
+  const ask = async () => {
+    const missing = requested.filter((name) => !whole(answers.get(name)));
+    const settledParts = await Promise.allSettled(missing.map((name) => fetchEndpoint(env, name, parcel)));
+    settledParts.forEach((entry, index) => {
+      if (entry.status === "fulfilled" || answers.get(missing[index])?.status !== "fulfilled") answers.set(missing[index], entry);
+    });
+  };
+  await ask();
+  for (const wait of ENDPOINT_RETRY_MS) {
+    const entries = requested.map((name) => answers.get(name));
+    if (entries.every(whole) || !entries.some(whole)) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    await ask();
+  }
+  const settled = requested.map((name) => answers.get(name));
+  if (settled.every(whole)) partsByParcel.delete(key);
+  else if (settled.some(whole)) {
+    if (partsByParcel.size >= 50) partsByParcel.delete(partsByParcel.keys().next().value);
+    requested.forEach((name) => { if (whole(answers.get(name))) parts.set(name, answers.get(name).value); });
+    partsByParcel.set(key, { at: saved && parts === saved.parts ? saved.at : Date.now(), parts });
+  }
   const map = {};
   const endpointErrors = [];
   settled.forEach((entry, index) => {

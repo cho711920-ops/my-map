@@ -58,19 +58,20 @@
       houseRate: Math.round((rate + (level ? 0.4 : plain / 10) + (who.big ? [0.2, 0.6, 1][level] : 0)) * 100) / 100, shopRate: young ? 9.4 : 4.6};
   }
   // The part of a building that is homes, from the floors of its register.
+  var HOME = /주택|다가구|다세대|아파트|연립|기숙사/;
   function homeShare(floors) {
     var home = 0, other = 0;
     floors.forEach(function(floor) {
       var use = clean(floor.mainUse) + ' ' + clean(floor.otherUse), size = Number(floor.area) || 0;
-      if (/주택|다가구|다세대|아파트|연립|기숙사/.test(use)) home += size; else if (!/주차|계단|기계|전기|승강기|물탱크|옥탑/.test(use + ' ' + clean(floor.floorName))) other += size;
+      if (HOME.test(use)) home += size; else if (!/주차|계단|기계|전기|승강기|물탱크|옥탑/.test(use + ' ' + clean(floor.floorName))) other += size;
     });
     return home > 0 && other > 0 ? Math.round(home / (home + other) * 1000) / 10 : null;
   }
   function review(input) {
-    var price = input.price, loan = input.loan || 0, tax = (price || 0) * (input.taxRate || 0) / 100, cost = tax + (input.extra || 0);
-    var interest = loan * (input.rate || 0) / 1200, own = price == null ? null : price + cost - (input.deposit || 0), need = own == null ? null : own - loan;
-    var empty = (input.rent || 0) * Math.min(100, input.vacancy || 0) / 100, before = (input.rent || 0) - empty - (input.expense || 0), net = before - interest;
-    return {tax: tax, cost: cost, interest: interest, empty: empty, need: need, net: net, yield: need > 0 ? net * 12 / need * 100 : null, plain: own > 0 ? before * 12 / own * 100 : null,
+    var price = input.price, loan = input.loan || 0, tax = (price || 0) * (input.taxRate || 0) / 100;
+    var interest = loan * (input.rate || 0) / 1200, own = price == null ? null : price + tax - (input.deposit || 0), need = own == null ? null : own - loan;
+    var empty = (input.rent || 0) * Math.min(100, input.vacancy || 0) / 100, before = (input.rent || 0) - empty, net = before - interest;
+    return {tax: tax, interest: interest, empty: empty, need: need, net: net, yield: need > 0 ? net * 12 / need * 100 : null, plain: own > 0 ? before * 12 / own * 100 : null,
       cover: interest > 0 ? ((input.rent || 0) - empty) / interest : null, share: price > 0 ? loan / price * 100 : null, left: need == null || input.funds == null ? null : input.funds - need};
   }
   global.JSPurchaseReviewV1 = {amount: amount, won: won, totals: totals, regionOf: regionOf, acquisitionTax: acquisitionTax, homeShare: homeShare, review: review};
@@ -100,14 +101,15 @@
   // The building, then the customer of this visit, then what was chosen here.
   function taxCase() {
     var buyer = null; try { buyer = JSON.parse(remembered('sessionStorage', 'nv-purchase-buyer')); } catch (_) { buyer = null; }
-    return Object.assign({kind: kindOf(), share: draft().share, homes: 1, zone: regionOf(item.address).zone}, buyer, draft().own.taxCase);
+    var who = Object.assign({kind: kindOf(), homes: 1, zone: regionOf(item.address).zone}, buyer, draft().own.taxCase);
+    who.share = who.share || draft().share; return who;
   }
   function values() {
     var state = draft(), ad = listed(), own = state.own, who = taxCase();
     function pick(name, fallback) { return Object.hasOwn(own, name) ? own[name] : fallback; }
     var price = pick('price', ad.price), tax = acquisitionTax(price, who);
     return {ad: ad, who: who, tax: tax, share: who.share, price: price, loan: pick('loan', ad.loan), rate: pick('rate', amount(remembered('localStorage', 'nv-purchase-rate'))), deposit: pick('deposit', ad.deposit), rent: pick('rent', ad.rent),
-      vacancy: pick('vacancy', null), taxRate: pick('taxRate', tax && tax.total / price * 100), extra: pick('extra', null), expense: pick('expense', null), funds: amount(remembered('sessionStorage', 'nv-purchase-funds'))};
+      vacancy: pick('vacancy', null), taxRate: pick('taxRate', tax && tax.total / price * 100), funds: amount(remembered('sessionStorage', 'nv-purchase-funds'))};
   }
   function choice(name, text, options) {
     return '<div class="nv-buy-choice" data-tax-row="' + name + '" role="group" aria-label="' + text + '"><span>' + text + '</span><div>' + options.map(function(one) { return '<button type="button" data-buy-act="tax" data-tax="' + name + '" data-value="' + one[0] + '">' + one[1] + '</button>'; }).join('') + '</div></div>';
@@ -116,7 +118,7 @@
   function taxHtml() {
     return '<div class="nv-buy-tax"><button type="button" data-buy-act="taxOpen" aria-expanded="false" aria-controls="nvPurchaseTax"><span>취득세</span><b data-buy-out="tax"></b><small data-buy-basis></small></button><div id="nvPurchaseTax" hidden>' +
       choice('kind', '건물', [['shop', '상가·건물'], ['mixed', '상가주택'], ['home', '주택']]) + choice('company', '사는 사람', [['', '개인'], ['1', '법인']]) + choice('homes', '이 건물까지 주택 수', [['1', '1채'], ['2', '2채'], ['3', '3채'], ['4', '4채 이상']]) +
-      '<div data-tax-row="share">' + field('share', '건물에서 주택 부분', '%', '예: 60') + '</div><div class="nv-buy-checks">' + check('zone', '조정대상지역') + check('moving', '이사하면서 3년 안에 전 집을 팝니다') + check('young', '과밀억제권역, 설립 5년 안 된 법인') + check('cheap', '주택 공시가격이 <span data-tax-low></span>원 이하') + check('big', '한 가구 전용면적이 85㎡ 초과') + check('first', '생애 처음 사는 집') + '</div>' +
+      '<div data-tax-row="share">' + field('share', '건물에서 주택 부분', '%', '예: 60') + '<button type="button" data-buy-act="findShare">대장에서 다시 찾기</button></div><div class="nv-buy-checks">' + check('zone', '조정대상지역') + check('moving', '이사하면서 3년 안에 전 집을 팝니다') + check('young', '과밀억제권역, 설립 5년 안 된 법인') + check('cheap', '주택 공시가격이 <span data-tax-low></span>원 이하') + check('big', '한 가구 전용면적이 85㎡ 초과') + check('first', '생애 처음 사는 집') + '</div>' +
       '<table><tbody data-tax-lines></tbody></table>' + field('taxRate', '세율 직접 입력', '%') + '<p class="nv-buy-help" data-tax-help></p></div></div>';
   }
 
@@ -128,11 +130,11 @@
     panel.innerHTML = '<header><div><h2>매입검토</h2><p data-buy-address></p></div><button type="button" data-buy-act="save">저장</button><button type="button" data-buy-act="close" aria-label="계산기 접기">×</button></header>' +
       '<section class="nv-buy-answer" aria-live="polite"><p class="nv-buy-title">실제 순수익률</p><p class="nv-buy-yield"><strong data-buy-out="yield"></strong><span data-buy-out="plain"></span></p>' +
       '<dl><div><dt>월 순수입</dt><dd data-buy-out="net"></dd></div><div><dt>실투자금</dt><dd data-buy-out="need"></dd></div><div><dt>월 이자</dt><dd data-buy-out="interest"></dd></div></dl><small data-buy-warning></small></section>' +
-      '<div class="nv-buy-body"><h3>매매가 · 임대</h3><div class="nv-buy-grid">' + field('price', '매매가', '만원') + field('deposit', '보증금 합계', '만원') + field('rent', '월세 합계', '만원') + field('vacancy', '공실률', '%', '0') + '</div>' +
+      '<div class="nv-buy-body"><h3>손님 자금과 비교</h3><div class="nv-buy-grid">' + field('funds', '손님 자금', '만원', '예: 3억') + '<div class="nv-buy-compare"><p data-buy-answer aria-live="polite"></p><button type="button" data-buy-act="borrow" hidden>부족한 만큼 대출 늘리기</button></div></div><h3>매매가 · 임대</h3><div class="nv-buy-grid">' + field('price', '매매가', '만원') + field('deposit', '보증금 합계', '만원') + field('rent', '월세 합계', '만원') + field('vacancy', '공실률', '%', '0') + '</div>' +
       '<h3>대출</h3><div class="nv-buy-grid">' + field('loan', '대출금', '만원') + field('rate', '금리', '연 %', '예: 4.5') + '</div><div class="nv-buy-row" role="group" aria-label="매매가에서 대출 비율">' + [40, 50, 60, 70].map(function(share) { return '<button type="button" data-buy-act="share" data-share="' + share + '">' + share + '%</button>'; }).join('') + '</div>' +
-      '<h3>드는 비용</h3>' + taxHtml() + '<div class="nv-buy-grid">' + field('extra', '등기 · 수리비', '만원', '0') + field('expense', '월 운영비', '만원', '0') + '</div>' +
-      '<details><summary>계산 내역</summary><table><tbody data-buy-lines></tbody></table></details>' +
-      '<h3>손님 자금과 비교</h3><div class="nv-buy-grid">' + field('funds', '손님 자금', '만원', '예: 3억') + '<div class="nv-buy-compare"><p data-buy-answer aria-live="polite"></p><button type="button" data-buy-act="borrow" hidden>부족한 만큼 대출 늘리기</button></div></div></div>' +
+      '<h3>드는 비용</h3>' + taxHtml() +
+      '<details open><summary>계산 내역</summary><table><tbody data-buy-lines></tbody></table></details>' +
+      '</div>' +
       '<footer><span data-buy-status role="status"></span><button type="button" data-buy-act="apply">매물에 반영</button></footer><dialog id="nvPurchaseApply" aria-labelledby="nvPurchaseApplyTitle"></dialog>';
     tab = document.createElement('button'); tab.id = 'nvPurchaseTab'; tab.type = 'button'; tab.hidden = true; tab.dataset.buyAct = 'open'; tab.textContent = '매입검토';
     document.body.append(panel, tab);
@@ -156,14 +158,14 @@
     var known = now.rent != null && !(now.loan > 0 && now.rate == null);
     function line(name, value, sign) { return value ? '<tr><th>' + name + '</th><td>' + sign + won(value) + '</td></tr>' : ''; }
     function sum(name, value) { return '<tr class="nv-buy-sum"><th>' + name + '</th><td>' + value + '</td></tr>'; }
-    out('[data-buy-lines]').innerHTML = line('월세 합계', now.rent, '') + line('공실', result.empty, '- ') + line('대출 이자', result.interest, '- ') + line('월 운영비', now.expense, '- ') + sum('월 순수입', known ? won(result.net) : '-') +
-      line('매매가', now.price, '') + line('취득세', result.tax, '+ ') + line('등기 · 수리비', now.extra, '+ ') + line('보증금 합계', now.deposit, '- ') + line('대출금', now.loan, '- ') + sum('실투자금', won(result.need)) +
+    out('[data-buy-lines]').innerHTML = line('월세 합계', now.rent, '') + line('공실', result.empty, '- ') + line('대출 이자', result.interest, '- ') + sum('월 순수입', known ? won(result.net) : '-') +
+      line('매매가', now.price, '') + line('취득세', result.tax, '+ ') + line('보증금 합계', now.deposit, '- ') + line('대출금', now.loan, '- ') + sum('실투자금', won(result.need)) +
       (known && result.yield != null ? sum('월 순수입 × 12 ÷ 실투자금', percent(result.yield)) : '');
   }
   function drawTax(now, result) {
     var who = now.who, tax = now.tax, region = regionOf(item.address), shop = who.kind === 'shop', typed = Object.hasOwn(draft().own, 'taxRate'), noShare = who.kind === 'mixed' && !who.share, notes = [];
     out('[data-buy-out=tax]').textContent = result.tax ? won(result.tax) : '-';
-    out('[data-buy-basis]').textContent = typed ? '직접 넣은 ' + percent(now.taxRate || 0) : noShare ? '주택 부분을 고르면 정확해집니다' : (shop ? '상가·건물' : who.company ? '법인' : '주택 ' + who.homes + '채' + (who.homes > 3 ? ' 이상' : '')) + (tax ? ', ' + (who.kind === 'mixed' ? '주택 ' + percent(tax.houseRate) + ' 상가 ' + percent(tax.shopRate) : percent(shop ? tax.shopRate : tax.houseRate)) : '');
+    out('[data-buy-basis]').textContent = typed ? '직접 넣은 ' + percent(now.taxRate || 0) : noShare ? (draft().sharing ? '건축물대장에서 주택 비율을 찾는 중' : '주택 비율이 필요합니다') : (shop ? '상가·건물' : who.company ? '법인' : '주택 ' + who.homes + '채' + (who.homes > 3 ? ' 이상' : '')) + (tax ? ', ' + (who.kind === 'mixed' ? '주택 ' + percent(tax.houseRate) + ' 상가 ' + percent(tax.shopRate) : percent(shop ? tax.shopRate : tax.houseRate)) : '');
     var strict = !!who.zone && who.homes === 2, rows = {company: !shop || region.metro, zone: !shop && region.metro, moving: !shop && !who.company && strict, young: region.metro && !!who.company && who.kind !== 'home', homes: !shop && !who.company, share: who.kind === 'mixed', cheap: !shop && (who.company || who.homes > 2 || strict), big: !shop, first: !shop && !who.company && who.homes < 2};
     panel.querySelectorAll('[data-tax-row]').forEach(function(row) { var name = row.dataset.taxRow; if (name !== 'kind') row.hidden = !rows[name]; });
     panel.querySelectorAll('[data-tax]').forEach(function(button) { button.setAttribute('aria-pressed', String(String(who[button.dataset.tax] || '') === button.dataset.value)); });
@@ -173,7 +175,8 @@
     out('[data-tax-lines]').innerHTML = !tax || typed ? '' : line('취득세', tax.main, '') + line('지방교육세', tax.education, '+ ') + line('농어촌특별세', tax.rural, '+ ') + line('생애최초 감면', tax.relief, '- ') + '<tr class="nv-buy-sum"><th>합계</th><td>' + won(tax.total) + '</td></tr>';
     if (typed) notes.push('직접 넣은 세율로 계산합니다. 칸을 비우면 자동 계산으로 돌아갑니다.');
     if (shop) notes.push((region.metro ? '' : '개인과 법인의 세율이 같습니다. ') + '유흥주점이 있으면 그 부분은 더 높습니다.');
-    if (draft().sharing) notes.push('건축물대장에서 주택과 상가가 함께 있는지 찾는 중입니다.');
+    out('[data-buy-act=findShare]').hidden = draft().told !== 'failed' || !!who.share;
+    if (draft().sharing && who.kind !== 'mixed') notes.push('건축물대장에서 주택과 상가가 함께 있는지 찾는 중입니다.');
     else if (who.kind === 'mixed') notes.push(draft().share && who.share === draft().share ? '건축물대장에 주택과 상가가 함께 있어 층별 면적으로 나눴습니다. 실제 신고는 시가표준액 비율로 나눕니다.' : '주택 부분은 시가표준액 비율이며, 모르면 면적 비율로 어림해 주세요.');
     if (!shop && who.homes > 1 && !who.company) notes.push('같은 세대의 분양권과 주거용 오피스텔도 주택 수에 들어갑니다.');
     if (rows.cheap) notes.push('재개발·재건축 구역 안의 집은 공시가격이 낮아도 중과됩니다.');
@@ -181,15 +184,27 @@
     notes.push('주소에 맞춰 ' + region.name + ' 기준으로 계산했습니다' + (region.zone && !shop ? ' (조정대상지역)' : '') + '. 2026년 12월 법령이며, 계약 전에 구청에서 확인해 주세요.');
     out('[data-tax-help]').textContent = notes.join(' ');
   }
-  // Reads the floors once, when the tax is looked at, for homes above shops.
+  // Reads the floors of the register when the tax is looked at, for homes above
+  // shops. A register asked for the first time can take as long as its own window
+  // allows; a failure is tried once more by itself and can be asked for again.
   function findShare() {
-    var state = draft(), name = key, links = global.JSParcelExternalLinksV1, chosen = state.own.taxCase && state.own.taxCase.kind;
-    if (state.asked || chosen && chosen !== 'mixed' || taxCase().share || !links) return;
-    state.asked = state.sharing = true;
-    Promise.resolve(links.resolve(item.address)).then(function(parcel) {
-      var pnu = parcel.pnu, query = new URLSearchParams({action: 'buildingRegister', mode: 'full', sigunguCd: pnu.slice(0, 5), bjdongCd: pnu.slice(5, 10), platGbCd: pnu[10] === '2' ? '1' : '0', bun: pnu.slice(11, 15), ji: pnu.slice(15), address: parcel.address});
-      return global.fetch('/api/data?' + query, {credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(30000)}).then(function(response) { return response.json(); });
-    }).then(function(data) { state.share = homeShare((data.buildings || []).reduce(function(all, one) { return all.concat(one.floors || []); }, [])); }).catch(function() {}).then(function() { state.sharing = false; if (name === key) redraw(); });
+    var state = draft(), name = key, address = item.address, links = global.JSParcelExternalLinksV1, chosen = state.own.taxCase && state.own.taxCase.kind;
+    if (state.sharing || state.told && state.told !== 'failed' || chosen && chosen !== 'mixed' || taxCase().share || !links) return;
+    state.sharing = true; state.told = '';
+    function read() {
+      return Promise.resolve(links.resolve(address)).then(function(parcel) {
+        var pnu = parcel.pnu, query = new URLSearchParams({action: 'buildingRegister', mode: 'full', sigunguCd: pnu.slice(0, 5), bjdongCd: pnu.slice(5, 10), platGbCd: pnu[10] === '2' ? '1' : '0', bun: pnu.slice(11, 15), ji: pnu.slice(15), address: parcel.address});
+        return global.fetch('/api/data?' + query, {credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(120000)});
+      }).then(function(response) { return response.json(); }).then(function(data) {
+        var floors = (data.buildings || []).reduce(function(all, one) { return all.concat(one.floors || []); }, []);
+        if (!data.ok || !floors.length && (data.endpointErrors || []).length) throw Error('register');
+        return floors;
+      });
+    }
+    read().catch(function() { return new Promise(function(done) { global.setTimeout(done, 1500); }).then(read); }).then(function(floors) {
+      state.share = homeShare(floors);
+      state.told = state.share ? 'found' : !floors.length ? 'empty' : floors.some(function(floor) { return HOME.test(clean(floor.mainUse) + ' ' + clean(floor.otherUse)); }) ? 'home' : 'shop';
+    }).catch(function() { state.told = 'failed'; }).then(function() { state.sharing = false; if (name === key) redraw(); });
   }
   function drawResult() {
     var state = draft(), now = values(), result = review(now), answer = out('[data-buy-answer]'), warnings = [], noRate = now.loan > 0 && now.rate == null;
@@ -201,13 +216,13 @@
     out('[data-buy-out=need]').textContent = won(result.need); out('[data-buy-out=interest]').textContent = noRate ? '금리 필요' : won(result.interest);
     if (now.deposit == null) warnings.push('보증금 합계가 없어 뺀 계산입니다.');
     if (result.need != null && result.need <= 0) warnings.push('보증금과 대출이 매매가보다 많습니다.');
-    if (!wanted && result.net < 0) warnings.push('월세로 이자와 운영비를 다 내지 못합니다.');
+    if (!wanted && result.net < 0) warnings.push('월세로 이자를 다 내지 못합니다.');
     out('[data-buy-warning]').textContent = warnings.join(' ');
     answer.dataset.tone = result.left == null ? '' : result.left >= 0 ? 'enough' : 'short';
     answer.textContent = result.left == null ? '넣으면 바로 비교합니다' : result.left >= 0 ? (result.left ? won(result.left) + ' 남아요' : '자금이 딱 맞아요') : won(-result.left) + ' 부족해요';
     out('[data-buy-act=borrow]').hidden = !(result.left < 0);
     drawTax(now, result);
-    var big = {price: now.price, deposit: now.deposit, funds: now.funds, extra: now.extra}, told = {share: '', taxRate: '', vacancy: result.empty ? '월 ' + won(result.empty) + ' 뺌' : '',
+    var big = {price: now.price, deposit: now.deposit, funds: now.funds}, told = {share: now.share && now.share === state.share ? '건축물대장 층별 면적으로 계산' : now.share ? '직접 넣은 비율' : state.sharing ? '건축물대장에서 찾는 중입니다. 처음 보는 건물은 1분쯤 걸립니다.' : {home: '건축물대장에는 주택만 있습니다', shop: '건축물대장에는 상가만 있습니다', empty: '건축물대장에 층별 면적이 없습니다', failed: '건축물대장을 받지 못했습니다'}[state.told] || '', taxRate: '', vacancy: result.empty ? '월 ' + won(result.empty) + ' 뺌' : '',
       loan: now.loan ? (now.loan >= 10000 ? won(now.loan) + ', ' : '') + '매매가의 ' + (result.share == null ? '-' : Math.round(result.share) + '%') : '', rate: result.cover != null && now.rent != null ? '월세가 이자의 ' + result.cover.toLocaleString('ko-KR', {maximumFractionDigits: 1}) + '배' : ''};
     panel.querySelectorAll('[data-buy-note]').forEach(function(note) { var name = note.dataset.buyNote; note.textContent = told[name] != null ? told[name] : big[name] >= 10000 ? won(big[name]) : ''; });
     panel.querySelectorAll('[data-share]').forEach(function(button) { button.disabled = !now.price; button.setAttribute('aria-pressed', String(!!now.price && now.loan === Math.round(now.price * button.dataset.share / 100))); });
@@ -271,6 +286,7 @@
   }
   function lend(loan) { var state = draft(); state.own.loan = loan; state.borrowed = true; changed(state); redraw(); }
   var acts = {
+    findShare: function() { findShare(); drawResult(); },
     open: function() { show(true); },
     // Closed for this building only: the next one opens with it again.
     close: function() { show(false); tab.focus({preventScroll: true}); },

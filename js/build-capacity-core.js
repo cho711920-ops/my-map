@@ -177,7 +177,23 @@
     return { ok: true, landArea: land, limits: { bcr, far, buildingArea: land * bcr, totalArea: farArea }, sunApplied: sun, ordinance, revised, warnings };
   }
 
-  global.JSBuildCapacityCore = Object.freeze({ calculate, zones: Object.keys(ZONES), uses: Object.keys(USES),
+  // 땅에 맞는 용도와 주차 방식을 비교한다. 주거지역은 다가구주택도 함께 본다.
+  // 지하·기계식 주차는 공사비가 커서 비교에만 넣고 저절로 고르지는 않는다.
+  function compare(raw, fixed = {}) {
+    const zone = Object.hasOwn(ZONES, raw.zone) ? ZONES[raw.zone] : null;
+    const uses = [DEFAULTS.use, ...(zone && ["주거", "준주거"].includes(zone[2]) ? ["다가구주택"] : [])];
+    if (fixed.use && !uses.includes(fixed.use)) uses.splice(0, uses.length, fixed.use);
+    const options = uses.flatMap(use => Object.values(PARKING).map(park => {
+      const result = calculate({ ...raw, use, park });
+      return { use, park, costly: park === PARKING.underground, floorCount: result.ok ? result.ordinance.floorCount : 0, totalArea: result.ok ? result.ordinance.totalArea : 0 };
+    }));
+    const open = options.filter(one => (!fixed.use || one.use === fixed.use) && (fixed.park ? one.park === fixed.park : !one.costly));
+    // 차이가 1㎡도 안 되면 앞에 있는 단순한 방식을 둔다.
+    const best = open.reduce((top, one) => one.totalArea >= top.totalArea + 1 ? one : top);
+    return { options, best };
+  }
+
+  global.JSBuildCapacityCore = Object.freeze({ calculate, compare, zones: Object.keys(ZONES), uses: Object.keys(USES),
     parking: Object.values(PARKING), defaults: Object.freeze({ ...DEFAULTS }), m2PerPyeong: M2_PER_PYEONG,
     isResidential: zone => Object.hasOwn(ZONES, zone) && ZONES[zone][3] === 1 });
 })(typeof window === "undefined" ? globalThis : window);

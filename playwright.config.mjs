@@ -12,7 +12,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   timeout: 30000,
-  reporter: [["list"], ["html", {outputFolder: "outputs/browser-report", open: "never"}]],
+  reporter: [["list"], ["html", {outputFolder: "outputs/browser-report", open: "never"}], ...(process.env.GITHUB_ACTIONS ? [["github"]] : [])],
   outputDir: "outputs/browser-results",
   use: {baseURL, browserName: "chromium", channel: process.env.JS_BROWSER_CHANNEL || undefined, serviceWorkers: "block", trace: "retain-on-failure", screenshot: "only-on-failure"},
   projects: [

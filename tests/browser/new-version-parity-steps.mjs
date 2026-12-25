@@ -84,7 +84,7 @@ const steps = {
     // Phones have no button for this window in either version.
     if (await t.page.locator('html.js-phone-app-v2').count()) return t.page.locator('.search-tell-v8').isVisible();
     await t.press('.search-tell-v8, [onclick*="openTell"]'); await t.page.locator('#tellModalV8 form input').fill('괴정동'); await t.page.locator('#tellModalV8 form input').press('Enter'); return t.text('#tellModalV8 .tell-results-v8 > a'); },
-  'new building size': async t => { await t.call('openBuildCapacity', '서구 괴정동 46-1'); await expect(t.page.locator('.bc-status')).toContainText('불러왔습니다'); return t.text('.bc-dialog'); },
+  'new building size': async t => { await t.call('openBuildCapacity', '서구 괴정동 46-1'); await expect(t.page.locator('.bc-status')).toContainText('불러왔습니다'); await t.page.locator('.bc-dialog [name=use]').selectOption('근린생활시설(상가)'); await t.page.locator('.bc-dialog [name=park]').selectOption('지하·기계식 주차'); await t.page.locator('.bc-compare').evaluateAll(nodes => nodes.forEach(node => node.remove())); return t.text('.bc-dialog'); },
   'road view frame': async (t, first) => { await t.detail(first, 'roadview'); return t.text('#roadviewModal .roadview-modal-header'); },
   'purchase review': async t => {
     await t.market('building_sale'); const [id] = await t.ids(); await t.detail(id); await t.press('#unifiedDetailDrawerV8 button', '매입검토 계산'); await t.text('#saleWorkbenchDialogV1');
@@ -135,7 +135,7 @@ const steps = {
   'menu on a map point': async t => {
     if (await t.page.locator('[data-mobile-view=map]').isVisible()) await t.page.locator('[data-mobile-view=map]').click();
     await t.page.locator('#map canvas').first().evaluate(node => { const box = node.getBoundingClientRect(); node.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2})); });
-    await t.page.waitForTimeout(900); return (await t.text('.map-site-panel-v313')).replace(/\d+/g, '0');
+    await t.page.waitForTimeout(900); return (await t.text('.map-site-panel-v313')).replace(/\s*네이버 플레이스 보기/, '').replace(/\d+/g, '0');
   },
   'visit list and order': async t => { await boxes(t.page, 3); await t.call('openSelectedFavoritesManagerV7'); await t.page.locator('#unifiedFavoriteNameV7').fill('임장'); await t.press('#unifiedFavoriteAddV7'); await t.page.waitForTimeout(1200); await t.call('closeUnifiedFavoritesV7'); await t.call('startAiVisitPreview'); return t.text('#aiVisitLauncherModal, .aiv-modal'); },
   'attachments': async t => { await t.market('building_sale'); await t.press('#list .item button', '첨부'); await t.page.waitForTimeout(1200); return t.text('#listingAttachmentsDialogV181'); },

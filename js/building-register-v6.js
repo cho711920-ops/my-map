@@ -1192,24 +1192,55 @@
       setLoading(force ? "최신 건축물대장을 다시 조회하고 있습니다" : "건축물대장을 조회하고 있습니다");
     }
     var firstMode = force || showSavedSummary ? "full" : "summary";
-    return requestRegister(force, firstMode).then(function (data) {
-      if (requestToken !== state.requestToken) return null;
-      state.detailsLoading = false;
-      if ((force || showSavedSummary) && state.data?.ok && (data.partial || data.incomplete || data.refreshDeferred)) {
-        render();
-        return state.data;
+    function lacking(data) { return data.partial || data.incomplete || data.refreshDeferred; }
+    // A saved complete register is never replaced by a part of one; between two
+    // parts the one that tells more stays.
+    function betterThanShown(data) {
+      function told(one) {
+        return (one.buildings || []).reduce(function (sum, building) {
+          return sum + 1000 + (building.floors || []).length + (building.zones || []).length;
+        }, (one.units || []).length);
       }
-      applyRegisterData(data, requestToken, !data.partial && !data.incomplete && !data.refreshDeferred);
-      if (!data.partial || firstMode === "full") return data;
+      return !(state.data && state.data.ok) || !!lacking(state.data) && told(data) >= told(state.data);
+    }
+    // The public service often fails for one of its parts. Ask again by itself
+    // before the user is told to, and show meanwhile what has arrived.
+    function details(request, attempt) {
+      function again() {
+        return new Promise(function (resolve) { setTimeout(resolve, 1500 * (attempt + 1)); }).then(function () {
+          return requestToken === state.requestToken ? details(requestRegister(false, "full", true), attempt + 1) : null;
+        });
+      }
+      return request.then(function (data) {
+        if (requestToken !== state.requestToken) return null;
+        if (!lacking(data) || data.refreshDeferred || attempt >= 2) return data;
+        if (state.data?.ok && betterThanShown(data)) applyRegisterData(data, requestToken, false);
+        return again().catch(function () { return data; });
+      }, function (error) {
+        if (requestToken !== state.requestToken) return null;
+        if (attempt >= 1) throw error;
+        return again();
+      });
+    }
+    function showDetails(data) {
+      if (!data || requestToken !== state.requestToken) return null;
+      state.detailsLoading = false;
+      if (lacking(data) && !betterThanShown(data)) { render(); return state.data; }
+      return applyRegisterData(data, requestToken, !lacking(data));
+    }
+    if (firstMode === "full") state.detailsLoading = true;
+    var first = requestRegister(force, firstMode);
+    return (firstMode === "full" ? details(first, 0) : first).then(function (data) {
+      if (!data || requestToken !== state.requestToken) return null;
+      if (firstMode === "full") return showDetails(data);
+      state.detailsLoading = false;
+      applyRegisterData(data, requestToken, !lacking(data));
+      if (!data.partial) return data;
 
       state.detailsLoading = true;
       updateRefreshButton();
       if (window.JSBuildingRegisterFormV1) render();
-      return requestRegister(false, "full", true).then(function (fullData) {
-        if (requestToken !== state.requestToken) return null;
-        state.detailsLoading = false;
-        return applyRegisterData(fullData, requestToken, !fullData.partial && !fullData.incomplete && !fullData.refreshDeferred);
-      }).catch(function () {
+      return details(requestRegister(false, "full", true), 0).then(showDetails).catch(function () {
         if (requestToken !== state.requestToken) return null;
         state.detailsLoading = false;
         updateRefreshButton();

@@ -17,6 +17,9 @@
   let notes = [];
   let parcel = "";
   let filled = false;
+  // 최신버전은 용도와 주차 방식을 땅에 맞춰 고른다. 직접 고른 값은 그대로 둔다.
+  const automatic = document.documentElement.dataset.ui === "new";
+  let fixed = {};
 
   const options = (list, first) => (first ? `<option value="">${first}</option>` : "") +
     list.map(value => `<option>${value}</option>`).join("");
@@ -74,7 +77,8 @@
     box = dialog;
     form = box.querySelector("form");
     form.addEventListener("input", event => {
-      touched = true;
+      if (automatic && ["use", "park"].includes(event.target.name)) fixed[event.target.name] = event.target.value;
+      else touched = true;
       if (event.target.name === "address") { cancel(); parcel = ""; advertised = null; if (filled) clearParcel(); }
       render();
     });
@@ -172,6 +176,8 @@
     box.querySelector("[data-sun]").hidden = !core.isResidential(input.zone);
     // 숨긴 칸의 값이 다른 용도지역 결과에 섞이지 않게 뺀다.
     if (!core.isResidential(input.zone)) { delete input.dep; delete input.nroad; }
+    const choices = automatic && core.calculate(input).ok ? core.compare(input, fixed) : null;
+    if (choices) for (const name of ["use", "park"]) form.elements[name].value = input[name] = choices.best[name];
     const out = box.querySelector("[data-result]");
     const result = core.calculate(input);
     out.replaceChildren();
@@ -202,7 +208,8 @@
     });
     const differs = result.revised.floorCount !== main.floorCount || Math.abs(result.revised.totalArea - main.totalArea) >= 1;
     if (differs) add("p", "bc-alt", `개정 건축법 일조 기준이면 ${result.revised.floorCount}층, 연면적 ${pyeong(result.revised.totalArea)}`);
-    if (main.reason === "주차대수 부족") {
+    if (choices) drawChoices(choices, add);
+    else if (main.reason === "주차대수 부족") {
       const other = core.calculate({ ...input, park: "지하·기계식 주차" }).ordinance;
       add("p", "bc-alt", `지하·기계식 주차로 바꾸면 ${other.floorCount}층, 연면적 ${pyeong(other.totalArea)}`);
     }
@@ -223,6 +230,26 @@
     add("p", "bc-foot", "대전시 기준 사전 검토용입니다. 반듯한 직사각형 땅으로 보고 계산하며, 최종 규모는 건축사와 구청 건축과에서 확정합니다.");
   }
 
+  function drawChoices({ options, best }, add) {
+    const list = add("div", "bc-compare"), chosen = fixed.use || fixed.park;
+    const lead = add("p", "", chosen ? "직접 고른 방식입니다." : "지상 주차로 가장 넓게 지을 수 있는 방식을 골랐습니다.", list);
+    const pick = next => { fixed = next; render(); box.querySelector('.bc-compare [aria-pressed="true"]')?.focus({ preventScroll: true }); };
+    if (chosen) { const reset = add("button", "bc-auto", "자동으로 고르기", lead); reset.type = "button"; reset.addEventListener("click", () => pick({})); }
+    for (const use of new Set(options.map(one => one.use))) {
+      const group = add("div", "bc-ways", undefined, list);
+      group.setAttribute("role", "group"); group.setAttribute("aria-label", use);
+      add("b", "", use, group);
+      for (const one of options.filter(item => item.use === use)) {
+        const button = add("button", "", undefined, group);
+        button.type = "button"; button.setAttribute("aria-pressed", String(one === best));
+        add("span", "", { "1층 필로티 주차": "필로티 주차", "지하·기계식 주차": "지하·기계식" }[one.park] || "남은 땅 주차", button);
+        add("strong", "", one.floorCount ? pyeong(one.totalArea) : "불가", button);
+        add("small", "", (one.floorCount ? `${one.floorCount}층` : "") + (one.costly ? " 공사비 큼" : ""), button);
+        button.addEventListener("click", () => pick({ use: one.use, park: one.park }));
+      }
+    }
+  }
+
   function open(preset, { host, advertised: known } = {}) {
     if (!dialog) build();
     const next = host || dialog;
@@ -236,6 +263,7 @@
     if (preset && Object.keys(preset).length) {
       cancel();
       form.reset();
+      fixed = {};
       notes = [];
       parcel = String(preset.pnu || "");
       box.querySelector(".bc-eum").href = "https://www.eum.go.kr";

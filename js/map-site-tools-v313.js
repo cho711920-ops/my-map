@@ -53,7 +53,8 @@
       '<p data-address role="status"></p>' +
       '<div data-view="menu"><button type="button" data-action="memo">현장 메모</button>' +
       '<button type="button" data-action="address">지번 보기</button><button type="button" data-action="registry">건축물대장</button>' +
-      '<button type="button" data-action="roadview">로드뷰</button></div>' +
+      '<button type="button" data-action="roadview">로드뷰</button>' +
+      (document.documentElement.dataset.ui === "new" ? '<button type="button" data-action="places">네이버 플레이스 보기</button>' : "") + '</div>' +
       '<section data-view="address" hidden><p data-parcel></p><footer><button type="button" data-action="menu">메뉴로</button></footer></section>' +
       '<section data-view="memo" hidden><label for="mapSiteMemoV313">이 위치의 현장 메모</label>' +
       '<textarea id="mapSiteMemoV313" maxlength="1000" rows="3"></textarea><footer>' +
@@ -77,6 +78,7 @@
     const addressLine = panel.querySelector("[data-address]");
     const parcelLine = panel.querySelector("[data-parcel]");
     const registry = panel.querySelector("[data-action=registry]");
+    const places = panel.querySelector("[data-action=places]");
     const addressButton = panel.querySelector("[data-action=address]");
     const lookupCache = new Map();
     const noteOverlays = new Map();
@@ -166,6 +168,7 @@
       addressLine.textContent = address || "이 위치의 지번을 확인하지 못했습니다.";
       parcelLine.textContent = addressLine.textContent;
       registry.disabled = !address;
+      if (places) places.disabled = !address;
       addressButton.disabled = !address;
       position();
     }
@@ -178,6 +181,7 @@
       panel.querySelector("[data-title]").textContent = options.office ? "JS부동산 사무실" : "지도 위치";
       panel.hidden = false;
       registry.disabled = true;
+      if (places) places.disabled = true;
       addressButton.disabled = true;
       addressLine.textContent = "지번 확인 중";
       showView(options.memo ? "memo" : "menu");
@@ -368,6 +372,12 @@
         const { lat, lng } = active;
         close();
         global.openKakaoRoadviewAtPosition(lat, lng);
+      }
+      else if (action === "places" && active.address) {
+        // Naver lists the businesses of a lot when its address is searched.
+        const { address } = active;
+        close();
+        global.open("https://map.naver.com/p/search/" + encodeURIComponent(address), "_blank", "noopener,noreferrer");
       }
       else if (action === "registry" && active.address) {
         const selected = active;

@@ -42,6 +42,14 @@ test('wrong parcel, missing anonymous session, redirected or blank response neve
   }
   assert.equal(puts,0);
 });
+test('yearly prices stay available while the page of the same parcel comes without its facts',async()=>{
+  const previous=global.fetch,headers={'set-cookie':'JSESSIONID=anonymous; Path=/'};let given=pnu;
+  global.fetch=async input=>new URL(input).pathname.endsWith('luLandDet.jsp')?new Response('<input type="hidden" name="pnu" id="pnu" value="'+given+'" />',{headers}):new Response(rows);
+  try{
+    const data=await getLandPriceHistory({},{pnu});assert.equal(data.ok,true);assert.equal(data.records.length,4);assert.equal(data.address,'');
+    given='3011011700100570001';assert.equal((await getLandPriceHistory({},{pnu})).ok,false);
+  }finally{global.fetch=previous;}
+});
 test('the history endpoint preserves authenticated-account checks before public network access',async()=>{
   const env={ALLOWED_EMAILS:'owner@example.com',SESSION_SECRET:'history-test-secret-longer-than-32-characters'};
   const url='https://js-map.com/api/data?action=saleLandPriceHistory&pnu='+pnu;

@@ -90,7 +90,7 @@
       try{var saved=cache.get(pnu),age=saved?Date.now()-Date.parse(saved.fetchedAt):Infinity;
         var data=saved&&age>=0&&age<6*3600000?Object.assign({},saved,{cached:true}):validate(await read({action:'saleLandPriceHistory',pnu:pnu}),pnu);
         if(cache.size>=80&&!cache.has(pnu))cache.delete(cache.keys().next().value);cache.set(pnu,data);
-        if(!active()||own!==revision)return;render(data);root.setAttribute('data-ready','');status.textContent='확인된 필지: '+data.address+' · '+period(data.records[0])+'~'+period(data.records[data.records.length-1]);
+        if(!active()||own!==revision)return;render(data);root.setAttribute('data-ready','');status.textContent=(data.address?'확인된 필지: '+data.address+' · ':'')+period(data.records[0])+'~'+period(data.records[data.records.length-1]);
       }catch(e){if(active()&&own===revision)status.textContent=e.message||'공시지가 이력을 불러오지 못했습니다.';}
       finally{if(active()&&own===revision)retry.disabled=false;}
     }

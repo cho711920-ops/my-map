@@ -4,7 +4,7 @@ const vm = require("node:vm");
 const test = require("node:test");
 
 const source = fs.readFileSync("js/building-register-v6.js", "utf8");
-function harness() {
+function harness(wait = () => {}) {
   let now = 20 * 86_400_000;
   const storage = new Map(), calls = [], rendered = [];
   const window = { __request(...args) {
@@ -28,9 +28,9 @@ function harness() {
       shouldRevalidateRegister: shouldRevalidateRegister, requestUrl: requestUrl };
     window.JSBuildingRegisterDiagnosticsV652 = {`);
   class Clock extends Date { static now() { return now; } }
-  vm.runInNewContext(instrumented, { window, setTimeout() {}, clearTimeout() {},
+  vm.runInNewContext(instrumented, { window, setTimeout: wait, clearTimeout() {},
     saveApiURL: "/api/apps-script", Date: Clock, console: { warn() {} },
-    document: { getElementById() { return null; } },
+    document: { getElementById() { return null; }, querySelectorAll() { return []; } },
     localStorage: { getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); } }
   });
   const api = window.__test;
@@ -118,4 +118,44 @@ test("a late background response cannot overwrite a newer forced refresh in loca
   await background;
   assert.equal(h.state.data.label, "forced latest");
   assert.equal(h.readCache(h.state.parcel).label, "forced latest");
+});
+
+const soon = done => { setImmediate(done); };
+const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(done => setImmediate(done)); };
+const floors = count => [{ managementKey: "b", floors: Array.from({ length: count }, (_, at) => ({ floorNo: at + 1 })) }];
+test("floors that arrived are shown although another part failed, and the rest is asked for again by itself", async () => {
+  const h = harness(soon);
+  const opened = h.fetchRegister(false);
+  assert.deepEqual(h.calls[0].args, [false, "summary"]);
+  h.calls[0].resolve({ ...result("summary"), partial: true, buildings: floors(0) });
+  await settle();
+  h.calls[1].resolve({ ...result("part"), partial: true, incomplete: true, buildings: floors(3), endpointErrors: [{ endpoint: "zone" }] });
+  await settle();
+  assert.equal(h.state.data.label, "part"); assert.equal(h.state.detailsLoading, true); assert.equal(h.calls.length, 3);
+  h.calls[2].resolve({ ...result("whole"), buildings: floors(3) });
+  await opened;
+  assert.equal(h.state.data.label, "whole"); assert.equal(h.state.detailsLoading, false);
+  assert.equal(h.readCache(h.state.parcel).label, "whole");
+});
+
+test("asking again stops after three answers, keeps the fullest and never saves a part", async () => {
+  const h = harness(soon);
+  h.state.data = { ...result("shown"), partial: true, buildings: floors(0) };
+  const pressed = h.fetchRegister(true);
+  for (const [at, count] of [[0, 4], [1, 0], [2, 0]]) {
+    h.calls[at].resolve({ ...result("part" + at), partial: true, incomplete: true, buildings: floors(count) });
+    await settle();
+  }
+  await pressed;
+  assert.equal(h.calls.length, 3); assert.equal(h.state.data.label, "part0"); assert.equal(h.state.detailsLoading, false);
+  assert.equal(h.readCache(h.state.parcel), null);
+});
+
+test("a complete register on the screen is not replaced by a part of one", async () => {
+  const h = harness(soon);
+  h.state.data = { ...result("complete"), buildings: floors(2) };
+  const pressed = h.fetchRegister(true);
+  for (const at of [0, 1, 2]) { h.calls[at].resolve({ ...result("part"), partial: true, incomplete: true, buildings: floors(9) }); await settle(); }
+  await pressed;
+  assert.equal(h.state.data.label, "complete");
 });

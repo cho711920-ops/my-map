@@ -46,12 +46,11 @@ test('the part of homes in a building comes from the floors of its register', ()
   assert.equal(homeShare([{mainUse: '제2종근린생활시설', area: 100}, {mainUse: '다가구주택(3가구)', area: 150}, {mainUse: '단독주택', area: 150}, {mainUse: '주차장', area: 80}]), 75);
   assert.equal(homeShare([{mainUse: '소매점', area: 100}]), null);
 });
-test('the real yield is what is left after interest, empty rooms and costs, on the cash put in', () => {
-  const result = review({price: 180000, deposit: 55000, loan: 60000, rate: 5, rent: 600, vacancy: 10, taxRate: 4.6, extra: 100, expense: 20, funds: 80000});
-  assert.deepEqual([result.tax, result.cost].map(Math.round), [8280, 8380]);
-  assert.equal(result.need, 73380); assert.equal(result.left, 6620);
-  assert.equal(result.interest, 250); assert.equal(result.empty, 60); assert.equal(result.net, 270);
-  assert.equal(Number(result.yield.toFixed(2)), 4.42); assert.equal(Number(result.plain.toFixed(2)), 4.68);
+test('the real yield is what is left after interest and empty rooms, on the cash put in', () => {
+  const result = review({price: 180000, deposit: 55000, loan: 60000, rate: 5, rent: 600, vacancy: 10, taxRate: 4.6, funds: 80000});
+  assert.equal(Math.round(result.tax), 8280); assert.equal(result.need, 73280); assert.equal(result.left, 6720);
+  assert.equal(result.interest, 250); assert.equal(result.empty, 60); assert.equal(result.net, 290);
+  assert.equal(Number(result.yield.toFixed(2)), 4.75); assert.equal(Number(result.plain.toFixed(2)), 4.86);
   assert.equal(Number(result.cover.toFixed(2)), 2.16); assert.equal(Math.round(result.share), 33);
   assert.equal(review({price: null, funds: 100}).need, null);
   assert.equal(review({price: 100, deposit: 120, rent: 1}).yield, null);

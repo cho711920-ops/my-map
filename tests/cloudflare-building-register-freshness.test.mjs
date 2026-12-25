@@ -111,3 +111,24 @@ test("summary refresh cannot hide the age of an older full response", async () =
     assert.equal(fetches, 6, "payload fetchedAt, not the row's most recent summary write, defines age");
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("a part that fails is asked again alone, and parts that arrived are not asked twice", async () => {
+  const env = cachedEnv(0), originalFetch = globalThis.fetch, asked = {};
+  env.DB = { prepare: sql => ({ bind() { return this; }, async first() { return null; }, async run() { if (/INSERT INTO building_cache/.test(sql)) env.state.cacheWrites += 1; return { meta: { changes: 1 } }; } }) };
+  let broken = 1;
+  globalThis.fetch = async input => {
+    const name = new URL(String(input)).pathname.split("/").pop(); asked[name] = (asked[name] || 0) + 1;
+    if (name === "getBrFlrOulnInfo" && asked[name] <= broken) return new Response("busy", { status: 503 });
+    return new Response(freshXml(input));
+  };
+  try {
+    let data = await getBuildingRegister(env, { ...parcel });
+    assert.equal(data.partial, false); assert.equal(asked.getBrFlrOulnInfo, 2); assert.equal(asked.getBrTitleInfo, 1); assert.equal(env.state.cacheWrites, 1);
+    // Still failing after its retries: the next request asks only for what is missing.
+    broken = 5;
+    data = await getBuildingRegister(env, { ...parcel, ji: "0004" });
+    assert.deepEqual(data.endpointErrors.map(one => one.endpoint), ["floor"]); assert.equal(asked.getBrFlrOulnInfo, 5); assert.equal(asked.getBrTitleInfo, 2); assert.equal(env.state.cacheWrites, 1);
+    data = await getBuildingRegister(env, { ...parcel, ji: "0004" });
+    assert.equal(data.partial, false); assert.equal(asked.getBrFlrOulnInfo, 6); assert.equal(asked.getBrTitleInfo, 2); assert.equal(env.state.cacheWrites, 2);
+  } finally { globalThis.fetch = originalFetch; }
+});

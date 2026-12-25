@@ -47,6 +47,12 @@ export function parseDesignationCell(fragment) {
   if(stack.length||current||(!items.length&&plain(fragment)))complete=false;
   return {available:true,items,complete};
 }
+// The page can answer for the right parcel while its facts are missing.
+export function isEumPageOf(html,pnu){
+  if(typeof html!=='string'||html.length>1500000||html.includes('\ufffd'))return false;
+  const pnus=[...html.matchAll(/<input\b[^>]*>/gi)].map(m=>attrs(m[0])).filter(a=>a.id==='pnu').map(a=>a.value);
+  return pnus.length===1&&pnus[0]===pnu;
+}
 export function parseEumLandHtml(html,pnu){
   validateParcelPnu(pnu);
   if(typeof html!=='string'||html.length>1500000||html.includes('\ufffd'))throw failure('토지이음의 문자·자료 형식을 검증하지 못했습니다. 공식 원문을 확인해 주세요.');
