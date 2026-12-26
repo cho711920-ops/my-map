@@ -599,14 +599,15 @@ test('the floor is one short label, and a building for sale shows its unit inste
     const draw = row => { JSNewVersionV1.markFloor(card, {tradeType: 'lease', ...row}); return [card.dataset.nvFloor || '', style().height]; };
     return [draw({floor: 3, totalFloors: 14}), draw({floor: 14, totalFloors: 45}), draw({floor: 2}), draw({floor: -1, totalFloors: 5}), draw({floor: -1}), draw({floor: null, sourceFloorVerifiedV1: true, totalFloors: 14})[0]];
   });
-  expect(labels).toEqual([['3/14층', '26px'], ['14/45층', '26px'], ['2층', '26px'], ['B1/5층', '26px'], ['지하1층', '26px'], '']);
+  expect(labels).toEqual([['3층', '26px'], ['14층', '26px'], ['2층', '26px'], ['지하1층', '26px'], ['지하1층', '26px'], '']);
   await showMap(page, info);
   if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('building_sale');
   else await page.locator('[data-market-v249=building_sale]').click();
   await showList(page, info);
   const unit = page.locator('#list .sale-photo-card-v356').filter({hasText: '3층 301호 매매'}).first(), whole = page.locator('#list .sale-photo-card-v356').filter({hasText: '건물 전체 매매'}).first();
   await expect(unit).toHaveAttribute('data-nv-floor', '3층 301호');
-  await expect(unit).toContainText('지상 14층');
+  // The floors of the building do not stand beside the floor on offer.
+  await expect(unit.locator('.sale-spec-v357').filter({hasText: '지상 14층'})).toBeHidden();
   await expect(whole).toBeVisible();
   await expect(whole).not.toHaveAttribute('data-nv-floor');
   await expect(whole.locator('.building-sale-target-v203')).toHaveAttribute('data-nv-height', /^지상 \d+층$/);
@@ -974,7 +975,7 @@ test('a listing without a photo says so first, and its street picture is never t
   const empty = page.locator('#list .item[data-thumbnail-state-v159=empty]').first();
   await expect(empty.locator('.unified-thumb-v8')).toHaveText('사진 없음');
   // Rows are drawn again while photos arrive: look the row up anew each time.
-  await expect.poll(() => empty.locator('.unified-thumb-v8').evaluate(node => [getComputedStyle(node).borderStyle, getComputedStyle(node.querySelector('span') || node, '::before').maskImage.startsWith('url')])).toEqual(['dashed', true]);
+  await expect.poll(() => empty.locator('.unified-thumb-v8').evaluate(node => [getComputedStyle(node).borderStyle, getComputedStyle(node.querySelector('span') || node, '::before').maskImage.startsWith('url')])).toEqual(['none', true]);
   await info.attach('no-photo-list', {body: await page.screenshot({path: info.outputPath('no-photo-list.png')}), contentType: 'image/png'});
   await withStreet(page, true);
   await empty.locator('.unified-thumb-v8').click();
@@ -1641,6 +1642,8 @@ test.describe('phones', () => {
     await cards(page).first().locator('.unified-thumb-v8').click();
     const drawer = page.locator('#unifiedDetailDrawerV8');
     await expect(drawer).toBeVisible(); await expect(drawer.locator('.wide-detail-prices-v26')).toBeInViewport();
+    // It slides in; where it comes to rest is what counts.
+    await expect.poll(async () => (await drawer.boundingBox()).x).toBe(0);
     const detail = await drawer.boundingBox();
     expect(detail.x).toBe(0); expect(detail.width).toBeLessThanOrEqual(list.x + 1);
     await expect(page.locator('.jsm-bottom-nav-v1')).toBeVisible();
@@ -1764,8 +1767,10 @@ test('the sign of a lift is as large as its place in the line', async ({page}, i
   await open(page, info);
   await showList(page, info);
   await expect(page.locator('#list .item-elevator-v650:not([hidden]) svg').first()).toBeVisible();
-  const sizes = await page.locator('#list .item-elevator-v650:not([hidden])').evaluateAll(all => all.filter(one => one.offsetWidth).map(one => { const place = one.getBoundingClientRect(), sign = one.querySelector('svg').getBoundingClientRect(); return [sign.width <= place.width + .5, sign.height <= place.height + .5]; }));
-  expect(sizes.length).toBeGreaterThan(0); expect(sizes.flat()).not.toContain(false);
+  const read = () => page.locator('#list .item-elevator-v650:not([hidden])').evaluateAll(all => all.filter(one => one.offsetWidth).map(one => { const place = one.getBoundingClientRect(), sign = one.querySelector('svg').getBoundingClientRect(); return [sign.width <= place.width + .5, sign.height <= place.height + .5]; }));
+  // The rows may be drawn anew at this moment, so read until signs stand there; every one must fit.
+  let sizes = []; await expect.poll(async () => (sizes = await read()).length).toBeGreaterThan(0);
+  expect(sizes.flat()).not.toContain(false);
 });
 
 test('a lift and the height of the building come from what is already known of the lot, at once on a second visit', async ({page}, info) => {
@@ -1773,7 +1778,7 @@ test('a lift and the height of the building come from what is already known of t
   await open(page, info);
   await showList(page, info);
   const seen = () => page.evaluate(() => [...document.querySelectorAll('#list .item')].map(card => [card.dataset.propertyId, !!card.querySelector('.item-elevator-v650')?.offsetWidth, card.dataset.nvFloor || '']));
-  const expected = rows => rows.map(([id]) => { const item = server.listings.find(one => one.propertyId === id); return [id, item.buildingElevators > 0, (item.floor < 0 ? 'B' + -item.floor : item.floor) + '/' + item.totalFloors + '층']; });
+  const expected = rows => rows.map(([id]) => { const item = server.listings.find(one => one.propertyId === id); return [id, item.buildingElevators > 0, (item.floor < 0 ? '지하' + -item.floor : item.floor) + '층']; });
   await expect(page.locator('#list .item .item-elevator-v650:not([hidden])').first()).toBeVisible();
   const first = await seen(); expect(first.length).toBeGreaterThan(3); expect(first).toEqual(expected(first));
   // The list itself says nothing of a lift, as on the real service.
@@ -1800,4 +1805,67 @@ test('every market names the place first and the price under it, with nothing wr
     }));
     await expect.poll(async () => [...new Set((await read()).flat())], {message: market}).toEqual([true]);
   }
+});
+
+test('region labels are small, white and clear of the buttons on the map', async ({page}, info) => {
+  await open(page, info);
+  await showMap(page, info);
+  const read = () => page.evaluate(() => {
+    const box = node => node.getBoundingClientRect(), frame = box(document.getElementById('map'));
+    const labels = [...document.querySelectorAll('.admin-region-cluster-v655')].filter(node => { const one = box(node); return one.left >= frame.left && one.right <= frame.right && one.top >= frame.top && one.bottom <= frame.bottom; });
+    const tools = [...document.querySelectorAll('#mapQuickTools button, #jsPhoneMapListV2, #nvZoom')].filter(node => node.offsetWidth && getComputedStyle(node).visibility !== 'hidden');
+    const covered = labels.filter(label => tools.some(tool => { const one = box(label), two = box(tool); return one.left < two.right && one.right > two.left && one.top < two.bottom && one.bottom > two.top; })).map(label => label.textContent);
+    return {some: labels.length > 1, covered, looks: [...new Set(labels.map(label => getComputedStyle(label).backgroundColor + ' ' + label.offsetHeight))]};
+  });
+  await expect.poll(read).toEqual({some: true, covered: [], looks: ['rgb(255, 255, 255) 28']});
+  // One lying right under a button moves aside, and goes back when the button is gone.
+  const shifted = await page.evaluate(() => {
+    const phone = document.getElementById('jsPhoneMapListV2'), tool = phone && phone.offsetWidth ? phone : document.getElementById('nvZoom'), to = tool.getBoundingClientRect();
+    const node = document.querySelector('.admin-region-cluster-v655').parentElement, host = document.createElement('div');
+    const from = node.getBoundingClientRect(), one = {__clusterMarkerV321: host};
+    host.innerHTML = node.innerHTML; host.style.cssText = 'position:fixed;width:max-content;z-index:1;left:' + (to.left + to.width / 2 - from.width / 2) + 'px;top:' + (to.top + 2) + 'px'; document.body.append(host);
+    JSNewVersionV1.arrangeRegions([one]);
+    const next = host.getBoundingClientRect(), clear = next.right <= to.left || next.left >= to.right || next.bottom <= to.top || next.top >= to.bottom;
+    tool.style.setProperty('visibility', 'hidden', 'important'); JSNewVersionV1.arrangeRegions([one]); const back = host.style.translate; tool.style.removeProperty('visibility'); host.remove();
+    return {clear, back};
+  });
+  expect(shifted).toEqual({clear: true, back: ''});
+});
+
+test('the heart, the floor and the facts of a lease never lie on each other', async ({page}, info) => {
+  test.skip(!isPhone(info), 'the heart is on phone cards');
+  for (const width of [360, 390, 673]) {
+    await page.setViewportSize({width, height: 844});
+    await open(page, info);
+    const seen = await page.locator('#list .lease-actions-card-v283[data-nv-floor]').first().evaluate(card => {
+      card.dataset.nvFloor = '지하1층'; card.querySelector('.price-premium').lastChild.textContent = ' 7,000'; card.querySelector('.price-fee').lastChild.textContent = ' 150';
+      const box = node => { const one = node.getBoundingClientRect(); return {left: one.left, right: one.right, top: one.top, bottom: one.bottom}; }, frame = card.getBoundingClientRect(), style = getComputedStyle(card, '::after');
+      const floor = {top: frame.top + parseFloat(style.top), right: frame.right - parseFloat(style.right)}; floor.bottom = floor.top + parseFloat(style.height); floor.left = floor.right - parseFloat(style.width);
+      const heart = box(card.querySelector('.phone-card-favorite-v2')), texts = [...card.querySelectorAll('.item-address-text, .price-main, .type-badge, .price-area, .price-fee, .price-premium')].filter(node => node.offsetWidth).map(node => [node.className, box(node)]);
+      // They may touch (the heart ends where the floor begins); half a pixel is only rounding.
+      const hit = (one, two) => one.left < two.right - .5 && one.right > two.left + .5 && one.top < two.bottom - .5 && one.bottom > two.top + .5;
+      return {signs: hit(heart, floor), under: texts.filter(([, one]) => hit(one, floor) || hit(one, heart)).map(([name]) => name), row: floor.bottom <= card.querySelector('.item-action-row').getBoundingClientRect().top + 1};
+    });
+    expect(seen, String(width)).toEqual({signs: false, under: [], row: true});
+  }
+});
+
+test('nothing on record is no return of 0%, and the title and conditions say only what is true', async ({page}, info) => {
+  for (const item of server.listings) if (item.tradeType === 'sale' && item.saleDetails) { item.saleDetails.totalDeposit = 0; item.saleDetails.monthlyIncome = 0; }
+  await open(page, info);
+  await showMap(page, info);
+  if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('building_sale'); else await page.locator('[data-market-v249=building_sale]').click();
+  await showList(page, info);
+  const card = page.locator('#list .listing-building-card-v5[data-nv-noincome]').first();
+  await expect(card.locator('.sale-headline-v356 > b')).toHaveText('0.00%');
+  expect(await card.locator('.sale-headline-v356 > b').evaluate(node => [getComputedStyle(node).fontSize, getComputedStyle(node, '::after').content])).toEqual(['0px', '"미산정"']);
+  // The market is named by its tab, not a second time as a condition.
+  await expect(page.locator('#activeFilterChipsV844 button:visible')).toHaveCount(0);
+  // A title over the whole list does not call all of it chosen; a real choice keeps its word.
+  const said = await page.evaluate(async () => {
+    const title = document.getElementById('mapListTitleV1'), all = Number(document.getElementById('mapListingCountV825').dataset.listingCount), out = [];
+    for (const number of [all, all - 1]) { title.textContent = '선택한 매물 ' + number.toLocaleString('ko-KR') + '개'; await Promise.resolve(); await new Promise(done => setTimeout(done, 0)); out.push(title.textContent.replace(/ [\d,]+개$/, '')); }
+    return out;
+  });
+  expect(said).toEqual(['현재 지도 매물', '선택한 매물']);
 });

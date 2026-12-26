@@ -57,9 +57,10 @@
     if (!body) return;
     body.querySelectorAll('.building-money-grid-v183, .wide-detail-facts-v26').forEach(function(list) {
       // Said in plain words. An amount that nobody gave is "미제공", never 0.
+      var said = Array.prototype.map.call(list.children, function(row) { return row.textContent.replace(/\s/g, ''); }).join('\n'), noIncome = /보증금합계0만원/.test(said) && /월임대수입0만원/.test(said);
       list.querySelectorAll(':scope > div').forEach(function(row) {
         var name = row.querySelector('dt'), value = row.querySelector('dd'), label = name.textContent.trim();
-        if (label === '단순 연 수익률') name.setAttribute('data-nv-word', '수익률');
+        if (label === '단순 연 수익률') { name.setAttribute('data-nv-word', '수익률'); if (noIncome && /^0(?:\.0+)?%$/.test(value.textContent.trim())) value.setAttribute('data-nv-word', '미산정'); }
         if (/^(?:관리비|권리금)$/.test(label) && value.textContent.trim() === '0만원') value.setAttribute('data-nv-word', '없음');
       });
       var missing = [], left = 0;

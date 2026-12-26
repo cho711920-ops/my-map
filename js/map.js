@@ -3927,6 +3927,7 @@ function drawMapClustersOnlyV639(items) {
     drawMapClustersOnlyV639.mediaTimerV159=setTimeout(function(){if(getMapViewportKeyV638()===mediaViewportV159)window.JSQueryListingsV152.warmClustersV159(mediaClustersV159);},0);
   }
   window.JSBuildingRegistryV164?.syncMapControls();
+  window.JSNewVersionV1?.arrangeRegions?.(overlays);
 }
 
 window.mapRoadviewSelectionActive = false;

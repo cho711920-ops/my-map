@@ -76,7 +76,8 @@
   #list .item > .item-card-grid-v650 { gap: 0 12px; align-items: start; }
   #list .lease-actions-card-v283 .item-card-grid-v650 { grid-template-rows: auto auto auto 42px; height: auto; }
   #list .sale-photo-card-v356 .item-compact-price-v650 { display: flex; flex-flow: row nowrap; align-items: baseline; justify-content: space-between; gap: 8px; }
-  #list .sale-photo-card-v356 .sale-headline-v356:not(.unavailable) { flex: none; width: auto; min-height: 0; margin: 0; padding: 0; white-space: nowrap; > b { font-size: 16px; } }
+  #list .sale-photo-card-v356 .sale-headline-v356:not(.unavailable) { flex: none; width: auto; min-height: 0; margin: 0; padding: 0; white-space: nowrap; }
+  #list .sale-photo-card-v356:not([data-nv-noincome]) .sale-headline-v356:not(.unavailable) > b { font-size: 16px; }
   /* The unit leaves the first line, so that the lot number is never cut. */
   #list .sale-photo-card-v356[data-nv-floor] .item-compact-head-v650 { padding-right: 0; }
   #list .sale-photo-card-v356[data-nv-floor] .sale-identity-v356 { padding-right: 88px; }
@@ -88,8 +89,10 @@
   #list .price-main .price-label-full-v650 { display: none; }
   #list .price-main .price-label-short-v650 { display: inline; }
   #list .lease-actions-card-v283 .item-compact-head-v650 { margin-top: 0; padding-right: 0; }
-  #list .lease-actions-card-v283[data-nv-floor]::after { top: 32px; }
-  #list .phone-card-favorite-v2 { top: 46px; right: 5px; }
+  /* The heart beside the price, the floor beside the facts below it. */
+  #list .lease-actions-card-v283[data-nv-floor]::after { top: 68px; }
+  #list .lease-actions-card-v283[data-nv-floor] .lease-facts-v280 { padding-right: 60px; }
+  #list .phone-card-favorite-v2 { top: 24px; right: 5px; }
   #list .lease-actions-card-v283 .item-action-row, #list .item-action-row { height: 42px; margin-top: 0; }
   #list .item-action-row button { height: 42px; }
   #list .item-action-row :is(.lease-state-button-v283, .unified-expand-btn-v8, .has-contacts) { height: 28px; }
