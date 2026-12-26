@@ -40,8 +40,8 @@ function boundedPublicCacheV272(read) {
   ]).finally(() => clearTimeout(timer));
 }
 
-async function verifiedPublicShellV272(response) {
-  if (!response || !mayCacheResponse(response, new URL(SHELL_URL, self.location.origin).href) || !publicShellPolicyUsableV275(response) ||
+async function verifiedPublicShellV272(response, address = new URL(SHELL_URL, self.location.origin).href) {
+  if (!response || !mayCacheResponse(response, address) || !publicShellPolicyUsableV275(response) ||
       !/^[a-f0-9]{64}$/.test(response.headers.get("x-js-public-shell-sha-v240") || "") ||
       !/^[a-f0-9]{24}$/.test(response.headers.get("x-js-public-shell-build-v240") || "")) return null;
   try {
@@ -245,9 +245,84 @@ async function prepareLegacyNavigationsV240() {
   for (const {cache, key} of targets) await cache.put(key, latest.clone());
 }
 
+// "/new" opens from this device as "/" does, from a store of its own. It is
+// prepared only after the server itself has let this account open "/new", and
+// holds public markup and code, never a session or a listing. The live session
+// check still comes before anything private is read.
+const NEW_SHELL_CACHE = "js-map-public-new-shell-v1";
+const NEW_SHELL_KEY = new URL("/startup-current-new", self.location.origin).href;
+let newShellCheck = null;
+
+async function newShellCode(url) {
+  const response = await (await caches.open(NEW_SHELL_CACHE)).match(url);
+  return response ? verifiedPublicCodeV273(response, url) : null;
+}
+
+function prepareNewShell(allowed = false) {
+  if (!HAS_PUBLIC_SHELL) return Promise.resolve();
+  if (newShellCheck) return newShellCheck;
+  newShellCheck = (async () => {
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 30000);
+    try {
+      const cache = await caches.open(NEW_SHELL_CACHE), saved = await cache.match(NEW_SHELL_KEY);
+      if (!saved && !allowed) return;
+      const get = (path, mode) => fetch(new Request(new URL(path, self.location.origin).href, {credentials: "omit", cache: mode, redirect: "error", signal: controller.signal}));
+      const answer = await get("/public-release-v240.json", "no-cache");
+      if (!answer.ok) return;
+      const release = JSON.parse(new TextDecoder().decode(await limitedPublicBodyV240(answer, 131072)));
+      if (!/^[a-f0-9]{24}$/.test(release.build || "") || release.newShellUrl !== "/startup-shell-new-" + release.build || !/^[a-f0-9]{64}$/.test(release.newShellSha256 || "")) return;
+      const current = saved?.headers.get("x-js-public-shell-sha-v240") === release.newShellSha256 && await verifiedPublicShellV272(saved, NEW_SHELL_KEY);
+      const shell = current || await get(release.newShellUrl, "no-cache");
+      if (!mayCacheResponse(shell, NEW_SHELL_KEY) || !publicShellPolicyUsableV275(shell)) return;
+      const bytes = await limitedPublicBodyV240(shell.clone(), 524288), html = new TextDecoder().decode(bytes);
+      if (await digestPublicV240(bytes) !== release.newShellSha256 || !/<template\b[^>]*\bid=["']jsAuthenticatedHeadAssets["']/i.test(html) || /\bid\s*=\s*["']jsNavigationSessionV149["']/i.test(html)) return;
+      // Every file the markup names is kept with it, so that a later release
+      // cannot leave this page half old and half new.
+      const urls = new Set();
+      for (const match of html.matchAll(/<(?:script\b[^>]*?\bsrc|link rel="stylesheet"[^>]*?\bhref|link rel="js-feature"[^>]*?\bhref(?="js\/))="([^"]+)"/g)) {
+        const url = new URL(match[1].replaceAll("&amp;", "&"), self.location.origin);
+        if (url.origin === self.location.origin && /^\/(?:js|css)\/[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(url.pathname) && /^[a-f0-9]{16}$/.test(url.searchParams.get("build") || "")) urls.add(url.href);
+      }
+      const waiting = [...urls];
+      await Promise.all([0, 1].map(async () => {
+        while (waiting.length) {
+          const url = waiting.pop();
+          if (await newShellCode(url)) continue;
+          let code = await verifiedPublicCodeV273(await get(url, "force-cache"), url);
+          if (!code) code = await verifiedPublicCodeV273(await get(url, "reload"), url);
+          if (!code) throw new Error("Invalid public release asset");
+          await cache.put(url, code);
+        }
+      }));
+      if (current) {
+        // The page now open came from this very release: older files can go.
+        for (const request of await cache.keys()) if (request.url !== NEW_SHELL_KEY && !urls.has(request.url)) await cache.delete(request.url);
+        return;
+      }
+      const headers = new Headers(shell.headers);
+      headers.delete("content-encoding"); headers.delete("content-length");
+      headers.set("x-js-public-shell-sha-v240", release.newShellSha256);
+      headers.set("x-js-public-shell-build-v240", release.build);
+      await cache.put(NEW_SHELL_KEY, new Response(bytes, {headers}));
+    } finally { clearTimeout(timer); }
+  })().catch(() => { /* The live page keeps working without a saved copy. */ }).finally(() => { newShellCheck = null; });
+  return newShellCheck;
+}
+
+async function newNavigationResponse(request, event) {
+  try {
+    const shell = await boundedPublicCacheV272(async () => verifiedPublicShellV272(await (await caches.open(NEW_SHELL_CACHE)).match(NEW_SHELL_KEY), NEW_SHELL_KEY));
+    if (shell) { event.waitUntil(prepareNewShell()); return shell; }
+  } catch (_) { /* An unreadable public cache cannot gate live navigation. */ }
+  const response = await navigationResponse(request);
+  if (response.ok && response.headers.get("x-js-session-bootstrap") === "verified-navigation-v149") event.waitUntil(prepareNewShell(true));
+  return response;
+}
+
 self.addEventListener("message", event => {
   if (event.data?.type !== "CHECK_PUBLIC_RELEASE_V240" || !event.source?.url) return;
   const url = new URL(event.source.url);
+  if (url.origin === self.location.origin && url.pathname === "/new") event.waitUntil(prepareNewShell());
   if (url.origin !== self.location.origin || !["/", "/index.html"].includes(url.pathname)) return;
   event.waitUntil(checkPublicReleaseV240());
 });
@@ -259,7 +334,7 @@ function mayCacheResponse(response, url) {
     : path.endsWith(".css") ? /^text\/css$/
     : path.endsWith(".png") ? /^image\/png$/
     : path.endsWith(".webmanifest") ? /^application\/(?:manifest\+json|json)$/
-    : path === OFFLINE_URL || HAS_PUBLIC_SHELL && path === SHELL_URL ? /^text\/html$/ : /^$/;
+    : path === OFFLINE_URL || HAS_PUBLIC_SHELL && (path === SHELL_URL || path === "/startup-current-new") ? /^text\/html$/ : /^$/;
   return response.ok && !response.redirected && response.type !== "opaque" &&
     expectedType.test(type) &&
     !/(?:^|,)\s*(?:private|no-store)\b/i.test(response.headers.get("cache-control") || "") &&
@@ -394,10 +469,14 @@ self.addEventListener("fetch", (event) => {
       request.headers.has("authorization")) return;
   if (request.mode === "navigate") {
     if (["/", "/index.html"].includes(url.pathname)) event.waitUntil(checkPublicReleaseV240());
-    event.respondWith(navigationResponse(request));
+    event.respondWith(url.pathname === "/new" && !url.search ? newNavigationResponse(request, event) : navigationResponse(request));
     return;
   }
-  if (PUBLIC_URLS.has(url.href)) event.respondWith(publicAssetResponse(request, event));
+  if (PUBLIC_URLS.has(url.href)) event.respondWith(publicAssetResponse(request, event).catch(async error => {
+    const kept = await boundedPublicCacheV272(() => newShellCode(url.href)).catch(() => null);
+    if (kept) return kept;
+    throw error;
+  }));
   else if (/^\/(?:js|css)\/[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(url.pathname) && /^[a-f0-9]{16}$/.test(url.searchParams.get("build") || "")) {
     event.respondWith((async () => {
       try {
@@ -408,6 +487,8 @@ self.addEventListener("fetch", (event) => {
             ? verifiedPublicCodeV273(response, url.href, sha) : null;
         });
         if (cached) return cached;
+        const kept = await boundedPublicCacheV272(() => newShellCode(url.href));
+        if (kept) return kept;
       } catch (_) { /* The prepared release cache is only a read shortcut. */ }
       let response = await fetch(request);
       if (!await verifiedPublicCodeV273(response, url.href)) {

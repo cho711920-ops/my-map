@@ -60,7 +60,7 @@ export async function verifyStartupPolicyV275({directory=resolve(ROOT,'.cloudfla
   const policy=(await readFile(resolve(directory,'_headers'),'utf8')).match(/^\s*Content-Security-Policy:\s*(.+)$/m)?.[1]?.trim();
   if(!policy)throw new Error('Application CSP missing from build');
   const normalized=value=>String(value||'').replace(/\s+/g,' ').trim(),rows=[];
-  for(const origin of origins)for(const [path,file]of [[manifest.shellUrl,manifest.shellUrl.slice(1)+'.html'],['/sw.js','sw.js']]){
+  for(const origin of origins)for(const [path,file]of [[manifest.shellUrl,manifest.shellUrl.slice(1)+'.html'],...(manifest.newShellUrl?[[manifest.newShellUrl,manifest.newShellUrl.slice(1)+'.html']]:[]),['/sw.js','sw.js']]){
     const initial=await fetchImpl(origin+path,{headers:{'cache-control':'no-cache'},signal:AbortSignal.timeout(20000)});
     if(initial.status!==200||normalized(initial.headers.get('content-security-policy'))!==normalized(policy))throw new Error('Startup application CSP differs: '+origin+path);
     if(digest(new Uint8Array(await initial.arrayBuffer()))!==digest(await readFile(resolve(directory,file))))throw new Error('Startup policy asset bytes differ: '+path);

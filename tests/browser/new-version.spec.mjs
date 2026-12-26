@@ -1,4 +1,6 @@
+import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import {createServer} from 'node:http';
 import {expect, test} from '@playwright/test';
 import {createPreviewServer} from '../preview/server.mjs';
 import {openDetailedFilters} from './open-detailed-filters.mjs';
@@ -956,6 +958,61 @@ test('a listing without a photo says so first, and its street picture is never t
   await media.getByRole('button', {name: '로드뷰 크게 보기'}).click();
   await expect(page.locator('#roadviewModal')).toHaveClass(/open/);
   expect(errors).toEqual([]);
+});
+
+test('the address is said once, and a building name keeps its address below it', async ({page}, info) => {
+  const plain = server.listings.find(item => item.tradeType === 'lease' && !item.name), named = server.listings.find(item => item.tradeType === 'lease' && item.name);
+  const errors = await open(page, info), drawer = page.locator('#unifiedDetailDrawerV8'), title = page.locator('#unifiedDetailTitleV8'), under = drawer.locator('.wide-detail-address-v35');
+  await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), plain.propertyId);
+  await expect(title).toHaveText(plain.address); await expect(under).toHaveCount(0);
+  await expect(drawer.locator('.wide-detail-facts-v26')).toContainText('층·호실');
+  await info.attach('address', {body: await page.screenshot({path: info.outputPath('address.png')}), contentType: 'image/png'});
+  await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), named.propertyId);
+  await expect(title).toHaveText(named.name); await expect(under).toContainText(named.address);
+  expect(errors).toEqual([]);
+});
+
+test.describe('opening the new version again', () => {
+  test.use({serviceWorkers: 'allow'});
+  test('it comes from this device, moves on to the next release, and is kept only for an allowed account', async ({context}, info) => {
+    test.skip(isPhone(info), 'The saved page is the same file on every device.');
+    const hash = body => createHash('sha256').update(body).digest('hex'), builds = ['a'.repeat(24), 'b'.repeat(24)];
+    const code = build => 'window.ran=' + JSON.stringify(build) + ';', codePath = build => '/js/new-fixture.js?build=' + hash(code(build)).slice(0, 16);
+    const html = build => '<html><head><template id="jsAuthenticatedHeadAssets"></template></head><body><p id="build">' + build + '</p><script src="' + codePath(build) + '"></script></body></html>';
+    const worker = (await readFile('sw.js', 'utf8')).replace('"__JS_MAP_BUILD_VERSION__"', JSON.stringify(builds[0])).replace('"__JS_MAP_STARTUP_SHELL__"', JSON.stringify('/startup-shell-v216-' + builds[0])).replace('/* __JS_MAP_PUBLIC_ASSETS__ */ []', '[]');
+    let live = builds[0], allowed = false, reads = 0;
+    const site = createServer((request, response) => {
+      const url = new URL(request.url, 'http://127.0.0.1');
+      const send = (type, body, headers) => { response.writeHead(200, {'content-type': type, 'cache-control': 'public,max-age=0,must-revalidate', ...headers}); response.end(body); };
+      if (url.pathname === '/sw.js') return send('text/javascript', worker);
+      if (url.pathname === '/public-release-v240.json') return send('application/json', request.method === 'HEAD' ? '' : JSON.stringify({version: 240, build: live, shellUrl: '/startup-shell-v216-' + live, shellSha256: hash(html(live)), assets: [], newShellUrl: '/startup-shell-new-' + live, newShellSha256: hash(html(live))}));
+      if (url.pathname === '/new') { reads += 1; return send('text/html', html(live).replace('<head>', allowed ? '<head><script type="application/json" id="jsNavigationSessionV149">{"email":"private"}</script>' : '<head>'), allowed ? {'cache-control': 'private, no-store', 'x-js-session-bootstrap': 'verified-navigation-v149'} : {}); }
+      if (url.pathname.startsWith('/startup-shell-')) return send('text/html', html(live));
+      // A new release leaves nothing of the old one on the server.
+      if (url.pathname === '/js/new-fixture.js') return send('text/javascript', code(live));
+      return send(url.pathname.endsWith('.png') ? 'image/png' : url.pathname.endsWith('.webmanifest') ? 'application/manifest+json' : 'text/html', 'public');
+    });
+    await new Promise(done => site.listen(0, '127.0.0.1', done));
+    const at = 'http://127.0.0.1:' + site.address().port, page = await context.newPage();
+    const saved = () => page.evaluate(async () => (await (await caches.open('js-map-public-new-shell-v1')).match(location.origin + '/startup-current-new'))?.headers.get('x-js-public-shell-build-v240') || '');
+    try {
+      await page.goto(at + '/new');
+      await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
+      await page.reload(); await page.reload();
+      expect(reads).toBe(3); expect(await saved()).toBe('');
+      allowed = true; await page.reload();
+      await expect.poll(saved).toBe(builds[0]);
+      expect(await page.evaluate(async () => (await (await (await caches.open('js-map-public-new-shell-v1')).match(location.origin + '/startup-current-new')).text()).includes('private'))).toBe(false);
+      await page.reload(); expect(reads).toBe(4);
+      // The old page still runs whole while the next release is being fetched.
+      live = builds[1]; await page.reload();
+      await expect(page.locator('#build')).toHaveText(builds[0]); expect(await page.evaluate(() => window.ran)).toBe(builds[0]);
+      await expect.poll(saved).toBe(builds[1]);
+      await page.reload();
+      await expect(page.locator('#build')).toHaveText(builds[1]); expect(await page.evaluate(() => window.ran)).toBe(builds[1]);
+      expect(reads).toBe(4);
+    } finally { await page.close(); await new Promise(done => { site.close(done); site.closeAllConnections(); }); }
+  });
 });
 
 test('without a street picture the empty photo area shrinks to one line, and missing money is named once', async ({page}, info) => {

@@ -166,10 +166,16 @@ export async function buildCloudflareAssets() {
   const shell = await readFile(resolve(output, "index.html"), "utf8");
   if (/id=["']jsNavigationSessionV149["']/.test(shell)) throw new Error("Private bootstrap in public startup shell");
   await writeFile(resolve(output, shellUrl.slice(1) + ".html"), shell);
+  // The same public markup for "/new", kept under its own address.
+  const newShellUrl = "/startup-shell-new-" + version;
+  const newShell = await readFile(resolve(output, "new.html"), "utf8");
+  if (/id=["']jsNavigationSessionV149["']/.test(newShell)) throw new Error("Private bootstrap in public startup shell");
+  await writeFile(resolve(output, newShellUrl.slice(1) + ".html"), newShell);
   // Public, credential-free release discovery also works while an older
   // worker still owns another open tab. Never publish a session HTML response.
   await writeFile(resolve(output, "public-release-v240.json"), JSON.stringify({
     version: 240, build: version, shellUrl, shellSha256: assetDigest(shell),
+    newShellUrl, newShellSha256: assetDigest(newShell),
     assets: versionHtmlAssets(shell, digests).publicUrls.map(url => ({url,
       sha256: digests.get(new URL(url, "https://js-map.invalid").pathname.slice(1))}))
   }));
