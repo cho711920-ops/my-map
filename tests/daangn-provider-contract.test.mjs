@@ -66,3 +66,10 @@ for (const [clusterId, tradeType, trade] of [
     assert.equal(classifiedProof.observedUniqueCount, 2);
   });
 }
+
+test("the server and the signed-in page ask Daangn for the same detail, and no browser keeps an older copy", async () => {
+  const [{readFile}, contract] = await Promise.all([import("node:fs/promises"), import("../cloudflare/src/daangn-provider-contract.js")]);
+  const session = await readFile(new URL("../js/daangn-provider-session-v304.js", import.meta.url), "utf8");
+  assert.ok(session.includes('DETAIL_HASH = "' + contract.DAANGN_DETAIL_HASH + '"'));
+  assert.match(await readFile(new URL("../js/daangn-collector.js", import.meta.url), "utf8"), /daangn-provider-session-v304\.js\?v=\d{8}"/);
+});

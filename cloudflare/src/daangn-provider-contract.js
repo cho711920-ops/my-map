@@ -1,8 +1,8 @@
 // Preserve REGION/CELL selection and property filters. First page and pagination
 // are separate operations; do not substitute a wider region feed.
 export const DAANGN_GRAPHQL_URL = "https://realty.kr.karrotmarket.com/graphql";
-export const DAANGN_LIST_FIRST_HASH = "11e08a3572ae83a84ceae2af77e193eaa1cbe513498317a1040a767b1d2b8326";
-export const DAANGN_LIST_NEXT_HASH = "efc299738ff3513c3ec35223e48fe3cd99788c69e3d932b217ca7bebf2803e12";
-// Verified against live responses on 2026-11-29, using the same detail query
+export const DAANGN_LIST_FIRST_HASH = "ec224f2ee6d99ee6ffa7c611f6cb2b2ba26d47aa77d032a4d0f574770d2487f7";
+export const DAANGN_LIST_NEXT_HASH = "a53b0293094af0f0327b5169201164417d071aba488a1ebc5cc3ecaa79505b2f";
+// Verified against live responses on 2026-12-26, using the same detail query
 // as the authenticated browser metadata bridge.
-export const DAANGN_DETAIL_HASH = "cef319722498093f66c535b460de95b05520ec4548bccb1ae7f47fd42135e2f0";
+export const DAANGN_DETAIL_HASH = "ab3fa12e8ff8efe2db8bbc5546d7cce2c72954e21d010c458040c5a5afb8c41b";

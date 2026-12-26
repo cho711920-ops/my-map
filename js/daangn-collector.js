@@ -881,7 +881,7 @@
     if (!window.__JS_DAANGN_PROVIDER_V304__) {
       await new Promise(function (resolve, reject) {
         var script = document.createElement("script");
-        script.src = "https://js-map.com/js/daangn-provider-session-v304.js";
+        script.src = "https://js-map.com/js/daangn-provider-session-v304.js?v=20261226";
         script.onload = resolve;
         script.onerror = function () {reject(new Error("당근 로그인 조회 모듈을 불러오지 못했습니다."));};
         document.head.appendChild(script);

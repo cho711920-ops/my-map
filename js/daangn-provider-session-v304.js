@@ -3,7 +3,7 @@
   if (location.protocol !== "https:" || location.hostname !== "realty.daangn.com" ||
       window.__JS_DAANGN_PROVIDER_V304__) return;
   var ENDPOINT = "https://realty.kr.karrotmarket.com/graphql";
-  var DETAIL_HASH = "cef319722498093f66c535b460de95b05520ec4548bccb1ae7f47fd42135e2f0";
+  var DETAIL_HASH = "ab3fa12e8ff8efe2db8bbc5546d7cce2c72954e21d010c458040c5a5afb8c41b";
   var originalFetch = window.fetch.bind(window);
   var authorization = "";
   function remember(url, headers) {

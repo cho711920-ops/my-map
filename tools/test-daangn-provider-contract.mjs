@@ -46,7 +46,8 @@ async function verify() {
           {first: exhaustive ? 100 : 1, after: job.cursor || null, input});
         const articles = observeDaangnListPage(job, data.articleByClusterId);
         if (!detailId) detailId = String(articles[0]?.originalId || "");
-        if (job.page > 100) throw new Error("당근 검증 페이지 제한 초과");
+        // Daangn gives about 40 ads a page since 2026-12, so the largest district passes 100 pages.
+        if (job.page > 200) throw new Error("당근 검증 페이지 제한 초과");
       } while (job.hasNextPage && (exhaustive || job.page < 2));
       assert.ok(detailId, "당근 계약 검사용 클러스터가 비어 있습니다.");
       const detail = (await query(DAANGN_DETAIL_HASH, {articleId: detailId})).articleByOriginalArticleId;
