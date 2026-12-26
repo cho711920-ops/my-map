@@ -574,6 +574,6 @@
   // loads late, so confirm once here in case that check had timed out.
   global.fetch('/api/session', {credentials: 'same-origin', cache: 'no-store'})
     .then(function(response) { return response.ok ? response.json() : null; })
-    .then(function(user) { if (user && user.role && user.role !== 'owner') global.location.replace('/'); })
+    .then(function(user) { if (user && user.role && !/^(owner|admin)$/.test(user.role)) global.location.replace('/'); })
     .catch(function() {});
 })(window);

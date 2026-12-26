@@ -2,6 +2,7 @@ import {
   authenticateLocalAccount,
   clearSessionCookieHeader,
   createSessionToken,
+  requireRole,
   requireSameOrigin,
   requireSession,
   sessionCookieHeader,
@@ -1180,6 +1181,15 @@ async function handleApi(request, env, context) {
     return operation;
   }
   if (url.pathname === "/api/listing-image") return handleListingImage(request, env, context);
+  // VWorld refuses connections from Workers, so the browsers of the owner and the administrator ask it.
+  if (url.pathname === "/api/vworld-config") {
+    if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
+    requireRole(await requireSession(request, env), ["owner", "admin"]);
+    const key = String(env.VWORLD_API_KEY || "").trim();
+    return key
+      ? json({ key, domain: "js-map.com" }, 200, { "cache-control": "private, no-store" })
+      : json({ message: "VWORLD_NOT_CONFIGURED" }, 503, { "cache-control": "no-store" });
+  }
   if (url.pathname === "/api/naver-maps-config") {
     if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
     const key = String(env.NAVER_MAPS_NCP_KEY_ID || "").trim();

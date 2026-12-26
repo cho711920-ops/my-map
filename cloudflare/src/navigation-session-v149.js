@@ -27,8 +27,8 @@ export async function assetsWithSessionV149(request,env) {
   const bounded=Promise.race([verified,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),600);})]);
   const response=await env.ASSETS.fetch(request);
   const verification=await bounded,user=verification?.user;clearTimeout(timer);
-  // The new screen is limited to the owner account while it is being built.
-  if(user && user.role!=='owner' && new URL(request.url).pathname==='/new'){
+  // The new screen is limited to the owner and the administrator account.
+  if(user && user.role!=='owner' && user.role!=='admin' && new URL(request.url).pathname==='/new'){
     await response.body?.cancel();
     return new Response(null,{status:302,headers:{location:'/','cache-control':'private, no-store',vary:'Cookie'}});
   }

@@ -32,10 +32,11 @@ test('native Workers runtime verifies the actual session before private HTML boo
         {headers:{'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'self'; script-src 'self'"}})}};
       if(url.searchParams.has('denied'))env.ALLOWED_EMAILS='other@example.invalid';
       if(url.searchParams.has('slow'))env.DB={prepare(){return{bind(){return{first:async()=>{await new Promise(resolve=>setTimeout(resolve,1000));return{email:bindings.ALLOWED_EMAILS,active:1,role:'owner'};}};}};}};
+      if(url.searchParams.has('as'))env.ALLOWED_EMAILS='other@example.invalid',env.DB={prepare(){return{bind(){return{first:async()=>({email:bindings.ALLOWED_EMAILS,active:1,role:url.searchParams.get('as')})};}};}};
       return worker.fetch(request,env,context);
     }};`},bundle:true,format:'esm',platform:'browser',target:'es2022',write:false});
   const runtime=new Miniflare(convertV4MiniflareOptions({modules:true,script:compiled.outputFiles[0].text,compatibilityDate:'2026-08-05',
-    bindings:{SESSION_SECRET:secret,ALLOWED_EMAILS:'owner@example.invalid'}}));
+    bindings:{SESSION_SECRET:secret,ALLOWED_EMAILS:'owner@example.invalid',VWORLD_API_KEY:'fixture-map-key'}}));
   const token=await createSessionToken({email:'owner@example.invalid',sub:'fixture'}, {SESSION_SECRET:secret});
   const expired=await createSessionToken({email:'owner@example.invalid',sub:'fixture'}, {SESSION_SECRET:secret},Date.now()-100*86400000);
   try {
@@ -53,6 +54,17 @@ test('native Workers runtime verifies the actual session before private HTML boo
     }
     const denied=await runtime.dispatchFetch('http://fixture.invalid/api/session');assert.equal(denied.status,401);
     const unauthorized=await runtime.dispatchFetch('http://fixture.invalid/api/sheet');assert.equal(unauthorized.status,401);
+    // The map key and the new screen are for the owner and the administrator.
+    const keyOf=(suffix,cookie)=>runtime.dispatchFetch('http://fixture.invalid/api/vworld-config'+suffix,{headers:cookie?{cookie:SESSION_COOKIE+'='+cookie}:{}});
+    const mine=await keyOf('',token);assert.equal(mine.status,200);assert.match(mine.headers.get('cache-control'),/no-store/);
+    assert.deepEqual(await mine.json(),{key:'fixture-map-key',domain:'js-map.com'});
+    assert.equal((await (await keyOf('?as=admin',token)).json()).key,'fixture-map-key');
+    const screen=role=>runtime.dispatchFetch('http://fixture.invalid/new?as='+role,{redirect:'manual',headers:{cookie:SESSION_COOKIE+'='+token}});
+    assert.equal((await screen('admin')).status,200);
+    for(const role of ['member','viewer'])assert.equal((await screen(role)).headers.get('location'),'/');
+    for(const [suffix,cookie,status] of [['','',401],['',expired,401],['?as=member',token,403],['?as=viewer',token,403]]){
+      const refused=await keyOf(suffix,cookie);assert.equal(refused.status,status);assert.doesNotMatch(await refused.text(),/fixture-map-key/);
+    }
     const slow=await runtime.dispatchFetch('http://fixture.invalid/?slow=1',{headers:{cookie:SESSION_COOKIE+'='+token}});
     assert.equal(slow.status,200);assert.doesNotMatch(await slow.text(),/jsNavigationSessionV149|owner@example.invalid/);
   }finally{await runtime.dispose();}

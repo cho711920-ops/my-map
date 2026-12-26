@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {expect, test} from '@playwright/test';
 import {createPreviewServer} from '../preview/server.mjs';
 import {openDetailedFilters} from './open-detailed-filters.mjs';
@@ -698,7 +699,8 @@ test('a saved memo changes only that listing and survives a reload', async ({pag
   await expect(card.locator('.item-memo-content')).toHaveText('새 화면 시험 메모');
 });
 
-test('the owner can switch both ways', async ({page}, info) => {
+for (const role of ['owner', 'admin']) test('the ' + role + ' can switch both ways', async ({page, request}, info) => {
+  await control(request, 'role=' + role);
   await open(page, info, '/');
   const more = () => page.locator(isPhone(info) ? '[data-mobile-view=more]' : '[aria-controls=mapQuickPopoverMoreV249]').first().click();
   await more();
@@ -730,8 +732,8 @@ test('the basic version shows the owner a button beside customer management', as
   await button.click();
   await expect(page).toHaveURL(origin + '/new');
 });
-test('other accounts stay on the basic version and see no switch', async ({page, request}) => {
-  await control(request, 'role=editor');
+for (const role of ['member', 'viewer']) test('a ' + role + ' stays on the basic version and sees no switch', async ({page, request}) => {
+  await control(request, 'role=' + role);
   await page.goto(origin + '/new');
   await expect(page).toHaveURL(origin + '/');
   await expect(cards(page).first()).toBeAttached();
@@ -1033,6 +1035,48 @@ test('while the land service is down, the zoning comes from the building registe
   await calculate({landAreaM2: 1218, zoning: ''});
   await expect(status).toContainText('건축물대장에서도 용도지역을 찾지 못했습니다'); await expect(zone).toHaveValue('');
   expect(errors).toEqual([]);
+});
+
+test('an empty lot gets its zoning from VWorld while the land service is down', async ({page}, info) => {
+  const box = (left, bottom, right, top) => [[[left, bottom], [right, bottom], [right, top], [left, top], [left, bottom]]];
+  const zone = (uname, shape) => ({type: 'Feature', properties: {uname}, geometry: {type: 'Polygon', coordinates: shape}});
+  let mode = 'mixed', errors; const asked = [], registers = [];
+  // The policy of the real site has to allow the answer.
+  const policy = (await readFile('_headers', 'utf8')).match(/Content-Security-Policy: ([^\r\n]+)/)[1].replace('; upgrade-insecure-requests', '');
+  await page.route(url => url.pathname === '/new', async route => { const response = await route.fetch(); return route.fulfill({response, headers: {...response.headers(), 'content-security-policy': policy}}); });
+  await page.route('**/api/vworld-config', route => route.fulfill({json: {key: 'fixture-map-key', domain: 'js-map.com'}}));
+  await page.route('https://api.vworld.kr/**', route => {
+    const q = Object.fromEntries(new URL(route.request().url()).searchParams); asked.push(q);
+    const send = value => route.fulfill({contentType: 'application/javascript;charset=UTF-8', body: q.callback + '(' + JSON.stringify({response: value}) + ')'});
+    if (mode === 'refused') return send({status: 'ERROR', error: {code: 'INCORRECT_KEY'}});
+    const features = q.data === 'LP_PA_CBND_BUBUN' ? [{type: 'Feature', properties: {pnu: q.attrFilter.split(':').pop()}, geometry: {type: 'MultiPolygon', coordinates: [box(127.38, 36.35, 127.3802, 36.3502)]}}]
+      : [zone('제2종일반주거지역', box(127.37, 36.34, 127.3802, 36.36)), zone('일반상업지역', box(127.3802, 36.34, 127.39, 36.36))].map(one => q.geometry === 'false' ? {...one, geometry: null} : one);
+    return send({status: 'OK', record: {total: String(features.length)}, result: {featureCollection: {features}}});
+  });
+  await page.route('**/api/data?**', route => {
+    const q = new URL(route.request().url()).searchParams, action = q.get('action');
+    if (action === 'saleParcelFacts') return route.fulfill({json: {ok: false, code: 'source_unavailable', message: '토지이음의 필지 기본정보를 검증하지 못했습니다.'}});
+    if (action !== 'buildingRegister' || q.get('mode') !== 'full' || q.has('propertyId')) return route.fallback();
+    registers.push(1); return route.fulfill({json: {ok: true, action, buildings: []}});
+  });
+  errors = await open(page, info);
+  if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('land_sale'); else await page.locator('[data-market-v249=land_sale]').click();
+  await expect(page.locator('#list .listing-land-card-v4').first()).toBeAttached();
+  const address = server.listings.find(one => one.saleDetails?.landAreaM2).address;
+  const calculate = () => page.evaluate(lot => window.openBuildCapacity(lot, {advertised: {landAreaM2: 210, zoning: ''}}), address);
+  const dialog = page.locator('dialog.bc-dialog'), status = dialog.locator('.bc-status');
+  await calculate();
+  await expect(status).toHaveText('토지이음이 응답하지 않아 용도지역은 브이월드(국토교통부)에서 가져왔습니다.');
+  await expect(dialog.locator('[name=zone]')).toHaveValue('제2종일반주거지역'); await expect(dialog.locator('[name=land]')).toHaveValue('210');
+  await expect(dialog.locator('.bc-top strong')).toHaveText(/^\d+층$/); await expect(dialog).toContainText('지구단위계획구역과 계획도로는');
+  expect(asked.map(q => q.data)).toEqual(['LP_PA_CBND_BUBUN', 'LT_C_UQ111', 'LT_C_UQ111']); expect(asked.every(q => q.domain === 'js-map.com')).toBe(true); expect(registers).toEqual([]);
+  // The answers ran apart from this page and left nothing behind.
+  expect(await page.evaluate(() => [typeof window.answer, document.querySelectorAll('iframe[srcdoc]').length])).toEqual(['undefined', 0]);
+  await page.screenshot({path: info.outputPath('zoning-from-vworld.png')});
+  mode = 'refused'; await calculate();
+  await expect(status).toContainText('(브이월드: INCORRECT_KEY)'); await expect(dialog.locator('[name=zone]')).toHaveValue(''); expect(registers).toEqual([1]);
+  // Playwright's own service worker switch complains inside a sandboxed frame.
+  expect(errors.filter(one => !/^Failed to read the 'serviceWorker' property .* sandboxed/.test(one))).toEqual([]);
 });
 
 test('the memo of a land is followed by a graph of its official price', async ({page}, info) => {

@@ -1,4 +1,4 @@
-/* The way in to /new and back. Only the owner account sees it for now. */
+/* The way in to /new and back. Only the owner and the administrator see it. */
 (function(global) {
   'use strict';
   var isNew = document.documentElement.dataset.ui === 'new';
@@ -34,7 +34,7 @@
   // The server refuses /new to other accounts. This covers the moments when
   // it could not finish that check before sending the page.
   document.addEventListener('js-user-profile', function(event) {
-    if (event.detail && event.detail.role === 'owner') show();
+    if (event.detail && /^(owner|admin)$/.test(event.detail.role)) show();
     else if (isNew) global.location.replace('/');
   });
 })(window);
