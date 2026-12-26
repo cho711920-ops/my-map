@@ -76,11 +76,10 @@
   #list .item > .item-card-grid-v650 { gap: 0 12px; align-items: start; }
   #list .lease-actions-card-v283 .item-card-grid-v650 { grid-template-rows: auto auto auto 42px; height: auto; }
   #list .sale-photo-card-v356 .item-compact-price-v650 { display: flex; flex-flow: row nowrap; align-items: baseline; justify-content: space-between; gap: 8px; }
-  #list .sale-photo-card-v356 .sale-headline-v356:not(.unavailable) { flex: none; width: auto; min-height: 0; margin: 0; padding: 0; white-space: nowrap; > span { font-size: 12px; } > b { font-size: 16px; } }
-  /* Land has a price per area here, a building its return. */
-  #list .listing-building-card-v5 .sale-headline-v356:not(.unavailable) > span { font-size: 0; &::after { content: "수익률"; font-size: 12px; } }
+  #list .sale-photo-card-v356 .sale-headline-v356:not(.unavailable) { flex: none; width: auto; min-height: 0; margin: 0; padding: 0; white-space: nowrap; > b { font-size: 16px; } }
   /* The unit leaves the first line, so that the lot number is never cut. */
   #list .sale-photo-card-v356[data-nv-floor] .item-compact-head-v650 { padding-right: 0; }
+  #list .sale-photo-card-v356[data-nv-floor] .sale-identity-v356 { padding-right: 88px; }
   #list .sale-photo-card-v356[data-nv-floor]::after { top: 60px; height: 24px; line-height: 24px; font-size: 13px; }
   #list .sale-income-v357 { display: flex; flex-wrap: wrap; gap: 0 8px; width: auto; margin: 0; padding: 0; > span { width: auto; margin: 0; padding: 0; white-space: nowrap; } > span > span { font-size: 12px; letter-spacing: -.04em; } > span > b { font-size: 13px; } }
   #list .item .unified-thumb-v8 { height: 84px; }
@@ -88,7 +87,8 @@
   #list .price-main { font-size: 19px; }
   #list .price-main .price-label-full-v650 { display: none; }
   #list .price-main .price-label-short-v650 { display: inline; }
-  #list .lease-actions-card-v283 .item-compact-head-v650 { margin-top: 2px; }
+  #list .lease-actions-card-v283 .item-compact-head-v650 { margin-top: 0; padding-right: 0; }
+  #list .lease-actions-card-v283[data-nv-floor]::after { top: 32px; }
   #list .phone-card-favorite-v2 { top: 46px; right: 5px; }
   #list .lease-actions-card-v283 .item-action-row, #list .item-action-row { height: 42px; margin-top: 0; }
   #list .item-action-row button { height: 42px; }
@@ -123,12 +123,8 @@
   .wide-detail-lease-v26 { display: block; padding-top: 14px; }
   .wide-detail-prices-v26 { margin-bottom: 12px; }
   .wide-detail-facts-v26, .building-money-grid-v183 { padding: 13px 0; }
-  .wide-detail-primary-v26 { display: flex; flex-direction: column; }
-  .wide-detail-primary-v26 > .unified-detail-source-address-v827 { order: 9; padding: 10px 0; }
+  .wide-detail-primary-v26 > .unified-detail-source-address-v827 { padding: 10px 0; }
   .sale-overview-v2 { padding-top: 14px; }
-  .sale-overview-label-v2 { display: none; }
-  /* The head already says the address. */
-  .unified-detail-source-address-v827 > strong { display: none; }
   .unified-detail-utility-actions-v8 { padding-inline: 18px; }
   .phone-detail-actions-v2 { padding: 8px 14px max(8px, env(safe-area-inset-bottom)); }
 

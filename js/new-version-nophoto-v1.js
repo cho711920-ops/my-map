@@ -56,6 +56,12 @@
   function facts(body) {
     if (!body) return;
     body.querySelectorAll('.building-money-grid-v183, .wide-detail-facts-v26').forEach(function(list) {
+      // Said in plain words. An amount that nobody gave is "미제공", never 0.
+      list.querySelectorAll(':scope > div').forEach(function(row) {
+        var name = row.querySelector('dt'), value = row.querySelector('dd'), label = name.textContent.trim();
+        if (label === '단순 연 수익률') name.setAttribute('data-nv-word', '수익률');
+        if (/^(?:관리비|권리금)$/.test(label) && value.textContent.trim() === '0만원') value.setAttribute('data-nv-word', '없음');
+      });
       var missing = [], left = 0;
       Array.prototype.forEach.call(list.children, function(row) {
         if (!/^(?:미제공|산정 불가)$/.test(row.querySelector('dd').textContent.trim())) { left += 1; return; }
@@ -64,7 +70,7 @@
       if (!missing.length) return;
       // The return is worked out from the others, so naming those is enough.
       var named = missing.filter(function(name) { return name !== '단순 연 수익률'; });
-      list.after(part('p', 'nv-missing', named.length ? '광고에 없음: ' + named.join(', ') : '단순 연 수익률은 계산할 수 없습니다.'));
+      list.after(part('p', 'nv-missing', named.length ? '광고에 없음: ' + named.join(', ') : '수익률은 계산할 수 없습니다.'));
       if (!left) list.style.setProperty('display', 'none', 'important');
     });
     body.querySelectorAll('.wide-detail-prices-v26 strong').forEach(function(value) { value.classList.toggle('nv-unknown', value.textContent.trim() === '미제공'); });

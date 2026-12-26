@@ -1739,3 +1739,65 @@ test('ticked sales are for the actions above the list, nothing offers to compare
     for (const index of [0, 1]) await page.locator('#list .item .action-select-check').nth(index).uncheck();
   }
 });
+
+test('a detail opens with its price, says nothing twice and calls no fee by its name', async ({page}, info) => {
+  const lease = server.listings.find(item => item.tradeType === 'lease' && item.state !== '계약완료'), sale = server.listings.find(item => item.saleCategory === 'building' && item.state !== '계약완료');
+  lease.fee = 0; lease.premium = 0;
+  await open(page, info);
+  const drawer = page.locator('#unifiedDetailDrawerV8'), said = (label, node = 'dt') => drawer.locator('.wide-detail-primary-v26 dl > div').filter({has: page.locator('dt').getByText(label, {exact: true})}).locator(node);
+  const word = target => target.evaluate(node => [getComputedStyle(node).fontSize, getComputedStyle(node, '::after').content]);
+  await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), lease.propertyId);
+  await expect(drawer).toBeVisible();
+  for (const label of ['관리비', '권리금']) await expect.poll(() => word(said(label, 'dd'))).toEqual(['0px', '"없음"']);
+  await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), sale.propertyId);
+  await expect(drawer.locator('.sale-overview-price-v2')).toBeVisible();
+  const top = selector => drawer.locator(selector).first().evaluate(node => node.getBoundingClientRect().y);
+  await expect(drawer.locator('.unified-detail-source-address-v827 > strong')).toBeHidden();
+  expect(await top('.sale-overview-price-v2')).toBeLessThan(await top('.unified-detail-source-address-v827'));
+  await expect.poll(() => word(said('단순 연 수익률'))).toEqual(['0px', '"수익률"']);
+  // Three amounts stand on one line.
+  expect(new Set(await drawer.locator('.building-money-grid-v183 > div').evaluateAll(all => all.filter(one => one.offsetWidth).slice(0, 3).map(one => Math.round(one.getBoundingClientRect().y)))).size).toBe(1);
+  await info.attach('sale', {body: await page.screenshot({path: info.outputPath('sale.png')}), contentType: 'image/png'});
+});
+
+test('the sign of a lift is as large as its place in the line', async ({page}, info) => {
+  await open(page, info);
+  await showList(page, info);
+  await expect(page.locator('#list .item-elevator-v650:not([hidden]) svg').first()).toBeVisible();
+  const sizes = await page.locator('#list .item-elevator-v650:not([hidden])').evaluateAll(all => all.filter(one => one.offsetWidth).map(one => { const place = one.getBoundingClientRect(), sign = one.querySelector('svg').getBoundingClientRect(); return [sign.width <= place.width + .5, sign.height <= place.height + .5]; }));
+  expect(sizes.length).toBeGreaterThan(0); expect(sizes.flat()).not.toContain(false);
+});
+
+test('a lift and the height of the building come from what is already known of the lot, at once on a second visit', async ({page}, info) => {
+  const asked = []; page.on('request', one => { const action = new URL(one.url()).searchParams.get('action'); if (/^building/.test(action || '')) asked.push(action); });
+  await open(page, info);
+  await showList(page, info);
+  const seen = () => page.evaluate(() => [...document.querySelectorAll('#list .item')].map(card => [card.dataset.propertyId, !!card.querySelector('.item-elevator-v650')?.offsetWidth, card.dataset.nvFloor || '']));
+  const expected = rows => rows.map(([id]) => { const item = server.listings.find(one => one.propertyId === id); return [id, item.buildingElevators > 0, (item.floor < 0 ? 'B' + -item.floor : item.floor) + '/' + item.totalFloors + '층']; });
+  await expect(page.locator('#list .item .item-elevator-v650:not([hidden])').first()).toBeVisible();
+  const first = await seen(); expect(first.length).toBeGreaterThan(3); expect(first).toEqual(expected(first));
+  // The list itself says nothing of a lift, as on the real service.
+  expect(asked).toEqual(['buildingLots']);
+  // Known on the device: shown with the row, though the service stays silent.
+  await page.route(url => url.searchParams.get('action') === 'buildingLots', route => route.abort());
+  await page.reload(); await expect(page.locator('#mapListingCountV825')).toHaveAttribute('data-pending', 'false'); await showList(page, info);
+  await expect(page.locator('#list .item').first()).toBeVisible();
+  const again = await seen(); expect(again.length).toBeGreaterThan(3); expect(again).toEqual(expected(again));
+});
+
+test('every market names the place first and the price under it, with nothing written over another', async ({page}, info) => {
+  await open(page, info);
+  for (const market of ['lease', 'building_sale', 'land_sale']) {
+    await showMap(page, info);
+    if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption(market); else await page.locator('[data-market-v249=' + market + ']').click();
+    await showList(page, info);
+    await expect(page.locator('#list .item .price-main').first()).toBeVisible();
+    // The rows of the market before may still be leaving, so read until the new ones stand.
+    const read = () => page.locator('#list .item').evaluateAll(cards => cards.slice(0, 8).map(card => {
+      const box = one => { const node = card.querySelector(one); return node && node.offsetWidth ? node.getBoundingClientRect() : null; }, place = box('.item-address-text'), price = box('.price-main'), rate = box('.sale-headline-v356');
+      if (!place || !price) return ['not drawn'];
+      return [place.bottom <= price.top + 1, !rate || rate.left >= price.right || rate.top >= price.bottom - 1];
+    }));
+    await expect.poll(async () => [...new Set((await read()).flat())], {message: market}).toEqual([true]);
+  }
+});

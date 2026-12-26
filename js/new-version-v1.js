@@ -343,14 +343,23 @@
   // Attributes only, painted by CSS: rows are measured for the virtual list
   // and copied into the instant preview, so no elements are added to them.
   function markFloor(card, row) {
+    var lots = global.JSNewVersionLotsV1; if (lots) lots.mark(card, row);
     watchMemo(); watchTenant(); markMemo(card, row);
     card.toggleAttribute('data-nv-several', !!card.querySelector('.unified-expand-btn-v8'));
-    delete card.dataset.nvFloor;
-    if (row.tradeType === 'sale') { watchUnits(); markUnit(card); markLand(card); return; }
-    var floor = floorOf(row), total = Math.round(Number(row.totalFloors) || 0);
+    delete card.dataset.nvFloor; card.removeAttribute('data-nv-same');
+    if (row.tradeType === 'sale') {
+      watchUnits(); markUnit(card); markLand(card);
+      var whole = card.querySelector('.building-sale-target-v203'), high = lots && whole && whole.textContent === '건물 전체 매매' ? lots.floors(row) : 0;
+      if (high) whole.dataset.nvHeight = '지상 ' + high + '층';
+      return;
+    }
+    var floor = floorOf(row), total = Math.round(Number(row.totalFloors) || lots && lots.floors(row) || 0);
     if (floor == null) return;
     var name = floor < 0 ? 'B' + Math.ceil(-floor) : String(Math.floor(floor));
     card.dataset.nvFloor = total >= Math.max(1, floor) ? name + '/' + total + '층' : floor < 0 ? '지하' + name.slice(1) + '층' : name + '층';
+    // A room that only repeats that floor is not written a second time.
+    var room = card.querySelector('.item-room-badge'), said = room && /^(지하)?(\d+)층$/.exec(room.textContent.replace(/\s/g, ''));
+    card.toggleAttribute('data-nv-same', !!said && (said[1] ? 'B' : '') + said[2] === name);
   }
 
   // One listing at a close zoom shows its price instead of the number 1.

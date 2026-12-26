@@ -23,6 +23,7 @@ import { NAVER_MEASUREMENT_FIELDS, NAVER_MEASUREMENT_PATHS } from "./sale-measur
 import { withSaleFinancialDisplay } from "./sale-financial-display.js";
 import { salePropertyEditPatch } from "./sale-property-edit.js";
 import { newListingPeriod } from "./new-listing-period.js";
+import { buildingLots } from "./building-lots.js";
 import { loadManualRoomOverrides, loadManualRepresentativeFields, withSourceOriginalMetadata, withManualOriginalPresentation,
   loadOriginalPresentation, selectedLeaseMergeOriginal } from "./source-original-display.js";
 import { sourceSnapshotParentSql, sourceSnapshotProofSql, hashSourceSnapshotRows, createSourceSnapshotReadAccumulator } from "./source-snapshot-proof.js";
@@ -41,7 +42,7 @@ const UNIFIED_FIELDS = [
 
 const D1_GET_ACTIONS = new Set([
   "announcement", "checkDuplicate", "geocodeCache", "loadCloudState", "mutationStatus", "heldListingSearchV299",
-  "tellContacts", "parcelContacts", "unifiedListingContacts", "unifiedListingDetail", "unifiedListingPhotos", "unifiedListings", "saleAskingHistory",
+  "tellContacts", "parcelContacts", "buildingLots", "unifiedListingContacts", "unifiedListingDetail", "unifiedListingPhotos", "unifiedListings", "saleAskingHistory",
   "workQueueStatus", "operationsDashboard",
   "transactionCandidates", "listingChanges", "listingHoldNotes", "listingOriginals", "newListingPeriod", "listingHistory", "listingHistoryRestorePreview", "userManagement", "userProfile"
 ]);
@@ -1784,6 +1785,7 @@ export async function handleD1GetAction(env, user, query, options = {}) {
     return listingContacts(env, clean(query.propertyId));
   }
   if (action === "tellContacts") return tellContacts(env, query.query);
+  if (action === "buildingLots") return buildingLots(env);
   if (action === "parcelContacts") return parcelContacts(env, clean(query.propertyId));
   if (action === "geocodeCache") return geocodeCache(env);
   if (action === "loadCloudState") return cloudState(env, user, query);

@@ -14,6 +14,7 @@ import {attachmentStore, contacts, nearby, operations, register, sale} from './w
 const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 await buildQueryRuntimeV151();
 const {createListingQueryRuntimeV151: make} = await import('../../cloudflare/generated/query-runtime-v151.js');
+const {lotKey} = await import('../../cloudflare/src/building-lots.js');
 const {queryWireV151} = await import('../../cloudflare/src/query-worker-v151.js');
 const hash = number => 'sha256-v1:' + String(number).padStart(64, '0');
 
@@ -37,7 +38,7 @@ export function previewListings(count) {
     const photos = index % 9 === 4 ? 0 : 1 + Math.floor(random() * 6);
     const base = {propertyId: 'PREVIEW-' + String(index + 1).padStart(5, '0'), name: kind === 'land' ? '' : index % 5 === 2 ? '' : '예시빌딩 ' + (index + 1),
       address: `대전 ${gu} ${dong} ${lot}`, latitude: lat + (random() - .5) * .012, longitude: lng + (random() - .5) * .014,
-      source: pick(['네이버', '당근', '공실박스']), state, memo: pick(uses), photos, totalFloors: total,
+      source: pick(['네이버', '당근', '공실박스']), state, memo: pick(uses), photos, totalFloors: total, buildingInfoStatus: '확인완료', buildingYear: String(1985 + index % 38), buildingElevators: total > 3 ? 1 : 0,
       regDate: new Date(today + 324e5 - Math.floor(random() * random() * 60) * 86400000).toISOString().slice(0, 10),
       holdReason: state === '보류' ? pick(['phone', 'residential']) : '', landlordPhone: index % 3 ? '010-0000-' + String(index % 10000).padStart(4, '0') : ''};
     if (kind === 'lease') return {...base, room: floor < 0 ? '지하 1층' : floor + '층' + (index % 4 === 1 ? ' ' + floor + '0' + (1 + index % 7) + '호' : ''), floor, type: pick(['상가', '상가', '사무실']),
@@ -82,7 +83,7 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
   const raw = item => ({id: 'internal-' + item.propertyId, property_id: item.propertyId, title: item.name, address: item.address, room: item.room, listing_type: item.type, status: item.state, main_source: item.source,
     deposit: item.deposit, monthly_rent: item.rent, maintenance_fee: item.fee, premium: item.premium, area_m2: item.area, operating_memo: item.memo, hold_reason: item.holdReason || '', hold_note_present: item.holdNote ? 1 : 0,
     trade_type: item.tradeType, sale_category: item.saleCategory || '', sale_price: item.salePrice ?? null, sale_details_json: JSON.stringify(item.saleDetails || null), latitude: item.latitude, longitude: item.longitude,
-    landlord_phone: item.landlordPhone || '', tenant_phone: '', contacts_json: JSON.stringify(item.contacts || []), source_snapshot_key: item.sourceSnapshotKey, source_availability_v129: 'active', registration_at: item.regDate});
+    building_info_status: item.buildingInfoStatus, building_year: item.buildingYear, building_elevators: item.buildingElevators, landlord_phone: item.landlordPhone || '', tenant_phone: '', contacts_json: JSON.stringify(item.contacts || []), source_snapshot_key: item.sourceSnapshotKey, source_availability_v129: 'active', registration_at: item.regDate});
   function rowsFor(spec, items, origin) {
     const runtime = make(structuredClone(items), unified(items, origin));
     return {runtime, rows: runtime.query({...spec, deferFinalize: true, ignoreMapBounds: true, includeUnlocated: true}).map(item => ({...item, queryGroupKeyV152: runtime.groupKey(item.propertyId),
@@ -111,6 +112,7 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
       if (!packets.has(key)) { const {runtime, rows} = rowsFor(spec, masters, origin); packets.set(key, queryWireV151(runtime.finalize(rows, {...spec, individualQueryV152: true}), rev)); }
       return packets.get(key);
     }
+    if (action === 'buildingLots') { const known = masters.filter(item => item.saleCategory !== 'land'); return {ok: true, action, lifts: known.filter(item => item.buildingElevators).map(item => lotKey(item.address)), floors: Object.fromEntries(known.map(item => [lotKey(item.address), item.totalFloors]))}; }
     if (action === 'parcelContacts') return lot.fail ? [503, {ok: false, message: '미리보기 조회 실패'}] : {ok: true, action, propertyId: q.get('propertyId'), address: byId.get(q.get('propertyId'))?.address || '', contacts: lot.contacts || []};
     if (action === 'unifiedListingDetail') { const item = byId.get(q.get('propertyId')); return {ok: true, propertyId: q.get('propertyId'), originals: item ? originals(item, origin) : []}; }
     if (action === 'unifiedListingPhotos') { const item = byId.get(q.get('propertyId')); return {ok: true, images: item ? originals(item, origin)[0].images : []}; }
