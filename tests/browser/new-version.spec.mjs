@@ -309,8 +309,9 @@ test('my own memo lines get the red box in every market, on the list and in the 
     await expect(drawer.locator('.nv-own-memo h3')).toHaveText('내가 쓴 메모');
     // It stays inside the detail and above the text of the advertisement.
     await expect(drawer.locator('.unified-detail-memo-v8')).not.toContainText(text);
-    expect(await drawer.locator('.nv-own-memo').evaluate(node => !!(node.compareDocumentPosition(node.parentElement.querySelector('.wide-detail-description-v35')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
-    expect(await box.evaluate(node => getComputedStyle(node).borderTopColor)).toBe('rgb(214, 58, 47)');
+    // The detail is drawn again when newer data arrives: read it from the drawer each time.
+    await expect.poll(() => drawer.evaluate(node => { const mine = node.querySelector('.nv-own-memo'), told = node.querySelector('.wide-detail-description-v35'); return !!mine && !!told && !!(mine.compareDocumentPosition(told) & Node.DOCUMENT_POSITION_FOLLOWING); })).toBe(true);
+    await expect.poll(() => drawer.evaluate(node => { const mine = node.querySelector('.nv-my-memo'); return mine && getComputedStyle(mine).borderTopColor; })).toBe('rgb(214, 58, 47)');
     await expect(() => box.scrollIntoViewIfNeeded({timeout: 1000})).toPass(); await page.screenshot({path: info.outputPath('own-memo-' + market + '.png')});
     await page.keyboard.press('Escape'); await expect(page.locator('#unifiedDetailDrawerV8')).toHaveAttribute('aria-hidden', 'true');
   }
