@@ -20,6 +20,11 @@ test('the new page is the same document plus its own assets', () => {
   assert.deepEqual(themed.filter(name => !sheets(index).includes(name)), []);
   assert.deepEqual(scripts(html).filter(src => !added.includes(src)), scripts(index));
   assert.match(html, /<html class="auth-pending" data-ui="new">/);
+  // Asked for early, in the head and once each; "/" stays as it was.
+  const early = [...html.slice(0, html.indexOf('<title>')).matchAll(/<link rel="preload" as="script" href="([^"]+)">/g)].map(match => match[1]);
+  assert.ok(early.length > 30 && early.every(src => scripts(html).includes(src)) && new Set(early).size === early.length);
+  assert.ok(html.indexOf('JSEarlyListingV361') > html.indexOf('JSEarlySessionV228') && html.indexOf('JSEarlyListingV361') < html.indexOf('<title>'));
+  assert.equal(index.includes('JSEarlyListingV361'), false);
   assert.equal(index.includes('new-version-v1'), false);
   assert.throws(() => newVersionHtml(index.replace('<html class="auth-pending">', '<html>')), /application document changed/);
 });

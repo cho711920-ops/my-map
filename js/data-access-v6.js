@@ -128,7 +128,9 @@
     var account = global.JSAuthenticatedAccountEmail;
     var recheck = global.JSRecheckReadSessionV332;
     var generation = recheck?.generation();
-    var response = await global.fetch(url, init);
+    var early = init.earlyReadV361;
+    delete init.earlyReadV361;
+    var response = early && await early(init.signal) || await global.fetch(url, init);
     if (response.status !== 401 && response.status !== 403) return response;
     if (account && (!init.method || init.method === "GET") && recheck) {
       function requireCurrentRead() {
@@ -430,6 +432,34 @@
     });
   }
 
+  // "/new" asks for its first list while its document is still arriving (see
+  // new-version-html.mjs). That answer is used once, and only for the very same
+  // account, conditions, saved copy and save marker. Anything else is dropped
+  // and the ordinary request is sent.
+  function earlyListingV361(params) {
+    var early = global.JSEarlyListingV361;
+    if (!early) return undefined;
+    delete global.JSEarlyListingV361;
+    var plain = function(values) { return JSON.stringify(Object.keys(values).sort().map(function(name) { return [name, String(values[name])]; })); };
+    var account = String(global.JSAuthenticatedAccountEmail || "").trim().toLowerCase(), epoch = "", age = Date.now() - early.startedAt;
+    try { epoch = global.localStorage.getItem("js-query-epoch-v152:" + account) || ""; } catch (_) { epoch = null; }
+    if (!account || early.account !== account || early.epoch !== epoch || !(age >= 0 && age < 10000) || plain(early.params) !== plain(params || {})) {
+      early.controller.abort();
+      return undefined;
+    }
+    return function(signal) {
+      var stop = function() { early.controller.abort(); };
+      if (signal?.aborted) stop(); else signal?.addEventListener("abort", stop, { once: true });
+      return early.promise.then(function(response) {
+        var used = !!response && response.ok;
+        if (global.document?.documentElement) global.document.documentElement.setAttribute("data-query-early-v361", used ? "used" : "refused");
+        if (used) return response;
+        stop();
+        return null;
+      });
+    };
+  }
+
   function readNetwork(action, params, options) {
     var queryValues = Object.assign({}, params || {});
     queryValues.action = action;
@@ -457,7 +487,8 @@
       cache: settings.cache || (revalidated ? "default" : "no-store"),
       ...(['high','low','auto'].includes(settings.priority)?{priority:settings.priority}:{}),
       headers: settings.headers || undefined,
-      signal: settings.signal || undefined
+      signal: settings.signal || undefined,
+      ...(action === 'listingQuery' && !rangeQuery && global.JSEarlyListingV361 ? {earlyReadV361: earlyListingV361(params)} : {})
     }, function(response, signal, progress) {
       var onPrefix=action==='listingQuery'&&queryValues.navigation==='228'&&!queryValues.since&&
         typeof settings.photoHintV347==='function'&&response.ok&&response.headers.get('x-js-query-schema')==='readonly-v152'?

@@ -1016,6 +1016,63 @@ test.describe('opening the new version again', () => {
   });
 });
 
+test.describe('the first list is asked for while the page is still arriving', () => {
+  const watch = page => { const sent = []; page.on('request', request => { const url = new URL(request.url()); if (url.pathname === '/api/data' && url.searchParams.get('action') === 'listingQuery' && url.searchParams.get('navigation') === '228') sent.push(url.searchParams); }); return sent; };
+  const used = page => page.evaluate(() => document.documentElement.dataset.queryEarlyV361 || '');
+  const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('js-query-saved-v361') || 'null'));
+
+  test('one request serves the opening, before the account check has ended, in every market', async ({page}, info) => {
+    const errors = await open(page, info);
+    expect(await used(page)).toBe('');
+    let answered = 0, first = 0;
+    await page.route('**/api/session', async route => { await new Promise(done => setTimeout(done, 700)); answered = Date.now(); await route.continue(); });
+    for (const market of ['lease', 'building_sale', 'land_sale']) {
+      if (market !== 'lease') { await showMap(page, info); if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption(market); else await page.locator('[data-market-v249=' + market + ']').click(); }
+      await expect.poll(async () => (await saved(page))?.modes[market]?.since || '').not.toBe('');
+      const sent = watch(page); first = 0;
+      page.on('request', request => { if (!first && request.url().includes('listingQuery')) first = Date.now(); });
+      await page.reload();
+      await expect(badge(page)).toHaveAttribute('data-pending', 'false'); await expect.poll(() => count(page)).toBeGreaterThan(0);
+      await expect.poll(() => used(page)).toBe('used');
+      expect(first).toBeGreaterThan(0); expect(first).toBeLessThan(answered);
+      expect(sent.length).toBe(1); expect(sent[0].get('expectedAccountEmail')).toBe('preview@example.invalid'); expect(sent[0].get('since')).not.toBeNull();
+      expect(JSON.parse(sent[0].get('spec')).mode).toBe(market);
+      await showList(page, info); await decoded(page.locator('#list .item .unified-thumb-v8 img').first());
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('an answer for another account, another save or a refused one is dropped, and the ordinary request follows', async ({page}, info) => {
+    await open(page, info);
+    await expect.poll(async () => (await saved(page))?.modes.lease?.since || '').not.toBe('');
+    const again = async change => {
+      if (change) await page.evaluate(change);
+      const sent = watch(page); await page.reload();
+      await expect(badge(page)).toHaveAttribute('data-pending', 'false'); await expect.poll(() => count(page)).toBeGreaterThan(0);
+      return sent;
+    };
+    let sent = await again(() => { const value = JSON.parse(localStorage.getItem('js-query-saved-v361')); value.account = 'another@example.invalid'; localStorage.setItem('js-query-saved-v361', JSON.stringify(value)); });
+    expect(await used(page)).toBe(''); expect(sent.length).toBe(2); expect(sent[1].has('expectedAccountEmail')).toBe(false);
+    await expect.poll(async () => (await saved(page))?.account).toBe('preview@example.invalid');
+    sent = await again(() => { const value = JSON.parse(localStorage.getItem('js-query-saved-v361')); value.modes.lease.since = 'older'; localStorage.setItem('js-query-saved-v361', JSON.stringify(value)); });
+    expect(await used(page)).toBe(''); expect(sent.length).toBe(2);
+    await expect.poll(async () => (await saved(page))?.modes.lease.since).not.toBe('older');
+    await page.route('**/api/data?**expectedAccountEmail=**', route => route.request().url().includes('listingQuery') ? route.fulfill({status: 409, contentType: 'application/json', body: '{"ok":false,"code":"account_changed"}'}) : route.continue());
+    sent = await again(); expect(await used(page)).toBe('refused'); expect(sent.length).toBe(2);
+  });
+
+  test('a signed-out page shows only the sign-in, and "/" keeps asking as before', async ({page, request}, info) => {
+    await open(page, info);
+    await expect.poll(async () => (await saved(page))?.modes.lease?.since || '').not.toBe('');
+    const sent = watch(page); await page.goto(origin + '/');
+    await expect(badge(page)).toHaveAttribute('data-pending', 'false');
+    expect(sent.length).toBe(1); expect(sent[0].has('expectedAccountEmail')).toBe(false);
+    await control(request, 'session=0'); await page.goto(origin + '/new');
+    await expect(page.locator('#jsAuthGate')).toBeVisible(); await expect(page.locator('#list .item')).toHaveCount(0);
+    expect(await used(page)).toBe('');
+  });
+});
+
 test('without a street picture the empty photo area shrinks to one line, and missing money is named once', async ({page}, info) => {
   for (const item of server.listings) if (item.saleCategory === 'building') { item.photos = 0; item.saleDetails.totalDeposit = null; item.saleDetails.monthlyIncome = null; }
   await open(page, info);

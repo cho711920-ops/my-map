@@ -892,6 +892,17 @@
       stored.fields&&JSON.stringify(stored.fields)!==JSON.stringify(value.packet.fields))return value;
     return Object.assign({},value,{packet:Object.assign({},value.packet,{numericCatalogV177:stored.catalog})});
   }
+  // What the next opening of "/new" needs to ask only for changes: the names of
+  // the saved columns and the revision, never a listing.
+  function rememberSavedV361(account,value,key){
+    if(key.slice(account.length+1)!==JSON.parse(value.signature).mode)return;
+    try{
+      var name='js-query-saved-v361',saved=JSON.parse(localStorage.getItem(name)||'null');
+      if(saved?.account!==account)saved={account:account,modes:{}};
+      saved.modes[JSON.parse(value.signature).mode]={spec:value.signature,since:value.packet.revision,fields:value.packet.fields,epoch:value.cacheEpochV152};
+      localStorage.setItem(name,JSON.stringify(saved));
+    }catch{/* The next opening then asks as it always did. */}
+  }
   var cache={
     read:async function(account,signature){
       // A prepared market already has a validated, account/fence-bound index.
@@ -936,7 +947,7 @@
         else{var previous=store.get(key+'|numeric-v216');previous.onsuccess=function(){writeNavigation(previous.result);};}
         var frame=settings?.preview===false?null:global.JSQueryPreviewV154?.compact(value);
         if(frame&&!key.endsWith('|filtered')&&!key.includes('|availability-'))store.put(frame,key+'|first-frame-v216');
-        tx.oncomplete=function(){resolve(true);};tx.onerror=tx.onabort=function(){resolve(false);};});},
+        tx.oncomplete=function(){rememberSavedV361(account,value,key);resolve(true);};tx.onerror=tx.onabort=function(){resolve(false);};});},
     writeCatalogV220:async function(account,view,current){var database=await db();if(!database||!current())return false;
       return new Promise(function(resolve){var tx=database.transaction('views','readwrite'),store=tx.objectStore('views'),key=cacheKey(account,view.signature),request=store.get(key);
         request.onsuccess=function(){var value=request.result;
@@ -954,7 +965,7 @@
           value.packet.numericStoredV216=true;value.numericFenceV216=storageEpoch();store.put(value,key);
         };
         tx.oncomplete=function(){resolve(true);};tx.onerror=tx.onabort=function(){resolve(false);};});},
-    clear:async function(account){var database=await db();if(!database)return;
+    clear:async function(account){try{localStorage.removeItem('js-query-saved-v361');}catch{}var database=await db();if(!database)return;
       return new Promise(function(resolve){var tx=database.transaction('views','readwrite');
         ['lease','building_sale','land_sale'].forEach(function(mode){['','|filtered','|numeric-v216','|filtered|numeric-v216','|first-frame-v216','|availability-all','|availability-completed','|availability-all|numeric-v216','|availability-completed|numeric-v216'].forEach(function(suffix){tx.objectStore('views').delete(account+'|'+mode+suffix);});});
         var memoKeys=tx.objectStore('views').getAllKeys();memoKeys.onsuccess=function(){memoKeys.result.filter(function(key){return (String(key).startsWith(account+'|memo-v227|')||String(key).startsWith(account+'|detail-v232|'));}).forEach(function(key){tx.objectStore('views').delete(key);});};
