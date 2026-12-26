@@ -938,7 +938,8 @@ test('a listing without a photo says so first, and its street picture is never t
   const errors = await open(page, info);
   const empty = page.locator('#list .item[data-thumbnail-state-v159=empty]').first();
   await expect(empty.locator('.unified-thumb-v8')).toHaveText('사진 없음');
-  expect(await empty.locator('.unified-thumb-v8').evaluate(node => [getComputedStyle(node).borderStyle, getComputedStyle(node.querySelector('span'), '::before').maskImage.startsWith('url')])).toEqual(['dashed', true]);
+  // Rows are drawn again while photos arrive: look the row up anew each time.
+  await expect.poll(() => empty.locator('.unified-thumb-v8').evaluate(node => [getComputedStyle(node).borderStyle, getComputedStyle(node.querySelector('span') || node, '::before').maskImage.startsWith('url')])).toEqual(['dashed', true]);
   await info.attach('no-photo-list', {body: await page.screenshot({path: info.outputPath('no-photo-list.png')}), contentType: 'image/png'});
   await withStreet(page, true);
   await empty.locator('.unified-thumb-v8').click();
