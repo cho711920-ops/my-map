@@ -1279,7 +1279,12 @@ test('the calculator takes the tax rules of the place from the address', async (
   await page.locator('[data-market-v249=building_sale]').click(); await showList(page, info);
   await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), item.propertyId);
   const panel = page.locator('#nvPurchase'), tax = panel.locator('#nvPurchaseTax'), total = panel.locator('[data-buy-out=tax]');
-  await expect(panel).toBeVisible(); await panel.locator('[data-buy=price]').fill('10억'); await panel.locator('[data-buy-act=taxOpen]').click();
+  await expect(panel).toBeVisible();
+  // The price stands beside the vacancy, and the deposit beside the rent.
+  const at = await panel.evaluate(node => Object.fromEntries(['price', 'vacancy', 'deposit', 'rent'].map(name => { const box = node.querySelector('[data-buy=' + name + ']').getBoundingClientRect(); return [name, [Math.round(box.left), Math.round(box.top)]]; })));
+  expect([at.vacancy[1], at.rent[1], at.deposit[0], at.rent[0]]).toEqual([at.price[1], at.deposit[1], at.price[0], at.vacancy[0]]); expect(at.deposit[1]).toBeGreaterThan(at.price[1]); expect(at.rent[0]).toBeGreaterThan(at.deposit[0]);
+  await panel.screenshot({path: info.outputPath('purchase-order.png')});
+  await panel.locator('[data-buy=price]').fill('10억'); await panel.locator('[data-buy-act=taxOpen]').click();
   await tax.getByRole('button', {name: '주택', exact: true}).click(); await expect(tax.locator('[data-tax-check=zone]')).toBeChecked(); await expect(tax.locator('[data-tax-help]')).toContainText('서울 기준으로 계산했습니다 (조정대상지역)');
   await tax.getByRole('button', {name: '2채', exact: true}).click(); await expect(total).toHaveText('8,400만원'); await expect(tax).toContainText('공시가격이 1억원 이하');
   await tax.locator('[data-tax-check=moving]').check(); await expect(total).toHaveText('3,300만원');
