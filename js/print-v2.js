@@ -27,6 +27,8 @@
   }
 
   function cleanMemo(value) {
+    // Loaded in the new version only: advertising stays out of the printed memo.
+    if (typeof JSMemoCleanV1 === "object") value = JSMemoCleanV1.tidy(value, window.JSUnifiedListingsV8 && window.JSUnifiedListingsV8.cleanSourceDescription).text;
     return String(value || "")
       .replace(/\(\s*임장가자\s*\)/gi, "")
       .replace(/\(\s*공실박스\s*\)/gi, "")

@@ -29,3 +29,22 @@ test('dated notes of the user and numbers from 공실박스 are never touched', 
   assert.equal(clean('(공실박스) 010-0000-0000').changed, false);
   assert.deepEqual(clean(''), {text: '', changed: false}); assert.equal(clean(null).text, '');
 });
+const {tidy} = globalThis.JSMemoCleanV1;
+const ad = '주차가능 · 롯데백화점 뒷편 양도양수 물건. 현재 영업 중인 매장입니다. 보증금·월세 조건은 상황에 맞춰 최대한 조율해 드립니다. 이 매물 외에도 원하시는 업종에 맞는 상가를 함께 비교해 드립니다. 비공개 매물 다수 보유하고 있습니다.';
+
+test('a memo put together from several listings keeps what was typed and tidies each advertisement', () => {
+  const typed = '(확인매물) / 오래 성업중인 자리\n[26.11.09] 임01000000000', note = '세움부동산 옆 자리, 통화해 보니 언제든 연락주세요 하심\n비번 1234';
+  const {text} = tidy([typed, ad, note, '1000/60'].join('\n\n'));
+  assert.ok(text.startsWith(typed + '\n\n주차가능')); assert.ok(text.endsWith(note + '\n\n1000/60')); assert.match(text, /롯데백화점 뒷편 양도양수 물건\.[\s\S]*현재 영업 중인 매장/);
+  assert.doesNotMatch(text, /조율|비교해|비공개/);
+});
+
+test('short and dated notes of a confirmed listing are left alone', () => {
+  for (const memo of ['(확인매물) / 사장님 친절하심 문의 주세요', '(확인매물) / 공실\n[26.12.01] 새봄부동산 042-000-0000 문의주세요 고객님 감사합니다 언제든지 편하게 연락주시면 최선을 다하겠습니다', '사진있음\n\n비번 12345', '', null]) assert.equal(tidy(memo).changed, false, String(memo));
+  // A number that was written down with the listing is not an office's.
+  assert.match(tidy('(확인매물) / 현재업종 제매장 용문역3분거리, 주차장있음, 외부간판 활용가능 실내화장실 확장이전예정 lpg 010-0000-0000').text, /010-0000-0000/);
+});
+
+test('sales talk that only names rent and location goes, a sentence with figures stays', () => {
+  assert.deepEqual(lines('장사는 결국 자리입니다. 유동인구, 접근성까지 꼼꼼하게 확인해야 합니다. 1층 33평 / 2층 33평 분리되어 있습니다. 작성 시점 기준 거래 가능한 매물입니다.'), ['1층 33평 / 2층 33평 분리되어 있습니다.']);
+});

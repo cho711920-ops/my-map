@@ -1171,6 +1171,20 @@ test('a computer window as narrow as a phone wears the new design too', async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(520);
 });
 
+test('a printed memo leaves the advertising out and keeps what was typed', async ({page}, info) => {
+  const memo = '(확인매물) / 롯백에서 오래 성업중인 자리\n[26.11.09] 임01000000000\n\n주차가능 · 괴정동 코너 상가 🏡저희가 직접 현장 확인하여 광고하는 매물입니다 🏡광고를 하지 못한 매물들도 많이 보유중입니다 🏡1층 17평 5000/250 🏡실전상가공인중개사사무소🏡';
+  await fetch(origin + '/__preview/control?memo=' + encodeURIComponent(memo));
+  await open(page, info); await showList(page, info);
+  await page.waitForFunction(() => typeof window.printSelectedList === 'function');
+  await page.locator('#list .item .action-select-check').first().evaluate(node => node.click());
+  const [popup] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => { window.printSelectedList(); })]), printed = popup.locator('.print-memo');
+  for (const text of ['롯백에서 오래 성업중인 자리', '[26.11.09] 임01000000000', '괴정동 코너 상가', '1층 17평 5000/250']) await expect(printed).toContainText(text);
+  for (const text of ['보유중', '공인중개사']) await expect(printed).not.toContainText(text);
+  await popup.screenshot({path: info.outputPath('print.png')});
+  // Only the paper is tidied: the listing keeps every word.
+  expect(server.listings.every(one => one.memo === memo)).toBe(true);
+});
+
 test('the part of homes comes from the register by itself, and a failure says so and can be repeated', async ({page}, info) => {
   test.skip(isPhone(info), 'the calculator is for computers');
   const item = server.listings.find(one => one.saleCategory === 'building'); let asked = 0, broken = true;

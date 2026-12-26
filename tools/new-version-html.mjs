@@ -5,7 +5,7 @@ const VERSION = 14;
 const HEAD = ['new-version-v1', 'new-version-windows-v1'].map(name => '<link rel="stylesheet" href="css/' + name + '.css?v=' + VERSION + '">').join('\n');
 export const THEME_PREFIX = 'new-theme-';
 const EARLY = '<link rel="stylesheet" href="css/new-version-login-v1.css?v=1">';
-const BODY = '<script data-auth-critical src="js/new-version-v1.js?v=' + VERSION + '"></script><script data-auth-critical src="js/new-version-memo-v1.js?v=1"></script><script data-auth-critical src="js/new-version-search-v1.js?v=3"></script><script data-auth-critical src="js/new-version-purchase-v1.js?v=' + VERSION + '"></script><script data-auth-critical src="js/new-version-capacity-v1.js?v=' + VERSION + '"></script><script data-auth-critical src="js/new-version-register-v1.js?v=' + VERSION + '"></script>';
+const BODY = '<script data-auth-critical src="js/new-version-v1.js?v=' + VERSION + '"></script><script data-auth-critical src="js/new-version-memo-v1.js?v=2"></script><script data-auth-critical src="js/new-version-search-v1.js?v=3"></script><script data-auth-critical src="js/new-version-purchase-v1.js?v=' + VERSION + '"></script><script data-auth-critical src="js/new-version-capacity-v1.js?v=' + VERSION + '"></script><script data-auth-critical src="js/new-version-register-v1.js?v=' + VERSION + '"></script>';
 
 export function newVersionHtml(index) {
   const replace = (html, search, value) => {
