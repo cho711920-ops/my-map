@@ -878,6 +878,38 @@ test('several kinds of building are chosen at once, in the list, on the map and 
   expect(errors).toEqual([]);
 });
 
+test('a sale shows the phones collected for its lot as a reference, a lease and a flat do not ask', async ({page, request}, info) => {
+  const all = [['010-1111-2222', '임대인', '1층', 'lease'], ['010-3333-4444', '사모', '', 'sale'], ['010-5555-6666', '세입자', '2층', 'lease'], ['010-7777-8888', '부동산', '3층', 'lease']];
+  const contacts = all.map(([phone, role, room, tradeType]) => ({phone, role, room, tradeType, title: '예시빌딩', lastSeen: '2026-03-11T16:00:00Z'}));
+  await control(request, 'lot=' + encodeURIComponent(JSON.stringify({contacts})));
+  const asked = []; page.on('request', one => { const url = new URL(one.url()); if (url.searchParams.get('action') === 'parcelContacts') asked.push(url.searchParams); });
+  const errors = await open(page, info), drawer = page.locator('#unifiedDetailDrawerV8'), box = drawer.locator('.nv-lot-contacts');
+  const show = id => page.evaluate(one => JSUnifiedListingsV8.toggleCardDetail(one), id), market = async value => { if (isPhone(info)) { await drawer.getByRole('button', {name: /닫기/}).first().click(); await expect(drawer).not.toHaveClass(/open/); } await showMap(page, info); if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption(value); else await page.locator('[data-market-v249=' + value + ']').click(); await showList(page, info); };
+  const open1 = kind => server.listings.filter(item => (item.saleCategory || '') === kind && item.state !== '계약완료');
+  await show(open1('')[0].propertyId); await expect(drawer.locator('.unified-detail-summary-v8')).toBeVisible(); await page.waitForTimeout(700); await expect(box).toHaveCount(0);
+
+  for (const [value, kind] of [['building_sale', 'building'], ['land_sale', 'land']]) {
+    const item = open1(kind)[0];
+    await market(value); await show(item.propertyId);
+    await expect(box.locator('li')).toHaveCount(3);
+    await expect(box.locator('li').first()).toContainText('1층 예시빌딩, 임대 매물, 2026년 3월 12일 수집');
+    await expect(box.locator('li a').first()).toHaveAttribute('href', 'tel:01011112222');
+    await expect(box.locator('p')).toContainText('건물 주인이 맞는지 통화로 확인하세요');
+    await box.getByRole('button', {name: '1개 더 보기'}).click(); await expect(box.locator('li')).toHaveCount(4); await expect(box.locator('li a').last()).toBeFocused();
+    expect((await box.locator('li a').first().boundingBox()).height).toBeGreaterThanOrEqual(44);
+    expect(asked.at(-1).get('propertyId')).toBe(item.propertyId); expect(asked.at(-1).get('expectedAccountEmail')).toBe('preview@example.invalid');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && !JSON.stringify({...localStorage, ...sessionStorage}).includes('1111-2222'))).toBe(true);
+  }
+  expect(asked.length).toBe(2); expect(server.writes).toEqual([]);
+
+  // Nothing collected and a failure are told apart; a failure can be tried again.
+  await control(request, 'lot=' + encodeURIComponent('{"fail":true}')); await show(open1('land')[1].propertyId);
+  await expect(box.locator('p')).toContainText('불러오지 못했습니다', {timeout: 15000});
+  await control(request, 'lot=' + encodeURIComponent('{}')); await box.getByRole('button', {name: '다시 불러오기'}).click();
+  await expect(box.locator('p')).toHaveText('공실박스에서 수집한 번호가 없습니다.');
+  expect(errors).toEqual([]);
+});
+
 test('land is read like a building: photo, price, facts, description, tools and official records', async ({page}, info) => {
   const lands = server.listings.filter(item => item.saleCategory === 'land' && item.state !== '계약완료');
   lands.forEach((item, index) => { item.name = item.saleDetails.landUse; if (index % 2) Object.assign(item.saleDetails, {roadAccess: '진입도로 있음', currentUse: '교회'}); });

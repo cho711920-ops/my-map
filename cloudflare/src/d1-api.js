@@ -41,7 +41,7 @@ const UNIFIED_FIELDS = [
 
 const D1_GET_ACTIONS = new Set([
   "announcement", "checkDuplicate", "geocodeCache", "loadCloudState", "mutationStatus", "heldListingSearchV299",
-  "tellContacts", "unifiedListingContacts", "unifiedListingDetail", "unifiedListingPhotos", "unifiedListings", "saleAskingHistory",
+  "tellContacts", "parcelContacts", "unifiedListingContacts", "unifiedListingDetail", "unifiedListingPhotos", "unifiedListings", "saleAskingHistory",
   "workQueueStatus", "operationsDashboard",
   "transactionCandidates", "listingChanges", "listingHoldNotes", "listingOriginals", "newListingPeriod", "listingHistory", "listingHistoryRestorePreview", "userManagement", "userProfile"
 ]);
@@ -1101,6 +1101,48 @@ async function tellContacts(env, query) {
   };
 }
 
+// Phones collected from 공실박스 for OTHER listings of the very same lot, as a
+// reference beside a sale. Nothing is linked or saved. Held listings, removed
+// tenants and invalid numbers follow the rules of Tell. A flat has its own
+// owner, so a number of the same block would say nothing about it.
+const UNIT_SALE_CATEGORIES = ["apartment", "apartment_presale", "officetel", "officetel_presale", "villa", "one_room"];
+const PARCEL_CONTACT_ROLES = [
+  ["임대인", /^(?:임대인|임|주인|건물주|소유자|주)$/], ["사장", /^(?:사장|남성|남자|남)$/], ["사모", /^(?:사모|여성|여자|여)$/], ["가족", /^(?:가족|가)$/],
+  ["관리", /^(?:관리업체|관리소장|관리인|관리실|관리자|관리|관)$/], ["세입자", /^(?:세입자|임차인|세)$/], ["부동산", /^(?:부동산|중개사|중개|부)$/]
+];
+async function parcelContacts(env, propertyId) {
+  const empty = { ok: true, action: "parcelContacts", propertyId, address: "", contacts: [] };
+  if (!propertyId || propertyId.length > 100) return empty;
+  const found = await env.DB.prepare(`SELECT id, address, trade_type, sale_category FROM listings
+    WHERE ((property_id=?1 AND property_id<>'') OR id=?1) AND status<>'deleted' LIMIT 2`).bind(propertyId).all();
+  const [own, second] = found?.results || [], address = own ? String(own.address || "") : "";
+  if (!own || second || own.trade_type !== "sale" || UNIT_SALE_CATEGORIES.includes(clean(own.sale_category)) ||
+      !/(?:동|리|가)\s*(?:산\s*)?[1-9]\d{0,3}(?:-\d{1,4})?$/.test(clean(address))) return empty;
+  const result = await env.DB.prepare(`SELECT c.role, ${linkedContactDigitsSql} AS linked_phone, c.last_seen_at,
+      l.id AS listing_id, l.title, l.room, l.trade_type
+    FROM listings l JOIN listing_contacts c ON c.listing_id=l.id
+    JOIN listing_sources s ON s.id=c.source_id AND s.listing_id=c.listing_id
+    WHERE l.address=?1 AND c.status<>'deleted' AND s.source='공실박스'
+      AND ${visibleLinkedContactSql} AND NOT EXISTS (
+        SELECT 1 FROM listing_data_quality_holds quality_hold
+        WHERE quality_hold.listing_id=c.listing_id
+          AND quality_hold.state='open' AND quality_hold.blocks_publication=1
+      ) ORDER BY c.last_seen_at DESC LIMIT 200`).bind(address).all();
+  const rows = (result?.results || []).map((row) => ({ ...row, phone: normalizeMemoContactPhone(row.linked_phone) })).filter((row) => row.phone);
+  const seen = new Set(rows.filter((row) => row.listing_id === own.id).map((row) => row.phone));
+  const contacts = [];
+  for (const row of rows) {
+    if (seen.has(row.phone)) continue;
+    seen.add(row.phone);
+    const role = clean(row.role).replace(/\s+/g, "").replace(/님$/, ""), order = PARCEL_CONTACT_ROLES.findIndex((one) => one[1].test(role));
+    contacts.push({ phone: row.phone, role: order < 0 ? "기타" : PARCEL_CONTACT_ROLES[order][0], order: order < 0 ? 9 : order < 4 ? 0 : order,
+      title: clean(row.title), room: clean(row.room), tradeType: row.trade_type === "sale" ? "sale" : "lease", lastSeen: clean(row.last_seen_at) });
+  }
+  // The owner's side first; within it the most recently collected.
+  contacts.sort((a, b) => a.order - b.order);
+  return { ...empty, address: clean(address), contacts: contacts.slice(0, 30).map(({ order, ...contact }) => contact) };
+}
+
 async function geocodeCache(env) {
   const rows = await allRowidPages(env, "cache_key, address, latitude, longitude, checked_at", "geocode_cache", "1 = 1", 4_000);
   const entries = {};
@@ -1742,6 +1784,7 @@ export async function handleD1GetAction(env, user, query, options = {}) {
     return listingContacts(env, clean(query.propertyId));
   }
   if (action === "tellContacts") return tellContacts(env, query.query);
+  if (action === "parcelContacts") return parcelContacts(env, clean(query.propertyId));
   if (action === "geocodeCache") return geocodeCache(env);
   if (action === "loadCloudState") return cloudState(env, user, query);
   if (action === "announcement") return announcement(env);

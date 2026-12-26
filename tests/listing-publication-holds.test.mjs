@@ -384,3 +384,34 @@ test("open publication holds are absent from every public listing read path", as
     sqlite.close();
   }
 });
+
+test("a sale is told the 공실박스 phones of other listings on the very same lot, and nothing else", async () => {
+  const {sqlite,env}=database();
+  const read=async id=>(await handleD1GetAction(env,{},{action:'parcelContacts',propertyId:id})).contacts;
+  try {
+    const lot="서구 괴정동 46-1";
+    const listing=(id,address,trade,category,room)=>sqlite.prepare("INSERT INTO listings(id,property_id,status,title,address,room,trade_type,sale_category,contacts_json) VALUES (?,?,'active',?,?,?,?,?,'[]')").run(id,id,'이름 '+id,address,room||'',trade,category||'');
+    const phone=(id,listingId,role,number,seen,source='공실박스')=>{
+      sqlite.prepare("INSERT INTO listing_sources(id,listing_id,source,source_listing_id,active) VALUES (?,?,?,?,0)").run('S-'+id,listingId,source,id);
+      sqlite.prepare("INSERT INTO listing_contacts(id,listing_id,source_id,role,phone,normalized_phone,last_seen_at) VALUES (?,?,?,?,?,?,?)").run(id,listingId,'S-'+id,role,number,number.replace(/\D/g,''),seen);
+    };
+    listing('SALE',lot,'sale','building'); listing('LAND',lot,'sale','land'); listing('FLAT',lot,'sale','apartment');
+    listing('SHOP',lot,'lease','','1층'); listing('NEXT','서구 괴정동 46-10','lease'); listing('HELD',lot,'lease'); listing('AREA','서구 괴정동','sale','building'); listing('AREA2','서구 괴정동','lease');
+    phone('a','SHOP','세입자','010-1000-0001','2026-05-01'); phone('b','SHOP','임대인','010-1000-0002','2026-01-01'); phone('b2','LAND','임','010-1000-0002','2025-01-01');
+    phone('c','NEXT','임대인','010-1000-0003','2026-05-01'); phone('d','HELD','임대인','010-1000-0004','2026-05-01'); phone('e','AREA2','임대인','010-1000-0005','2026-05-01');
+    phone('f','SHOP','임대인','010-1000-0006','2026-05-01','네이버'); phone('g','SHOP','임대인','010-1000-0007','2026-05-01');
+    sqlite.exec("UPDATE listing_contacts SET status='deleted' WHERE id='g'");
+    sqlite.prepare("INSERT INTO listing_data_quality_holds(listing_id,issue_code,state,blocks_publication) VALUES ('HELD','lease_sale_contamination','open',1)").run();
+    assert.deepEqual((await read('SALE')).map(c=>[c.role,c.phone,c.room,c.tradeType,c.lastSeen]),[
+      ['임대인','010-1000-0002','1층','lease','2026-01-01'],['세입자','010-1000-0001','1층','lease','2026-05-01']]);
+    // A number the listing already has is not repeated.
+    assert.deepEqual((await read('LAND')).map(c=>c.phone),['010-1000-0001']);
+    for(const id of ['FLAT','SHOP','AREA','missing',''])assert.deepEqual(await read(id),[],id);
+    sqlite.exec("CREATE INDEX idx_listings_address ON listings(address,building_name,room); CREATE INDEX idx_listing_contacts_listing ON listing_contacts(listing_id,status)");
+    const plans=[],prepare=env.DB.prepare.bind(env.DB);
+    env.DB.prepare=sql=>{plans.push(sqlite.prepare('EXPLAIN QUERY PLAN '+sql).all().map(row=>row.detail));return prepare(sql);};
+    await read('SALE');
+    assert.ok(plans.at(-1).some(line=>line.includes('SEARCH l USING INDEX idx_listings_address')),JSON.stringify(plans.at(-1)));
+    assert.ok(!plans.at(-1).some(line=>/^SCAN (?:l|c|s)\b/.test(line)));
+  } finally {sqlite.close();}
+});

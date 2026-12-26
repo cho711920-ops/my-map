@@ -69,6 +69,7 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
   const stateKey = (scope, record) => scope === 'purchaseReviewV1' ? scope + ':' + record : scope;
   const covers = new Map();
   let notice = false, revision = 1, delay = 0, failWrites = false, signedIn = true;
+  let lot = {};
   const options = {role};
   // Every tenth listing has two advertisements, so splitting and moving can be tried.
   const originals = (item, origin) => { const [ad] = one(item, origin); return item.twoAds || item.propertyId.endsWith('3') ? [ad, {...ad, originalId: ad.originalId + '-2', source: '당근', providerSourceId: '37' + item.propertyId.slice(-5) + '002'}] : [ad]; };
@@ -110,6 +111,7 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
       if (!packets.has(key)) { const {runtime, rows} = rowsFor(spec, masters, origin); packets.set(key, queryWireV151(runtime.finalize(rows, {...spec, individualQueryV152: true}), rev)); }
       return packets.get(key);
     }
+    if (action === 'parcelContacts') return lot.fail ? [503, {ok: false, message: '미리보기 조회 실패'}] : {ok: true, action, propertyId: q.get('propertyId'), address: byId.get(q.get('propertyId'))?.address || '', contacts: lot.contacts || []};
     if (action === 'unifiedListingDetail') { const item = byId.get(q.get('propertyId')); return {ok: true, propertyId: q.get('propertyId'), originals: item ? originals(item, origin) : []}; }
     if (action === 'unifiedListingPhotos') { const item = byId.get(q.get('propertyId')); return {ok: true, images: item ? originals(item, origin)[0].images : []}; }
     if (action === 'unifiedListingContacts') {
@@ -239,6 +241,7 @@ export function createPreviewServer({count = 1200, role = 'owner'} = {}) {
       if (path === '/__preview/control') { // Test switches for loading, failure and role states.
         if (url.searchParams.has('delay')) delay = Math.min(10000, Number(url.searchParams.get('delay')) || 0);
         if (url.searchParams.has('conflict')) conflict = JSON.parse(url.searchParams.get('conflict'));
+        if (url.searchParams.has('lot')) lot = JSON.parse(url.searchParams.get('lot'));
         if (url.searchParams.has('fail')) failWrites = url.searchParams.get('fail') === '1';
         if (url.searchParams.has('memo')) masters.forEach(item => { item.memo = url.searchParams.get('memo'); });
         if (url.searchParams.has('notice')) notice = url.searchParams.get('notice') === '1';

@@ -545,13 +545,14 @@
     if (under && title.textContent.trim() && (under.textContent.trim() + ' ').indexOf(title.textContent.trim() + ' ') === 0) under.remove();
   }
   function photoAndFacts(body, item) { if (global.JSNoPhotoV1) { global.JSNoPhotoV1.photo(body, item); global.JSNoPhotoV1.facts(body); } }
+  function lotContacts(body, item) { if (global.JSLotContactsV1) global.JSLotContactsV1.show(body, item); }
   function watchSaleDetail() {
     var wide = global.JSWideDetailV26, refer = wide && wide.referenceArea;
     if (refer && !refer.nvLand) { wide.referenceArea = function(body) { var result = refer.apply(this, arguments); landOfficial(body); return result; }; wide.referenceArea.nvLand = true; }
     [['JSListingTradeV1', 'saleOverviewHtml', 0], ['JSListingTradeV1', 'saleDetailsHtml', 0], ['JSSaleWorkbenchV1', 'detailTools', 0], ['JSWideDetailV26', 'mount', 1]].forEach(function(one) {
       var owner = global[one[0]], original = owner && owner[one[1]];
       if (!original || original.nvManaged) return;
-      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail, detailMemo, addressOnce, photoAndFacts].forEach(function(step) { step(args[0], args[1]); }); return result; };
+      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail, detailMemo, lotContacts, addressOnce, photoAndFacts].forEach(function(step) { step(args[0], args[1]); }); return result; };
       owner[one[1]].nvManaged = true;
     });
   }
