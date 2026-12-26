@@ -123,7 +123,7 @@
   function placeComparisonTrayV187(tray) {
     var map=document.getElementById('map'),head=document.querySelector('.map-list-panel-head-v1');
     if(!map)return;
-    var bounds=map.getBoundingClientRect(),listOnly=document.documentElement.classList.contains('js-phone-app-v2')&&document.documentElement.getAttribute('data-jsm-mobile-view')==='list',onMap=!listOnly&&bounds.width>0&&bounds.height>0;
+    var bounds=map.getBoundingClientRect(),listOnly=document.documentElement.classList.contains('js-phone-app-v2')&&document.documentElement.getAttribute('data-jsm-mobile-view')==='list'&&!document.documentElement.hasAttribute('data-nv-split'),onMap=!listOnly&&bounds.width>0&&bounds.height>0;
     if(onMap){
       if(tray.parentElement!==document.body)document.body.append(tray);
       var width=Math.min(820,bounds.width>560?bounds.width-240:bounds.width-24);

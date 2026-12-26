@@ -220,7 +220,11 @@ const steps = {
   'building group from two places': async t => {
     if (await t.page.locator('[data-mobile-view=map]').isVisible()) await t.page.locator('[data-mobile-view=map]').click();
     await t.page.evaluate(() => map.setLevel(3)); await t.page.waitForTimeout(1000); await t.call('toggleMultiClusterMode');
-    for (const n of [0, 1]) { await t.page.locator('#map .circle-marker').nth(n).evaluate(node => node.click()); await t.page.waitForTimeout(500); }
+    // A chosen place moves to the end of the markers, and the maps differ in height: take the place nearest the middle that is not chosen yet.
+    for (const chosen of [1, 2]) {
+      await t.page.evaluate(() => { const area = document.querySelector('#map').getBoundingClientRect(), far = node => { const box = node.getBoundingClientRect(); return Math.hypot(box.x + box.width / 2 - area.x - area.width / 2, box.y + box.height / 2 - area.y - area.height / 2); }; [...document.querySelectorAll('#map .circle-marker:not(.selected)')].sort((a, b) => far(a) - far(b))[0].click(); });
+      await expect.poll(() => t.page.evaluate(() => selectedGroupKeys.length)).toBe(chosen); await t.page.waitForTimeout(500);
+    }
     await t.press('[data-building-create]'); const text = await t.text('dialog[open]'); await t.press('dialog[open] [data-save]'); await t.page.waitForTimeout(1500); return text;
   },
   'value changed elsewhere first': async (t, first) => {

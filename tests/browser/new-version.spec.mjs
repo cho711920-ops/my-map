@@ -1582,3 +1582,160 @@ test('a building for sale opens with the purchase calculator beside it', async (
   await page.locator('#unifiedDetailDrawerV8 > header button').last().click();
   await expect(panel).toBeHidden(); await expect(page.locator('#nvPurchaseTab')).toBeHidden();
 });
+
+// The width of a Galaxy Fold: the outer screen, then the inner one held upright.
+test.describe('phones', () => {
+  test.beforeEach(({page}, info) => { test.skip(!page || !isPhone(info), 'computers have their own screen'); });
+  const root = (page, name) => page.evaluate(one => document.documentElement.hasAttribute(one), name);
+  const box = (page, selector) => page.locator(selector).boundingBox();
+  const press = async (page, lowest) => {
+    const place = await page.evaluate(low => {
+      const all = [...document.querySelectorAll('#map .admin-region-cluster-v655')].map(node => { const area = node.getBoundingClientRect(); return {x: area.x + area.width / 2, y: area.y + area.height / 2, name: node.querySelector('strong').textContent, node}; })
+        .filter(one => document.elementFromPoint(one.x, one.y)?.closest('button') === one.node).sort((a, b) => a.y - b.y).map(({node, ...one}) => one);
+      return low ? all.at(-1) : all[0];
+    }, lowest);
+    await page.touchscreen.tap(place.x, place.y);
+    await expect.poll(() => cards(page).evaluateAll((nodes, dong) => nodes.length > 0 && nodes.every(node => node.textContent.includes(dong)), place.name)).toBe(true);
+    return place.name;
+  };
+
+  test('a place pressed on the map brings its listings over the lower half, and the map stays usable', async ({page}, info) => {
+    await page.setViewportSize({width: 360, height: 700});
+    const errors = await open(page, info);
+    await showMap(page, info);
+    await expect.poll(() => clickable(page, '.admin-region-cluster-v655')).toBeGreaterThanOrEqual(0);
+    const first = await press(page, true);
+    expect(await root(page, 'data-nv-half')).toBe(true);
+    const sheet = page.locator('#nvSheet');
+    await expect(sheet).toContainText(/매물 \d+개/);
+    await decoded(page.locator('#list .item .unified-thumb-v8 img').first());
+    // The pressed place was behind the listings and moved above them.
+    await expect.poll(async () => (await page.locator('.admin-region-cluster-v655').filter({has: page.locator('strong').getByText(first, {exact: true})}).boundingBox()).y).toBeLessThan((await box(page, '#sidebar')).y - 40);
+    expect(await press(page, false)).not.toBe(first);
+    await info.attach('half', {body: await page.screenshot({path: info.outputPath('half.png')}), contentType: 'image/png'});
+    // Up is the whole list, the menu too, and down is the map.
+    await sheet.click();
+    await expect(sheet).toBeHidden(); await expect(page.locator('#listSearchV313')).toBeVisible();
+    await showMap(page, info); await press(page, false); await expect(sheet).toBeVisible();
+    let grip = null;
+    await expect.poll(async () => { const last = grip; grip = await sheet.boundingBox(); return !!last && last.y === grip.y; }).toBe(true);
+    await page.mouse.move(grip.x + 150, grip.y + 20); await page.mouse.down(); await page.mouse.move(grip.x + 150, grip.y + 140, {steps: 4}); await page.mouse.up();
+    await expect(page.locator('html')).toHaveAttribute('data-jsm-mobile-view', 'map');
+    await showList(page, info); await expect(sheet).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test('an unfolded phone shows the map beside the list, and a detail covers the map alone', async ({page}, info) => {
+    await page.setViewportSize({width: 690, height: 743});
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(origin + '/new');
+    // Nothing is pressed: both are there from the start.
+    await expect(cards(page).first()).toBeVisible();
+    await decoded(page.locator('#list .item .unified-thumb-v8 img').first());
+    await expect(badge(page)).toHaveAttribute('data-pending', 'false');
+    const map = await box(page, '#map'), list = await box(page, '#sidebar');
+    expect(map.width).toBeGreaterThan(300); expect(Math.abs(map.x + map.width - list.x)).toBeLessThanOrEqual(1); expect(list.x + list.width).toBeCloseTo(690, 0);
+    await press(page, false);
+    expect(await root(page, 'data-nv-half')).toBe(false);
+    await cards(page).first().locator('.unified-thumb-v8').click();
+    const drawer = page.locator('#unifiedDetailDrawerV8');
+    await expect(drawer).toBeVisible(); await expect(drawer.locator('.wide-detail-prices-v26')).toBeInViewport();
+    const detail = await drawer.boundingBox();
+    expect(detail.x).toBe(0); expect(detail.width).toBeLessThanOrEqual(list.x + 1);
+    await expect(page.locator('.jsm-bottom-nav-v1')).toBeVisible();
+    const title = await page.locator('#unifiedDetailTitleV8').textContent();
+    await page.evaluate(shown => { const other = [...document.querySelectorAll('#list .item')].find(node => !node.textContent.includes(shown)); other.scrollIntoView(); other.querySelector('.unified-thumb-v8').click(); }, title);
+    await expect(page.locator('#unifiedDetailTitleV8')).not.toHaveText(title);
+    await info.attach('unfolded', {body: await page.screenshot({path: info.outputPath('unfolded.png')}), contentType: 'image/png'});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await drawer.locator(':scope > header button').last().click();
+    // The map can have the whole width, and folding gives one column again.
+    await showMap(page, info);
+    await expect.poll(async () => (await box(page, '#map')).width).toBe(690);
+    await showList(page, info);
+    await page.setViewportSize({width: 360, height: 700});
+    await expect.poll(() => root(page, 'data-nv-split')).toBe(false);
+    await showList(page, info);
+    await expect.poll(async () => (await box(page, '#sidebar')).width).toBe(360);
+    expect(errors).toEqual([]);
+  });
+
+  test('the map tools wait behind one button, with their names', async ({page}, info) => {
+    const errors = await open(page, info);
+    await showMap(page, info);
+    const shown = () => page.locator('#mapQuickTools .map-quick-tool-btn').evaluateAll(all => all.filter(one => one.offsetWidth).map(one => one.querySelector('span').textContent));
+    expect(await shown()).toHaveLength(3);
+    await page.locator('.nv-tools-btn').click();
+    expect(await shown()).toEqual(expect.arrayContaining(['보기', '로드뷰', '측정', '지도 종류', '주차장', '학군', '현위치', '사무실', '더보기']));
+    await page.locator('#mapQuickViewBtn').click();
+    await expect(page.locator('#mapQuickHideDoneBtn')).toBeVisible();
+    await info.attach('tools', {body: await page.screenshot({path: info.outputPath('tools.png')}), contentType: 'image/png'});
+    // A chosen tool leaves the map free and stays in sight while it is on.
+    await page.locator('#mapParkingBtnV1').click();
+    await expect(page.locator('#mapQuickTools')).not.toHaveAttribute('data-nv-open', '');
+    await expect(page.locator('#mapParkingBtnV1')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('two places can be chosen with a finger and joined as one building', async ({page}, info) => {
+    const errors = await open(page, info);
+    await showMap(page, info);
+    await page.evaluate(() => map.setLevel(3)); await page.waitForTimeout(1000);
+    await page.evaluate(() => toggleMultiClusterMode());
+    for (const chosen of [1, 2]) {
+      const place = await page.evaluate(() => { const free = [...document.querySelectorAll('#map .circle-marker:not(.selected)')].map(node => { const area = node.getBoundingClientRect(); return {x: area.x + area.width / 2, y: area.y + area.height / 2, node}; }).filter(one => document.elementFromPoint(one.x, one.y)?.closest('.circle-marker') === one.node).sort((a, b) => a.y - b.y)[0]; return free && {x: free.x, y: free.y}; });
+      expect(place, 'a place that is not chosen yet stays above the listings').toBeTruthy();
+      await page.touchscreen.tap(place.x, place.y);
+      await expect.poll(() => page.evaluate(() => selectedGroupKeys.length)).toBe(chosen);
+      await page.waitForTimeout(600);
+    }
+    await info.attach('joining', {body: await page.screenshot({path: info.outputPath('joining.png')}), contentType: 'image/png'});
+    const listed = await page.evaluate(() => visibleListItems.length);
+    expect(listed).toBeGreaterThan(1);
+    await page.locator('[data-building-create]').first().click();
+    await expect(page.locator('dialog[open]')).toContainText('적용할 매물 ' + listed + '개');
+    expect(errors).toEqual([]);
+  });
+
+  test('conditions can be changed while looking at the list', async ({page}, info) => {
+    await open(page, info);
+    const before = await count(page);
+    await page.locator('[data-lease-open=Rent]').click();
+    await page.locator('#leaseMapFilterPanelV308 .lease-filter-presets-v308 button').first().click();
+    await expect.poll(() => count(page)).toBeLessThan(before);
+    await page.locator('#leaseMapFilterPanelV308 [data-close]').click();
+    await expect(cards(page).first()).toBeVisible();
+    await expect(page.locator('#listSearchV313')).toHaveAttribute('placeholder', /매물 [\d,]+개에서 찾기/);
+  });
+});
+
+test('a neighbourhood of 5,000 homes is not marked as a unit of the building', async ({page}, info) => {
+  const home = server.listings.find(item => item.saleCategory === 'building' && item.state !== '계약완료');
+  home.memo = home.advertisedMemo = '반경 500m 5,000세대 배후\n2층 원룸 3개';
+  await open(page, info);
+  await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), home.propertyId);
+  const memo = page.locator('#unifiedDetailDrawerV8 .unified-detail-memo-v8');
+  await expect(memo).toContainText('5,000세대');
+  expect(await memo.locator('mark').allTextContents()).not.toContainEqual(expect.stringMatching(/^000/));
+  await expect(memo.locator('mark').first()).toContainText('2층');
+});
+
+test('ticked sales are for the actions above the list, nothing offers to compare them', async ({page}, info) => {
+  await open(page, info);
+  for (const market of ['building_sale', 'land_sale']) {
+    if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption(market); else await page.locator('[data-market-v249=' + market + ']').click();
+    await showList(page, info);
+    await expect.poll(() => page.locator('#list .item').first().evaluate(node => node.classList.contains('listing-land-card-v4') ? 'land_sale' : node.classList.contains('listing-building-card-v5') ? 'building_sale' : 'lease')).toBe(market);
+    for (const index of [0, 1]) await page.locator('#list .item .action-select-check').nth(index).check();
+    await expect(page.locator('#sidebar').getByText('2건 선택').first()).toBeVisible();
+    await expect(page.locator('#saleComparisonTrayV5')).toBeHidden();
+    await info.attach('ticked-' + market, {body: await page.screenshot({path: info.outputPath('ticked-' + market + '.png')}), contentType: 'image/png'});
+    await cards(page).first().locator('.unified-thumb-v8').click({position: {x: 60, y: 60}});
+    const drawer = page.locator('#unifiedDetailDrawerV8');
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole('button', {name: '선택 매물 비교'})).toHaveCount(0);
+    await page.keyboard.press('Escape'); await expect(drawer).toHaveAttribute('aria-hidden', 'true');
+    for (const index of [0, 1]) await page.locator('#list .item .action-select-check').nth(index).uncheck();
+  }
+});

@@ -1,0 +1,182 @@
+/* The new version in a hand. One column on a folded or ordinary phone, and the
+ * map beside the list once 600px of width are there (data-nv-split, set by
+ * new-version-phone-v1.js). Computers never match these rules. */
+
+/* ---------- Frame: search, one row of conditions, then the map or the list ---------- */
+.js-phone-app-v2[data-js-phone-favorites="false"] { --jsm-header-height: calc(var(--js-phone-header-height, 63px) + 50px) !important; }
+.js-phone-app-v2 {
+  --nv-list: 100vw;
+  .jsm-app-header-v1 { padding-bottom: 6px; }
+  /* The market is already named in the search. */
+  #jsPhoneFilterChipsV2:not([hidden]) { padding: 0; }
+  #jsPhoneFilterChipsV2 button { min-height: 36px; margin-top: 6px; }
+  #jsPhoneFilterChipsV2 button:is([aria-label^="건물매매 "], [aria-label^="토지매매 "]) { display: none; }
+  #wrap { --lease-phone-filter-offset: 0px !important; }
+  .lease-map-filters-v308 { --lease-filter-left: 0px !important; --lease-filter-width: 100vw !important; }
+  .lease-map-filters-v308:not([hidden]) { display: block; position: fixed; z-index: 9950; top: var(--js-phone-header-height, 63px); left: 0; right: 0; width: 100%; height: 50px; box-sizing: border-box; border-bottom: 1px solid var(--nv-line); background: #fff; }
+  .lease-filter-tools-v308 { display: flex; align-items: center; gap: 6px; height: 49px; padding: 0 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .lease-filter-panel-v308 { max-height: calc(100dvh - var(--jsm-header-height) - var(--jsm-nav-height) - 18px); }
+  .lease-filter-tools-v308::-webkit-scrollbar { display: none; }
+  .lease-filter-tools-v308 > button { flex: 1 0 auto; width: auto; min-width: 0; height: 38px; min-height: 38px; padding: 0 13px; box-shadow: inset 0 0 0 1px var(--nv-line); font-size: 14px; letter-spacing: 0; white-space: nowrap; }
+  .lease-filter-tools-v308 > button.is-applied { box-shadow: none; }
+  .lease-filter-tools-v308 > [data-lease-reset] { position: sticky; right: -10px; flex: 0 0 48px; width: 48px; padding: 0; border-radius: 0; background: #fff; box-shadow: -8px 0 8px -6px rgb(20 61 52 / .2); }
+}
+/* A list of favourites has its own head. */
+.js-phone-app-v2[data-js-phone-favorites="true"] .lease-map-filters-v308 { display: none; }
+
+/* ---------- Map ---------- */
+.js-phone-app-v2 {
+  /* The button below says the same count in words. */
+  &:not([data-nv-split]) #mapListingCountV825, &[data-jsm-mobile-view="map"] #mapListingCountV825 { opacity: 0; pointer-events: none; }
+  #jsPhoneMapListV2 { bottom: calc(var(--jsm-nav-height) + 14px); min-height: 48px; padding: 0 24px; font: 700 15px var(--js-app-font); }
+
+  &[data-nv-tools] #jsPhoneMapListV2 { visibility: hidden; }
+
+  #mapQuickTools :is(.map-quick-group-divider-v1, .map-quick-location-gap-v243, .nv-around-btn, #mapQuickListBtn, #multiClusterBtn) { display: none; }
+  #mapQuickTools :is(.map-quick-tool-wrap, .nv-around, .map-quick-layer-tools) { display: contents; }
+  #mapQuickTools .map-quick-tools-inner { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; width: auto; height: auto; max-height: none; margin: 0; padding: 0; overflow: visible; }
+  #mapQuickTools .map-quick-tool-btn:not([hidden]) { flex: none; width: 46px; min-width: 46px; max-width: none; height: 46px; min-height: 46px; margin: 0; padding: 0; justify-content: center; border: 0; border-radius: 23px; box-shadow: 0 2px 8px rgb(20 61 52 / .28); }
+  #mapQuickTools .map-quick-tool-btn > svg { flex: none; width: 21px; height: 21px; margin: 0; }
+  #mapQuickTools .map-quick-tool-btn > span { flex: none; font: 600 12px/1.25 var(--js-app-font); }
+  /* Closed: the tools button, street view and my place, and whatever is switched on. */
+  #mapQuickTools:not([data-nv-open]) {
+    .map-quick-popover { display: none; }
+    .map-quick-tool-btn:not(.nv-tools-btn, #mapRoadviewSelectBtn, #mapCurrentLocationBtnV96, .on, [aria-pressed="true"]) { display: none; }
+    .map-quick-tool-btn > span { display: none; }
+    .nv-tools-btn { order: -3; }
+    #mapCurrentLocationBtnV96 { order: -2; }
+    #mapRoadviewSelectBtn { order: -1; }
+  }
+  /* Open: every tool with its name. */
+  #mapQuickTools[data-nv-open] {
+    .map-quick-tools-inner { display: grid; grid-template-columns: repeat(3, 84px); grid-auto-flow: dense; gap: 8px; box-sizing: border-box; max-height: calc(100dvh - var(--jsm-header-height) - var(--jsm-nav-height) - 20px); padding: 8px 12px 12px; border-radius: 18px; background: #fff; box-shadow: 0 10px 34px rgb(20 61 52 / .32); overflow-y: auto; overscroll-behavior: contain; }
+    .map-quick-tool-btn:not([hidden]) { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 84px; height: 66px; border-radius: 12px; background: var(--nv-paper); color: var(--nv-ink); box-shadow: none; }
+    .map-quick-tool-btn:is(.on, [aria-pressed="true"]):not([hidden]) { background: var(--nv-go); color: #fff; }
+    .map-quick-tool-btn > span { position: static; width: auto; max-width: 78px; opacity: 1; overflow: visible; text-align: center; white-space: normal; }
+    .nv-tools-btn:not([hidden]) { order: -1; grid-column: 1 / -1; flex-direction: row; justify-content: space-between; width: 100%; height: 44px; min-height: 44px; padding: 0 4px 0 6px; background: none; > span { max-width: none; font-size: 16px; font-weight: 800; } }
+    .map-quick-popover:not([hidden]) { position: static; display: grid; gap: 2px; grid-column: 1 / -1; width: auto; min-width: 0; max-width: none; height: auto; max-height: none; margin: 0; padding: 6px; border: 0; border-radius: 12px; background: var(--nv-paper); box-shadow: none; overflow: visible; transform: none; }
+    .map-quick-popover::before, .map-quick-section-v243 { display: none; }
+    .map-quick-popover button { min-height: 44px; }
+  }
+  .sale-map-views-v3:not([hidden]) { position: fixed; z-index: 9750; top: auto; right: auto; bottom: calc(var(--jsm-nav-height) + 74px); left: 50vw; width: 232px; transform: translateX(-50%); }
+}
+.js-phone-app-v2[data-js-phone-favorites="false"]:is([data-jsm-mobile-view="map"], [data-nv-split]) #mapQuickTools { display: block; position: fixed; z-index: 9700; top: calc(var(--jsm-header-height) + 10px); right: 10px; bottom: auto; left: auto; width: auto; height: auto; max-height: none; padding: 0; overflow: visible; &[data-nv-open] { z-index: 9760; } }
+
+/* ---------- List ---------- */
+.js-phone-app-v2 {
+  #listToolbar.list-toolbar { min-height: 48px; padding: 4px 12px 4px 10px; gap: 4px; }
+  #listToolbar > .list-master-select { flex: 0 0 40px; }
+  #listToolbar > .list-search-v313 { flex: 1 1 auto; max-width: none; height: 38px; border-color: var(--nv-line); background: var(--nv-paper); input { min-width: 0; padding-left: 14px; font-size: 16px; } input::placeholder { color: #53635b; opacity: 1; font-size: 14px; } }
+  #listToolbar > .list-search-v313:focus-within { border-color: var(--nv-go); background: #fff; }
+  #listToolbar > #sortDropdown { flex: 0 0 auto; width: 74px; }
+  #list { padding: 0; }
+  #list .item { padding: 11px 14px 3px; }
+  #list .item-head-select-v650 { left: 14px; top: 11px; width: 40px; height: 40px; }
+  #list .item[data-nv-floor]::after { top: 11px; right: 14px; }
+  #list .item > .item-card-grid-v650 { gap: 0 12px; align-items: start; }
+  #list .lease-actions-card-v283 .item-card-grid-v650 { grid-template-rows: auto auto auto 42px; height: auto; }
+  #list .sale-photo-card-v356 .item-compact-price-v650 { display: flex; flex-flow: row nowrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+  #list .sale-photo-card-v356 .sale-headline-v356:not(.unavailable) { flex: none; width: auto; min-height: 0; margin: 0; padding: 0; white-space: nowrap; > span { font-size: 12px; } > b { font-size: 16px; } }
+  /* Land has a price per area here, a building its return. */
+  #list .listing-building-card-v5 .sale-headline-v356:not(.unavailable) > span { font-size: 0; &::after { content: "수익률"; font-size: 12px; } }
+  /* The unit leaves the first line, so that the lot number is never cut. */
+  #list .sale-photo-card-v356[data-nv-floor] .item-compact-head-v650 { padding-right: 0; }
+  #list .sale-photo-card-v356[data-nv-floor]::after { top: 60px; height: 24px; line-height: 24px; font-size: 13px; }
+  #list .sale-income-v357 { display: flex; flex-wrap: wrap; gap: 0 8px; width: auto; margin: 0; padding: 0; > span { width: auto; margin: 0; padding: 0; white-space: nowrap; } > span > span { font-size: 12px; letter-spacing: -.04em; } > span > b { font-size: 13px; } }
+  #list .item .unified-thumb-v8 { height: 84px; }
+  #list .lease-actions-card-v283 .lease-rent-line-v284 { height: auto; min-height: 0; padding-right: 64px; }
+  #list .price-main { font-size: 19px; }
+  #list .price-main .price-label-full-v650 { display: none; }
+  #list .price-main .price-label-short-v650 { display: inline; }
+  #list .lease-actions-card-v283 .item-compact-head-v650 { margin-top: 2px; }
+  #list .phone-card-favorite-v2 { top: 46px; right: 5px; }
+  #list .lease-actions-card-v283 .item-action-row, #list .item-action-row { height: 42px; margin-top: 0; }
+  #list .item-action-row button { height: 42px; }
+  #list .item-action-row :is(.lease-state-button-v283, .unified-expand-btn-v8, .has-contacts) { height: 28px; }
+  #list .item-memo-panel { margin: 2px 0 10px; padding: 12px 14px 8px; border: 0; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px var(--nv-line); }
+  #list .item-memo-content { color: var(--nv-ink); font: 500 15px/1.6 var(--js-app-font); }
+  #list .item-memo-actions { gap: 8px; margin-top: 6px; }
+  #list .item-memo-actions button { height: 40px; min-height: 40px; padding: 0 16px; border: 1.5px solid var(--nv-edge); border-radius: 20px; background: #fff; color: var(--nv-ink); box-shadow: none; font: 700 14px/1 var(--js-app-font); }
+  #list .item-memo-actions .memo-add-btn { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
+}
+
+/* A place pressed on the map: its listings come up over the lower half, the map
+ * stays usable above them. Pulled up, or pressed, it is the whole list. */
+#nvSheet { display: none; }
+:root:not(.js-phone-app-v2) #mapQuickTools .map-quick-tools-inner > .map-quick-tool-btn.nv-tools-btn { display: none; }
+.js-phone-app-v2[data-nv-pulling] #sidebar { transition: none; }
+.js-phone-app-v2[data-nv-half]:not([data-nv-split])[data-jsm-mobile-view="list"] {
+  #sidebar { top: var(--nv-half, 44dvh); border-radius: 18px 18px 0 0; box-shadow: 0 -6px 24px rgb(20 61 52 / .28); transform: translateY(var(--nv-pull, 0px)); }
+  #listToolbar.list-toolbar { display: none; }
+  #nvSheet { flex: none; position: relative; display: flex; align-items: flex-end; justify-content: space-between; width: 100%; height: 46px; padding: 0 16px 8px; border: 0; border-bottom: 1px solid var(--nv-line); background: #fff; color: var(--nv-ink); font: 800 16px/1.3 var(--js-app-font); touch-action: none; cursor: grab;
+    &::before { content: ""; position: absolute; top: 7px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: #aab9b1; }
+    > span { color: var(--nv-go); font: 700 14px/1.3 var(--js-app-font); }
+  }
+}
+
+/* ---------- Detail ---------- */
+.js-phone-app-v2 {
+  .unified-detail-drawer-v8 > header { padding-left: 18px; }
+  /* The whole picture stays, and the price is in sight without scrolling. */
+  .unified-detail-hero-v8 img { max-height: min(44dvh, 420px); object-fit: contain; }
+  .wide-detail-primary-v26, .unified-detail-summary-v8 { padding-inline: 18px; }
+  .wide-detail-lease-v26 { display: block; padding-top: 14px; }
+  .wide-detail-prices-v26 { margin-bottom: 12px; }
+  .wide-detail-facts-v26, .building-money-grid-v183 { padding: 13px 0; }
+  .wide-detail-primary-v26 { display: flex; flex-direction: column; }
+  .wide-detail-primary-v26 > .unified-detail-source-address-v827 { order: 9; padding: 10px 0; }
+  .sale-overview-v2 { padding-top: 14px; }
+  .sale-overview-label-v2 { display: none; }
+  /* The head already says the address. */
+  .unified-detail-source-address-v827 > strong { display: none; }
+  .unified-detail-utility-actions-v8 { padding-inline: 18px; }
+  .phone-detail-actions-v2 { padding: 8px 14px max(8px, env(safe-area-inset-bottom)); }
+
+  .unified-group-records-v55 { margin: 0 18px; padding: 14px 0; border: 0; border-top: 1px solid var(--nv-line); border-radius: 0; background: none; }
+  .unified-group-records-v55 > summary { color: var(--nv-ink); font: 700 15px/1.6 var(--js-app-font); }
+  .unified-detail-originals-v8 { margin: 0 18px; padding: 16px 0 8px; border: 0; border-top: 1px solid var(--nv-line); border-radius: 0; background: none; }
+  .unified-detail-originals-v8 h4 { margin: 0 0 8px; color: var(--nv-ink); font: 800 16px/1.4 var(--js-app-font); }
+  .unified-original-row-v8 { width: 100%; margin: 0; padding: 8px; border: 0; border-radius: 10px; background: none; box-shadow: none; text-align: left; }
+  .unified-original-row-v8.selected { background: var(--nv-pale); }
+  .unified-original-thumb-v8 { border: 0; border-radius: 8px; background: var(--nv-paper); }
+  .unified-original-head-v8 :is(b, em) { color: var(--nv-sub); font: 600 13px/1.4 var(--js-app-font); }
+  .unified-original-body-v8 > span:nth-child(2) { color: var(--nv-ink); font: 700 15px/1.4 var(--js-app-font); }
+  .unified-original-body-v8 small { color: var(--nv-sub); font: 500 13px/1.4 var(--js-app-font); }
+}
+
+/* ---------- Edit windows: the same head, and room to write ---------- */
+.js-phone-app-v2 .sale-property-edit-v1 {
+  > header { padding: 10px 10px 10px 18px; }
+  > header > button { flex: none; width: 44px; min-width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 0; &::before { content: "×"; font: 400 24px/1 var(--js-app-font); } }
+  textarea { min-height: max(150px, 24dvh); line-height: 1.6; }
+}
+.js-phone-app-v2 #propertyEditModalV630 textarea { min-height: max(150px, 24dvh); }
+
+/* ---------- Unfolded: the map on the left, the list on the right ---------- */
+.js-phone-app-v2[data-nv-split] {
+  --nv-list: clamp(344px, 50vw, 430px);
+  .lease-filter-tools-v308 > button { flex: 0 1 auto; padding: 0 16px; }
+  .lease-filter-tools-v308 > [data-lease-reset] { position: static; flex: 0 0 44px; box-shadow: none; }
+  .jsm-bottom-nav-v1 button[data-mobile-view="map"] span, .jsm-bottom-nav-v1 button[data-mobile-view="list"] span { font-size: 0; &::after { font: 600 12px var(--js-app-font); } }
+  .jsm-bottom-nav-v1 button[data-mobile-view="map"] span::after { content: "지도 크게"; }
+  .jsm-bottom-nav-v1 button[data-mobile-view="list"] span::after { content: "지도와 목록"; }
+  .jsm-bottom-nav-v1 button.active span::after { font-weight: 800; }
+  /* Only half of the screen is covered, so the rest stays usable. */
+  .jsm-app-header-v1, .jsm-bottom-nav-v1 { visibility: visible; }
+  #unifiedDetailDrawerV8 { inset: var(--jsm-header-height) 0 var(--jsm-nav-height) auto; z-index: 9940; width: var(--nv-list); height: auto; box-shadow: 0 0 24px rgb(20 61 52 / .24); }
+  .unified-detail-hero-v8 img { max-height: min(38dvh, 340px); }
+  #list .item-action-row button { padding: 0 6px; }
+  #list .item[data-nv-several] .item-action-row button { padding: 0 3px; }
+  #list .item-action-row .lease-state-button-v283 { min-width: 0; margin-right: 4px; padding: 0 7px; }
+  #list .item-action-row .unified-expand-btn-v8 { margin: 0 2px; }
+}
+.js-phone-app-v2[data-nv-split][data-jsm-mobile-view="list"][data-js-phone-favorites="false"] {
+  #map { right: var(--nv-list); width: auto; }
+  #sidebar { left: auto; width: var(--nv-list); border-left: 1px solid var(--nv-line); }
+  #mapQuickTools { right: calc(var(--nv-list) + 10px); }
+  .map-measure-status-v657:not([hidden]) { right: auto; left: 10px; width: calc(100vw - var(--nv-list) - 20px); min-width: 0; max-width: none; box-sizing: border-box; transform: none; }
+  #mapListingCountV825 { display: inline-flex; bottom: calc(var(--jsm-nav-height) + 12px); }
+  .sale-map-views-v3 { left: calc((100vw - var(--nv-list)) / 2); }
+  /* The list stays in reach: the next listing is one press away. */
+  #unifiedDetailDrawerV8 { right: var(--nv-list); left: 0; width: auto; box-shadow: none; }
+}

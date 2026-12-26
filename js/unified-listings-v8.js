@@ -285,6 +285,8 @@
       while (start < 0 && (match = units.exec(part))) {
         var before = part.slice(0, match.index), after = part.slice(match.index + match[0].length);
         if (/[가-힣A-Za-z0-9]$/.test(before) || /총\s*$/.test(before)) continue;
+        // "5,000세대" is a neighbourhood, not unit 000 of this building.
+        if (/\d,$/.test(before) && document.documentElement.dataset.ui === 'new') continue;
         if (/층$/.test(match[0]) && after.trim() && !/^\s*(?:[:：=\-–—→(（]|원룸|투룸|쓰리룸|[1-3]\.5\s*룸|상가|점포|사무|주택|주인|공실|임대|임차|거주|입주|보증|보\s*\d|월세|월\s*\d|방|\d)/.test(after)) continue;
         start = match.index;
       }

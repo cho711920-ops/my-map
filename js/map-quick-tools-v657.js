@@ -23,7 +23,7 @@
 
   function isMapToolLayout() {
     return isDesktopToolLayout() || document.documentElement.matches(
-      '.js-phone-app-v2[data-jsm-mobile-view="map"][data-js-phone-favorites="false"]'
+      '.js-phone-app-v2:is([data-jsm-mobile-view="map"], [data-nv-split])[data-js-phone-favorites="false"]'
     );
   }
 

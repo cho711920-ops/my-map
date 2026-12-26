@@ -9,6 +9,9 @@
 }
 body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular-nums; }
 #nvRail, #nvWork, #nvZoom, #mapQuickPopoverView > [data-nv] { display: none; }
+/* Comparing listings is not wanted here: ticking them is for the actions above the list. */
+#saleComparisonTrayV5 { display: none; }
+&[data-sale-comparison-open-v5] #list { padding-bottom: 0; }
 
 /* ---------- Computer: frame ---------- */
 @media (min-width: 769px) {
