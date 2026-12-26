@@ -538,13 +538,14 @@
       popup.location.replace(service.links(parcel.pnu)[kind]); status.textContent = '';
     }).catch(function(error) { if (!popup.closed) popup.close(); if (current()) status.textContent = error.message; }).finally(function() { button.disabled = false; });
   }
+  function photoAndFacts(body, item) { if (global.JSNoPhotoV1) { global.JSNoPhotoV1.photo(body, item); global.JSNoPhotoV1.facts(body); } }
   function watchSaleDetail() {
     var wide = global.JSWideDetailV26, refer = wide && wide.referenceArea;
     if (refer && !refer.nvLand) { wide.referenceArea = function(body) { var result = refer.apply(this, arguments); landOfficial(body); return result; }; wide.referenceArea.nvLand = true; }
     [['JSListingTradeV1', 'saleOverviewHtml', 0], ['JSListingTradeV1', 'saleDetailsHtml', 0], ['JSSaleWorkbenchV1', 'detailTools', 0], ['JSWideDetailV26', 'mount', 1]].forEach(function(one) {
       var owner = global[one[0]], original = owner && owner[one[1]];
       if (!original || original.nvManaged) return;
-      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail, detailMemo].forEach(function(step) { step(args[0], args[1]); }); return result; };
+      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail, detailMemo, photoAndFacts].forEach(function(step) { step(args[0], args[1]); }); return result; };
       owner[one[1]].nvManaged = true;
     });
   }

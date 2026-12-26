@@ -550,7 +550,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   .sale-overview-v2 > :not(.sale-overview-price-v2) { display: none; }
   .wide-detail-media-v26 { grid-row: 1; }
   .wide-detail-primary-v26 { grid-row: 2; }
-  .wide-detail-media-v26[data-wide-empty-v26="true"] :is(.unified-detail-gallery-v8, .unified-gallery-empty-v8) { height: 96px; min-height: 0; display: grid; place-items: center; }
+
   .unified-detail-source-address-v827 { padding: 12px 0 0; border-top: 0; }
   .sale-overview-v2 { padding: 10px 0 14px; }
   .sale-overview-price-v2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
@@ -613,6 +613,32 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   .land-history-table-v39 summary { padding: 4px 0; color: var(--nv-ink); font-weight: 600; }
   .land-history-table-v39 :is(th, td) { border-color: var(--nv-line); font-size: 13px; }
 }
+
+/* No photo: told apart from a photo first, in the list and in the detail.
+ * Only a listing known to have none; one still being looked up keeps the plain tile. */
+:root { --nv-nocam: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.500 5h5L16 7.500h3A2 2 0 0 1 21 9.500V17M18 19.500H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1.500M14.800 15.500a3.500 3.500 0 0 1-4.900-4.900M3 3l18 18'/%3E%3C/svg%3E"); }
+#list .item[data-thumbnail-state-v159="empty"] .unified-thumb-v8.no-photo { display: grid; place-items: center; padding: 0; border: 1.5px dashed var(--nv-edge); background: #fff;
+  > span { position: static; display: grid; justify-items: center; gap: 4px; width: auto; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--nv-sub); font: 600 13px/1.3 var(--js-app-font); white-space: nowrap; transform: none; }
+  > span::before { content: ""; width: 28px; height: 28px; background: currentColor; -webkit-mask: var(--nv-nocam) center / contain no-repeat; mask: var(--nv-nocam) center / contain no-repeat; }
+}
+#unifiedDetailDrawerV8 [data-nv-nophoto] {
+  .unified-detail-gallery-v8:not([hidden]) { display: block; aspect-ratio: auto; height: auto; min-height: 0; background: var(--nv-paper); }
+  .unified-gallery-empty-v8 { position: static; display: flex; align-items: center; justify-content: flex-start; gap: 8px; height: auto; min-height: 48px; padding: 10px 20px; box-sizing: border-box; background: none; color: var(--nv-ink); font: 700 15px/1.4 var(--js-app-font); text-align: left; }
+  .unified-gallery-empty-v8::before { content: ""; flex: none; width: 22px; height: 22px; background: currentColor; -webkit-mask: var(--nv-nocam) center / contain no-repeat; mask: var(--nv-nocam) center / contain no-repeat; }
+  .unified-detail-gallery-v8[hidden] ~ .nv-street { display: none; }
+}
+.nv-street { position: relative; aspect-ratio: 16 / 9; background: var(--nv-line); overflow: hidden;
+  .nv-street-view { position: absolute; inset: 0; pointer-events: none; }
+  .nv-street-label { position: absolute; z-index: 3; top: 10px; left: 12px; padding: 5px 10px; border-radius: 5px; background: var(--nv-sun); color: var(--nv-ink); font: 700 13px/1.4 var(--js-app-font); pointer-events: none; }
+  .nv-street-note { position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; margin: 0; color: var(--nv-ink); font: 500 14px/1.5 var(--js-app-font); }
+  .nv-street-open { position: absolute; z-index: 2; inset: 0; display: flex; align-items: flex-end; justify-content: flex-end; width: 100%; height: 100%; padding: 12px; border: 0; background: none; color: #fff; font: 700 13px/1.4 var(--js-app-font); cursor: pointer; }
+  .nv-street-open span { padding: 6px 12px; border-radius: 5px; background: rgb(20 61 52 / .9); }
+  .nv-street-open:focus-visible { outline: 3px solid var(--nv-sun); outline-offset: -3px; }
+}
+/* What the advertisement left out: one quiet line instead of large empty values. */
+.nv-missing { margin: 0; padding: 0 0 16px; color: var(--nv-sub); font: 500 13px/1.6 var(--js-app-font); }
+.building-money-grid-v183[style*="none"] + .nv-missing, .wide-detail-facts-v26[style*="none"] + .nv-missing { padding-top: 12px; }
+.wide-detail-prices-v26 strong.nv-unknown { color: var(--nv-sub); font: 500 15px/1.6 var(--js-app-font); letter-spacing: 0; }
 
 /* Status, contact and hold windows */
 .lease-popup-v283 { border: 0; border-radius: 16px; color: var(--nv-ink); box-shadow: 0 18px 48px rgb(20 61 52 / .32); }

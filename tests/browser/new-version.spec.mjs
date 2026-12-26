@@ -921,6 +921,60 @@ test('land is read like a building: photo, price, facts, description, tools and 
   expect(errors).toEqual([]);
 });
 
+// The preview has no street pictures, so the test brings its own.
+const withStreet = (page, found) => page.evaluate(found => {
+  const maps = kakao.maps, listen = maps.event.addListener, asked = window.__street = {radius: [], pan: [], made: 0};
+  maps.RoadviewClient = function() { this.getNearestPanoId = (at, radius, done) => { asked.radius.push(radius); setTimeout(() => done(found ? 7 : null), 0); }; };
+  maps.Roadview = function(box) {
+    asked.made += 1; box.style.background = 'linear-gradient(#bcd3e2 55%, #8d938f 55%)';
+    Object.assign(this, {setPanoId(pano, at) { this.at = at; setTimeout(() => this.started?.(), 0); }, getPosition() { return new maps.LatLng(this.at.getLat() - .0002, this.at.getLng()); },
+      getViewpoint: () => ({pan: 0, tilt: 0, zoom: 0}), setViewpoint: view => asked.pan.push(Math.round(view.pan)), relayout() {}});
+  };
+  maps.event.addListener = function(target, name, act) { if (target instanceof maps.Roadview) { if (name === 'init') target.started = act; return; } return listen.apply(this, arguments); };
+}, found);
+
+test('a listing without a photo says so first, and its street picture is never taken for one', async ({page}, info) => {
+  for (const item of server.listings) if (item.tradeType === 'lease') { item.photos = 0; item.fee = null; item.premium = null; }
+  const errors = await open(page, info);
+  const empty = page.locator('#list .item[data-thumbnail-state-v159=empty]').first();
+  await expect(empty.locator('.unified-thumb-v8')).toHaveText('사진 없음');
+  expect(await empty.locator('.unified-thumb-v8').evaluate(node => [getComputedStyle(node).borderStyle, getComputedStyle(node.querySelector('span'), '::before').maskImage.startsWith('url')])).toEqual(['dashed', true]);
+  await info.attach('no-photo-list', {body: await page.screenshot({path: info.outputPath('no-photo-list.png')}), contentType: 'image/png'});
+  await withStreet(page, true);
+  await empty.locator('.unified-thumb-v8').click();
+  const drawer = page.locator('#unifiedDetailDrawerV8'), media = drawer.locator('.wide-detail-media-v26');
+  await expect(media.locator('.unified-gallery-empty-v8')).toHaveText('등록된 사진 없음');
+  await expect(media.locator('.nv-street')).toHaveAttribute('data-ready', '');
+  await expect(media.locator('.nv-street-label')).toHaveText('로드뷰 (매물 사진 아님)');
+  const said = await media.locator('.unified-gallery-empty-v8').boundingBox(), street = await media.locator('.nv-street').boundingBox();
+  expect(said.height).toBeLessThan(70); expect(street.y).toBeGreaterThanOrEqual(said.y + said.height - 1);
+  expect(await page.evaluate(() => window.__street)).toEqual({radius: [50], pan: [0], made: 1});
+  await expect(drawer.locator('.nv-missing')).toHaveText('광고에 없음: 관리비, 권리금');
+  await expect(drawer.locator('.wide-detail-facts-v26 dd:visible').filter({hasText: '미제공'})).toHaveCount(0);
+  await info.attach('no-photo', {body: await page.screenshot({path: info.outputPath('no-photo.png')}), contentType: 'image/png'});
+  await media.getByRole('button', {name: '로드뷰 크게 보기'}).click();
+  await expect(page.locator('#roadviewModal')).toHaveClass(/open/);
+  expect(errors).toEqual([]);
+});
+
+test('without a street picture the empty photo area shrinks to one line, and missing money is named once', async ({page}, info) => {
+  for (const item of server.listings) if (item.saleCategory === 'building') { item.photos = 0; item.saleDetails.totalDeposit = null; item.saleDetails.monthlyIncome = null; }
+  await open(page, info);
+  await withStreet(page, false);
+  await showMap(page, info);
+  if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('building_sale'); else await page.locator('[data-market-v249=building_sale]').click();
+  await showList(page, info);
+  await page.locator('#list .sale-photo-card-v356[data-thumbnail-state-v159=empty] .unified-thumb-v8').first().click();
+  const drawer = page.locator('#unifiedDetailDrawerV8'), media = drawer.locator('.wide-detail-media-v26');
+  await expect(media.locator('.unified-gallery-empty-v8')).toHaveText('등록된 사진 없음');
+  await expect.poll(() => page.evaluate(() => window.__street.radius.length)).toBe(1);
+  await expect(media.locator('.nv-street')).toHaveCount(0);
+  expect((await media.boundingBox()).height).toBeLessThan(70);
+  await expect(drawer.locator('.nv-missing')).toHaveText('광고에 없음: 보증금 합계, 월 임대수입');
+  await expect(drawer.locator('.building-money-grid-v183')).toBeHidden();
+  await info.attach('no-street', {body: await page.screenshot({path: info.outputPath('no-street.png')}), contentType: 'image/png'});
+});
+
 test('a building detail shows its photo large, with the price below it and two links', async ({page}, info) => {
   if (!isPhone(info)) await page.setViewportSize({width: 1612, height: 1000});
   const errors = await open(page, info);
