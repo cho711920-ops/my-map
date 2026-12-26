@@ -59,13 +59,37 @@
   }
   // The part of a building that is homes, from the floors of its register.
   var HOME = /주택|다가구|다세대|아파트|연립|기숙사/;
-  function homeShare(floors) {
+  var SHOP = /근린|점포|상가|소매|판매|사무|업무|음식|의원|학원|숙박|공장|창고시설/;
+  function floorParts(floors) {
     var home = 0, other = 0;
     floors.forEach(function(floor) {
-      var use = clean(floor.mainUse) + ' ' + clean(floor.otherUse), size = Number(floor.area) || 0;
-      if (HOME.test(use)) home += size; else if (!/주차|계단|기계|전기|승강기|물탱크|옥탑/.test(use + ' ' + clean(floor.floorName))) other += size;
+      var main = clean(floor.mainUse), exact = clean(floor.otherUse), use = main + ' ' + exact, size = Number(floor.area) || 0;
+      // The exact use of a floor says more than its class: a shop in a "단독주택" is a shop.
+      if (HOME.test(use) && (HOME.test(exact) || !SHOP.test(exact))) home += size;
+      else if (!/주차|계단|기계|전기|승강기|물탱크|옥탑/.test(use + ' ' + clean(floor.floorName)) && (SHOP.test(use) || !/지하실|보일러|대피|다락/.test(use))) other += size;
     });
-    return home > 0 && other > 0 ? Math.round(home / (home + other) * 1000) / 10 : null;
+    return {home: home, other: other};
+  }
+  function homeShare(floors) {
+    var part = floorParts(floors);
+    return part.home > 0 && part.other > 0 ? Math.round(part.home / (part.home + part.other) * 1000) / 10 : null;
+  }
+  // What a register says the building is: homes, shops or both, and whether its
+  // only household has more than 85㎡.
+  function registerKind(buildings) {
+    var own = buildings.filter(function(one) { return !/총괄/.test(clean(one.registerType)); });
+    var floors = buildings.reduce(function(all, one) { return all.concat(one.floors || []); }, []), part = floorParts(floors);
+    var households = own.reduce(function(sum, one) { return sum + Math.max(Number(one.familyCount) || 0, Number(one.householdCount) || 0); }, 0);
+    return {floors: floors.length, told: part.home > 0 ? part.other > 0 ? 'found' : 'home' : part.other > 0 ? 'shop' : 'empty', share: homeShare(floors),
+      big: households === 1 && part.home > 85, units: own.some(function(one) { return /집합/.test(clean(one.registerType)); })};
+  }
+  // Until the register is read: the kind of the advertisement and the use it names.
+  var UNITS = ['commercial', 'office', 'officetel', 'knowledge_center', 'apartment', 'villa'];
+  function adKind(category, use) {
+    if (category === 'mixed_house') return 'mixed';
+    if (['house', 'multifamily', 'villa', 'apartment', 'one_room'].indexOf(category) >= 0) return 'home';
+    if (UNITS.indexOf(category) >= 0 || !HOME.test(clean(use))) return 'shop';
+    return SHOP.test(clean(use)) ? 'mixed' : 'home';
   }
   function review(input) {
     var price = input.price, loan = input.loan || 0, tax = (price || 0) * (input.taxRate || 0) / 100;
@@ -74,7 +98,7 @@
     return {tax: tax, interest: interest, empty: empty, need: need, net: net, yield: need > 0 ? net * 12 / need * 100 : null, plain: own > 0 ? before * 12 / own * 100 : null,
       cover: interest > 0 ? ((input.rent || 0) - empty) / interest : null, share: price > 0 ? loan / price * 100 : null, left: need == null || input.funds == null ? null : input.funds - need};
   }
-  global.JSPurchaseReviewV1 = {amount: amount, won: won, totals: totals, regionOf: regionOf, acquisitionTax: acquisitionTax, homeShare: homeShare, review: review};
+  global.JSPurchaseReviewV1 = {amount: amount, won: won, totals: totals, regionOf: regionOf, acquisitionTax: acquisitionTax, homeShare: homeShare, registerKind: registerKind, adKind: adKind, review: review};
   if (!global.document || document.documentElement.dataset.ui !== 'new') return;
 
   var root = document.documentElement, panel = null, tab = null, item = null, key = '', drafts = new Map(), watched = null, queued = false, placed = '', shown = '';
@@ -93,15 +117,17 @@
     return {price: given(global.JSListingTradeV1.displayPrice(item)) || null, deposit: given(detail.totalDeposit), rent: given(detail.monthlyIncome), loan: given(detail.loanAmount)};
   }
   function kindOf() {
-    // The register knows better than the advertisement: a 다가구 often has shops below.
-    if (draft().share) return 'mixed';
-    var kind = global.JSListingTradeV1.normalizedSaleCategory(item);
-    return kind === 'mixed_house' ? 'mixed' : ['house', 'multifamily', 'villa', 'apartment', 'one_room'].indexOf(kind) >= 0 ? 'home' : 'shop';
+    // The register knows better than the advertisement: a 다가구 often has shops
+    // below, and a "건물" can be a plain house.
+    var state = draft();
+    if (state.share) return 'mixed';
+    if (state.told === 'home' || state.told === 'shop') return state.told;
+    return adKind(global.JSListingTradeV1.normalizedSaleCategory(item), (item.saleDetails || {}).buildingUse);
   }
   // The building, then the customer of this visit, then what was chosen here.
   function taxCase() {
     var buyer = null; try { buyer = JSON.parse(remembered('sessionStorage', 'nv-purchase-buyer')); } catch (_) { buyer = null; }
-    var who = Object.assign({kind: kindOf(), homes: 1, zone: regionOf(item.address).zone}, buyer, draft().own.taxCase);
+    var who = Object.assign({kind: kindOf(), homes: 1, zone: regionOf(item.address).zone, big: !!draft().big}, buyer, draft().own.taxCase);
     who.share = who.share || draft().share; return who;
   }
   function values() {
@@ -165,7 +191,7 @@
   function drawTax(now, result) {
     var who = now.who, tax = now.tax, region = regionOf(item.address), shop = who.kind === 'shop', typed = Object.hasOwn(draft().own, 'taxRate'), noShare = who.kind === 'mixed' && !who.share, notes = [];
     out('[data-buy-out=tax]').textContent = result.tax ? won(result.tax) : '-';
-    out('[data-buy-basis]').textContent = typed ? '직접 넣은 ' + percent(now.taxRate || 0) : noShare ? (draft().sharing ? '건축물대장에서 주택 비율을 찾는 중' : '주택 비율이 필요합니다') : (shop ? '상가·건물' : who.company ? '법인' : '주택 ' + who.homes + '채' + (who.homes > 3 ? ' 이상' : '')) + (tax ? ', ' + (who.kind === 'mixed' ? '주택 ' + percent(tax.houseRate) + ' 상가 ' + percent(tax.shopRate) : percent(shop ? tax.shopRate : tax.houseRate)) : '');
+    out('[data-buy-basis]').textContent = typed ? '직접 넣은 ' + percent(now.taxRate || 0) : noShare ? (draft().sharing ? '건축물대장에서 주택 비율을 찾는 중' : '주택 비율이 필요합니다') : (shop ? '상가·건물' : who.company ? '법인' : '주택 ' + who.homes + '채' + (who.homes > 3 ? ' 이상' : '')) + (tax ? ', ' + (who.kind === 'mixed' ? '주택 ' + percent(tax.houseRate) + ' 상가 ' + percent(tax.shopRate) : percent(shop ? tax.shopRate : tax.houseRate)) : '') + (draft().sharing ? ', 건축물대장 확인 중' : '');
     var strict = !!who.zone && who.homes === 2, rows = {company: !shop || region.metro, zone: !shop && region.metro, moving: !shop && !who.company && strict, young: region.metro && !!who.company && who.kind !== 'home', homes: !shop && !who.company, share: who.kind === 'mixed', cheap: !shop && (who.company || who.homes > 2 || strict), big: !shop, first: !shop && !who.company && who.homes < 2};
     panel.querySelectorAll('[data-tax-row]').forEach(function(row) { var name = row.dataset.taxRow; if (name !== 'kind') row.hidden = !rows[name]; });
     panel.querySelectorAll('[data-tax]').forEach(function(button) { button.setAttribute('aria-pressed', String(String(who[button.dataset.tax] || '') === button.dataset.value)); });
@@ -176,7 +202,9 @@
     if (typed) notes.push('직접 넣은 세율로 계산합니다. 칸을 비우면 자동 계산으로 돌아갑니다.');
     if (shop) notes.push((region.metro ? '' : '개인과 법인의 세율이 같습니다. ') + '유흥주점이 있으면 그 부분은 더 높습니다.');
     out('[data-buy-act=findShare]').hidden = draft().told !== 'failed' || !!who.share;
-    if (draft().sharing && who.kind !== 'mixed') notes.push('건축물대장에서 주택과 상가가 함께 있는지 찾는 중입니다.');
+    if (draft().sharing && who.kind !== 'mixed') notes.push('건축물대장에서 주택인지 상가인지 확인하는 중입니다.');
+    else if (who.kind === draft().told) notes.push(shop ? '건축물대장에 상가만 있어 상가로 계산했습니다.' : '건축물대장에 주택만 있어 주택으로 계산했습니다.');
+    else if (draft().told === 'failed' && who.kind !== 'mixed' && !(draft().own.taxCase || {}).kind) notes.push('건축물대장을 받지 못해 광고에 적힌 용도로 골랐습니다. 다르면 위에서 바꿔 주세요.');
     else if (who.kind === 'mixed') notes.push(draft().share && who.share === draft().share ? '건축물대장에 주택과 상가가 함께 있어 층별 면적으로 나눴습니다. 실제 신고는 시가표준액 비율로 나눕니다.' : '주택 부분은 시가표준액 비율이며, 모르면 면적 비율로 어림해 주세요.');
     if (!shop && who.homes > 1 && !who.company) notes.push('같은 세대의 분양권과 주거용 오피스텔도 주택 수에 들어갑니다.');
     if (rows.cheap) notes.push('재개발·재건축 구역 안의 집은 공시가격이 낮아도 중과됩니다.');
@@ -184,11 +212,11 @@
     notes.push('주소에 맞춰 ' + region.name + ' 기준으로 계산했습니다' + (region.zone && !shop ? ' (조정대상지역)' : '') + '. 2026년 12월 법령이며, 계약 전에 구청에서 확인해 주세요.');
     out('[data-tax-help]').textContent = notes.join(' ');
   }
-  // Reads the floors of the register when the tax is looked at, for homes above
-  // shops. A register asked for the first time can take as long as its own window
+  // Reads the floors of the register for each building that stays open, since the
+  // tax depends on whether it holds homes, shops or both. A register asked for the first time can take as long as its own window
   // allows; a failure is tried once more by itself and can be asked for again.
   function findShare() {
-    var state = draft(), name = key, address = item.address, links = global.JSParcelExternalLinksV1, chosen = state.own.taxCase && state.own.taxCase.kind;
+    var state = draft(), name = key, address = item.address, links = global.JSParcelExternalLinksV1, chosen = state.own.taxCase && state.own.taxCase.kind, unit = UNITS.indexOf(global.JSListingTradeV1.normalizedSaleCategory(item)) >= 0;
     if (state.sharing || state.told && state.told !== 'failed' || chosen && chosen !== 'mixed' || taxCase().share || !links) return;
     state.sharing = true; state.told = '';
     function read() {
@@ -196,15 +224,16 @@
         var pnu = parcel.pnu, query = new URLSearchParams({action: 'buildingRegister', mode: 'full', sigunguCd: pnu.slice(0, 5), bjdongCd: pnu.slice(5, 10), platGbCd: pnu[10] === '2' ? '1' : '0', bun: pnu.slice(11, 15), ji: pnu.slice(15), address: parcel.address});
         return global.fetch('/api/data?' + query, {credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(120000)});
       }).then(function(response) { return response.json(); }).then(function(data) {
-        var floors = (data.buildings || []).reduce(function(all, one) { return all.concat(one.floors || []); }, []);
-        if (!data.ok || !floors.length && (data.endpointErrors || []).length) throw Error('register');
-        return floors;
+        var kind = registerKind(data.buildings || []);
+        if (!data.ok || !kind.floors && (data.endpointErrors || []).length) throw Error('register');
+        return kind;
       });
     }
-    read().catch(function() { return new Promise(function(done) { global.setTimeout(done, 1500); }).then(read); }).then(function(floors) {
-      state.share = homeShare(floors);
-      state.told = state.share ? 'found' : !floors.length ? 'empty' : floors.some(function(floor) { return HOME.test(clean(floor.mainUse) + ' ' + clean(floor.otherUse)); }) ? 'home' : 'shop';
-    }).catch(function() { state.told = 'failed'; }).then(function() { state.sharing = false; if (name === key) redraw(); });
+    read().catch(function() { return new Promise(function(done) { global.setTimeout(done, 1500); }).then(read); }).then(function(kind) {
+      // One shop or flat of a divided building is not taxed as the whole building.
+      if (kind.units && unit && chosen !== 'mixed') { state.told = 'unit'; return; }
+      state.share = kind.share; state.told = kind.told; state.big = kind.big;
+    }).catch(function() { state.told = 'failed'; }).then(function() { state.sharing = false; if (name === key) { drawFields(document.activeElement); drawResult(); } });
   }
   function drawResult() {
     var state = draft(), now = values(), result = review(now), answer = out('[data-buy-answer]'), warnings = [], noRate = now.loan > 0 && now.rate == null;
@@ -287,7 +316,7 @@
   function lend(loan) { var state = draft(); state.own.loan = loan; state.borrowed = true; changed(state); redraw(); }
   var acts = {
     findShare: function() { findShare(); drawResult(); },
-    open: function() { show(true); },
+    open: function() { show(true); findShare(); drawResult(); },
     // Closed for this building only: the next one opens with it again.
     close: function() { show(false); tab.focus({preventScroll: true}); },
     taxOpen: function(button) { var box = out('#nvPurchaseTax'); box.hidden = !box.hidden; button.setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) { findShare(); drawResult(); } },
@@ -311,7 +340,7 @@
       if (state.version == null || state.saving) return;
       state.saving = true; state.failed = ''; drawResult();
       global.JSDataAccessV6.mutate('saveCloudState', {scope: SCOPE, recordKey: name, expectedAccountEmail: owner, expectedVersion: state.version,
-        data: {form: 2, rooms: state.rooms, own: state.own, full: state.full, share: state.share || null, borrowed: !!state.borrowed, address: clean(item.address), savedAt: new Date().toISOString()}}).then(function(result) {
+        data: {form: 2, rooms: state.rooms, own: state.own, full: state.full, share: state.share || null, big: !!state.big, borrowed: !!state.borrowed, address: clean(item.address), savedAt: new Date().toISOString()}}).then(function(result) {
         state.version = result.version; state.savedAt = when(new Date()); if (state.edits === edits) state.changed = false;
       }).catch(function(error) { state.failed = '저장하지 못했습니다. ' + clean(error && error.message); }).then(function() { state.saving = false; if (name === key) drawResult(); });
     }
@@ -334,7 +363,7 @@
       state.version = result.version || 0;
       if (result.found) state.savedAt = when(new Date(data.savedAt || result.updatedAt));
       // What was typed while this was loading is newer than the saved review.
-      if (!state.changed) { state.rooms = Array.isArray(data.rooms) ? data.rooms : []; state.own = restored(data); state.full = !!data.full; state.share = state.share || data.share; state.borrowed = !!data.borrowed; if (name === key) drawFields(); }
+      if (!state.changed) { state.rooms = Array.isArray(data.rooms) ? data.rooms : []; state.own = restored(data); state.full = !!data.full; state.share = state.share || data.share; state.big = state.big || !!data.big; state.borrowed = !!data.borrowed; if (name === key) drawFields(); }
     }).catch(function() { state.failed = '저장한 검토를 불러오지 못했습니다. 계산은 되지만 저장은 잠겨 있습니다.'; }).then(function() { state.loading = false; if (name === key) drawResult(); });
   }
 
@@ -366,9 +395,11 @@
     }
     if (!panel) build();
     var other = nextKey !== key || data !== shown; item = next; key = nextKey; shown = data;
-    if (other) { out('[data-buy-address]').textContent = clean(item.address); redraw(); load(); }
+    if (other) { out('[data-buy-address]').textContent = clean(item.address); redraw(); load(); lookSoon(); }
     if (placed !== key) { placed = key; show(place()); } else place();
   }
+  // Buildings that are only passed by are not looked up.
+  function lookSoon() { var name = key; global.setTimeout(function() { if (name === key && !panel.hidden) { findShare(); drawResult(); } }, 1200); }
   function queue() { if (!queued) { queued = true; requestAnimationFrame(sync); } }
   global.JSPurchaseReviewV1.watch = function(drawer) {
     if (watched === drawer) return queue();

@@ -1191,6 +1191,29 @@ test('the part of homes comes from the register by itself, and a failure says so
   await share.fill('70'); await expect(row).toContainText('직접 넣은 비율'); await share.fill(''); await share.blur(); await expect(share).toHaveValue('49.2');
 });
 
+test('a plain house advertised as a building is taxed as a home without pressing anything', async ({page}, info) => {
+  test.skip(isPhone(info), 'the calculator is for computers');
+  const item = server.listings.find(one => one.saleCategory === 'building'); let asked = 0, release;
+  const answer = new Promise(done => { release = done; }); item.saleDetails.buildingUse = '';
+  await open(page, info); await page.setViewportSize({width: 1612, height: 1000});
+  await page.route('**/api/data?**', async route => {
+    const q = new URL(route.request().url()).searchParams; if (q.get('action') !== 'buildingRegister' || q.get('mode') !== 'full' || q.has('propertyId')) return route.fallback();
+    asked++; await answer; return route.fulfill({json: {ok: true, buildings: [{registerType: '일반 · 일반건축물', familyCount: 1, floors: [{otherUse: '지하실', area: 49.08}, {mainUse: '단독주택', otherUse: '주택', area: 85.02}, {mainUse: '단독주택', otherUse: '주택', area: 49.62}]}]}});
+  });
+  await page.locator('[data-market-v249=building_sale]').click(); await showList(page, info);
+  await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), item.propertyId);
+  const panel = page.locator('#nvPurchase'), tax = panel.locator('#nvPurchaseTax'), basis = panel.locator('[data-buy-basis]'), price = panel.locator('[data-buy=price]');
+  await expect(basis).toContainText('건축물대장 확인 중');
+  // What is being typed stays as typed when the register arrives.
+  await price.fill('5억'); release();
+  await expect(basis).toHaveText('주택 1채, 1.3%'); await expect(price).toHaveValue('5억'); await expect(panel.locator('[data-buy-out=tax]')).toHaveText('650만원'); expect(asked).toBe(1);
+  await panel.locator('[data-buy-act=taxOpen]').click(); await expect(tax.getByRole('button', {name: '주택', exact: true})).toHaveAttribute('aria-pressed', 'true');
+  await expect(tax.locator('[data-tax-check=big]')).toBeChecked(); await expect(tax.locator('[data-tax-help]')).toContainText('건축물대장에 주택만 있어');
+  await panel.locator('[data-buy-act=taxOpen]').evaluate(node => node.scrollIntoView()); await page.screenshot({path: info.outputPath('tax-house.png')});
+  // A choice made by hand wins.
+  await tax.getByRole('button', {name: '상가·건물'}).click(); await expect(basis).toHaveText('상가·건물, 4.6%'); expect(asked).toBe(1);
+});
+
 test('the calculator takes the tax rules of the place from the address', async ({page}, info) => {
   test.skip(isPhone(info), 'the calculator is for computers');
   const item = server.listings.find(one => one.saleCategory === 'building' && !one.propertyId.endsWith('3')); item.address = '서울 강남구 역삼동 12-3'; item.saleCategory = 'house';
@@ -1214,6 +1237,12 @@ test('a building for sale opens with the purchase calculator beside it', async (
   await page.locator('.market-tabs-v249 button', {hasText: '건물매매'}).click();
   const cards = page.locator('#list .sale-photo-card-v356'), panel = page.locator('#nvPurchase'), field = name => panel.locator(`[data-buy="${name}"]`), value = name => panel.locator(`[data-buy-out="${name}"]`);
   await expect(cards.nth(2)).toBeVisible();
+  // The register answers once the tax is opened below, so the amounts before it stand still.
+  let release; const answer = new Promise(done => { release = done; });
+  await page.route('**/api/data?**', async route => {
+    if (new URL(route.request().url()).searchParams.get('action') !== 'buildingRegister') return route.fallback();
+    await answer; return route.fulfill({json: {ok: true, buildings: [{floors: [{mainUse: '제1종근린생활시설', area: 100}, {mainUse: '다가구주택', area: 150}]}]}});
+  });
   await cards.first().click({position: {x: 250, y: 30}});
   await expect(panel).toBeVisible();
   expect(await page.evaluate(() => {
@@ -1236,7 +1265,7 @@ test('a building for sale opens with the purchase calculator beside it', async (
   // Pressing the tax asks only what changes it: the building, the buyer and their homes.
   const tax = panel.locator('#nvPurchaseTax'), choose = (name, text) => tax.locator(`[data-tax-row=${name}]`).getByRole('button', {name: text, exact: true});
   // Homes above shops are found in the register, whatever the advertisement calls the building.
-  await page.route('**/api/data?**', route => new URL(route.request().url()).searchParams.get('action') === 'buildingRegister' ? route.fulfill({json: {ok: true, buildings: [{floors: [{mainUse: '제1종근린생활시설', area: 100}, {mainUse: '다가구주택', area: 150}]}]}}) : route.fallback());
+  release();
   await panel.locator('[data-buy-act=taxOpen]').click(); await expect(tax).toBeVisible();
   await expect(value('tax')).toHaveText('2,500만원'); await expect(field('share')).toHaveValue('60'); await expect(tax.getByRole('button', {name: '상가주택'})).toHaveAttribute('aria-pressed', 'true'); await expect(tax.locator('[data-tax-help]')).toContainText('주택과 상가가 함께'); await expect(tax.locator('[data-tax-help]')).toContainText('대전 기준'); await expect(tax.locator('[data-tax-row=zone]')).toBeHidden();
   await choose('kind', '상가·건물').click();

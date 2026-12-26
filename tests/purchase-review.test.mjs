@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import '../js/new-version-purchase-v1.js';
 
-const {amount, won, totals, acquisitionTax, regionOf, homeShare, review} = globalThis.JSPurchaseReviewV1;
+const {amount, won, totals, acquisitionTax, regionOf, homeShare, registerKind, adKind, review} = globalThis.JSPurchaseReviewV1;
 
 test('amounts are read the way they are spoken and typed', () => {
   for (const [text, value] of [['3억', 30000], ['3억5천', 35000], ['1억 2,000', 12000], ['500', 500], ['500만원', 500], ['5000000원', 500], ['2천5백', 2500], ['', null], ['글자', null], ['-5', null]]) assert.equal(amount(text), value, text);
@@ -45,7 +45,24 @@ test('the address decides which rules apply', () => {
 test('the part of homes in a building comes from the floors of its register', () => {
   assert.equal(homeShare([{mainUse: '제2종근린생활시설', area: 100}, {mainUse: '다가구주택(3가구)', area: 150}, {mainUse: '단독주택', area: 150}, {mainUse: '주차장', area: 80}]), 75);
   assert.equal(homeShare([{mainUse: '소매점', area: 100}]), null);
+  // A shop inside a building classed as a house is still a shop.
+  assert.equal(homeShare([{mainUse: '단독주택', otherUse: '소매점', area: 50}, {mainUse: '단독주택', otherUse: '주택', area: 150}]), 75);
 });
+
+test('the register decides whether a building is homes, shops or both', () => {
+  const house = {registerType: '일반 · 일반건축물', familyCount: 1, householdCount: 0, floors: [{mainUse: '', otherUse: '지하실', area: 49.08}, {mainUse: '단독주택', otherUse: '주택', area: 85.02}, {mainUse: '단독주택', otherUse: '주택', area: 49.62}]};
+  const kind = buildings => { const {told, share, big, units} = registerKind(buildings); return [told, share, big, units]; };
+  assert.deepEqual(kind([house]), ['home', null, true, false]);
+  assert.deepEqual(kind([{...house, familyCount: 3}]), ['home', null, false, false]);
+  assert.deepEqual(kind([{floors: [{mainUse: '제2종근린생활시설', otherUse: '지하실(점포)', area: 50}]}]), ['shop', null, false, false]);
+  assert.deepEqual(kind([{registerType: '집합 · 표제부', floors: [{mainUse: '소매점', area: 100}, {mainUse: '아파트', area: 300}]}]), ['found', 75, false, true]);
+  assert.deepEqual(kind([]), ['empty', null, false, false]);
+});
+
+test('before the register the advertised use decides', () => {
+  for (const [category, use, kind] of [['building', '단독주택', 'home'], ['building', '제2종근린생활시설', 'shop'], ['building', '', 'shop'], ['building', '다가구주택, 근린생활시설', 'mixed'], ['house', '', 'home'], ['mixed_house', '단독주택', 'mixed'], ['commercial', '공동주택', 'shop'], ['', '다가구주택', 'home']]) assert.equal(adKind(category, use), kind, category + ' ' + use);
+});
+
 test('the real yield is what is left after interest and empty rooms, on the cash put in', () => {
   const result = review({price: 180000, deposit: 55000, loan: 60000, rate: 5, rent: 600, vacancy: 10, taxRate: 4.6, funds: 80000});
   assert.equal(Math.round(result.tax), 8280); assert.equal(result.need, 73280); assert.equal(result.left, 6720);
