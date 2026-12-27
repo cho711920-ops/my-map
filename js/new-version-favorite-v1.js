@@ -1,4 +1,4 @@
-/* A heart on every card of a computer. One press keeps the listing in the
+/* A heart on the photo of every card. One press keeps the listing in the
  * folder used last; the small window beside it changes the folder. Folders are
  * read and saved by the existing store of favourites, per account. */
 (function(global) {
@@ -45,7 +45,6 @@
   }
   function mark(card, item) {
     var button = card.querySelector(':scope > .nv-heart');
-    if (phone()) { if (button) button.remove(); return; }
     if (!button) {
       button = document.createElement('button'); button.type = 'button'; button.className = 'nv-heart';
       button.setAttribute('aria-label', '찜'); button.setAttribute('aria-haspopup', 'dialog'); button.innerHTML = HEART; card.append(button);
@@ -67,12 +66,13 @@
   function build() {
     panel = document.createElement('section'); panel.id = 'nvFavorite'; panel.hidden = true;
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', '찜 폴더');
-    panel.innerHTML = '<p role="status"></p><div></div><footer><button type="button" data-fav="new">+ 새 폴더</button><button type="button" data-fav="off">찜 취소</button></footer>' +
+    panel.innerHTML = '<p role="status"></p><div></div><footer><button type="button" data-fav="pick">폴더 바꾸기</button><button type="button" data-fav="new">+ 새 폴더</button><button type="button" data-fav="off">찜 취소</button></footer>' +
       '<form><input type="text" maxlength="30" placeholder="새 폴더 이름" aria-label="새 폴더 이름" autocomplete="off"><button type="submit">만들기</button></form>';
     document.body.append(panel);
     panel.addEventListener('click', function(event) {
       var button = event.target.closest('button'); if (!button || !row) return;
       if (button.dataset.folder) choose(button.dataset.folder);
+      else if (button.dataset.fav === 'pick') { panel.removeAttribute('data-brief'); panel.querySelector('[data-folder]').focus({preventScroll: true}); }
       else if (button.dataset.fav === 'new') naming(true);
       else if (button.dataset.fav === 'off') { if (save(row, function() { return false; })) close(true); else say('저장하지 못했습니다. 다시 눌러 주세요.'); }
     });
@@ -80,7 +80,7 @@
   }
   function naming(open) {
     panel.toggleAttribute('data-naming', open);
-    if (open) { var input = panel.querySelector('input'); input.value = ''; place(); input.focus({preventScroll: true}); }
+    if (open) { panel.removeAttribute('data-brief'); var input = panel.querySelector('input'); input.value = ''; place(); input.focus({preventScroll: true}); }
   }
   function draw() {
     var box = panel.querySelector('div'), lists = folders(), focused = document.activeElement && document.activeElement.dataset.folder;
@@ -111,11 +111,13 @@
     fresh = only; empty = false; remember(id); naming(false); say('‘' + name + '’ 폴더에 담았습니다'); place();
   }
 
-  // Beside the list, over the map: the hearts of the next rows stay in reach.
+  // Beside the list, over the map: the hearts of the next rows stay in reach. A
+  // phone has it at the bottom, and at the top while a name is typed (see the css).
   function place() {
-    if (!heart || !heart.isConnected) return;
-    var from = heart.getBoundingClientRect(), wide = panel.offsetWidth, high = panel.offsetHeight, left = from.right + 14, top = from.top - 6;
-    if (left + wide > global.innerWidth - 8) { left = Math.max(8, from.right - wide); top = from.bottom + 4; if (top + high > global.innerHeight - 8) top = from.top - high - 4; }
+    panel.toggleAttribute('data-phone', phone());
+    if (!heart || !heart.isConnected || phone()) return;
+    var from = heart.getBoundingClientRect(), wide = panel.offsetWidth, high = panel.offsetHeight, list = document.getElementById('sidebar').getBoundingClientRect(), left = Math.max(from.right, list.right) + 2, top = from.top - 40;
+    if (left + wide > global.innerWidth - 8) { left = Math.max(8, Math.min(from.left, global.innerWidth - wide - 8)); top = from.bottom + 4; if (top + high > global.innerHeight - 8) top = from.top - high - 4; }
     panel.style.left = Math.round(left) + 'px'; panel.style.top = Math.round(Math.max(8, Math.min(top, global.innerHeight - high - 8))) + 'px';
   }
   function open(button, item, keyboard) {
@@ -124,7 +126,7 @@
     heart = button; row = item; fresh = empty = false; clearTimeout(waiting); waiting = 0;
     // The rows stand a moment before the store of folders: the press is carried out when it is there.
     if (!global.JSV6ListStore) {
-      panel.hidden = false; naming(false); panel.querySelector('div').replaceChildren(); panel.setAttribute('data-wait', ''); say('찜 폴더를 불러오는 중입니다'); place();
+      panel.removeAttribute('data-brief'); panel.hidden = false; naming(false); panel.querySelector('div').replaceChildren(); panel.setAttribute('data-wait', ''); say('찜 폴더를 불러오는 중입니다'); place();
       heart.setAttribute('aria-expanded', 'true');
       waiting = setTimeout(function again() { if (row !== item) return; if (global.JSV6ListStore) open(button, item, keyboard); else waiting = setTimeout(again, 100); }, 100);
       return;
@@ -138,6 +140,8 @@
         words = fresh ? '‘' + folder.name + '’ 폴더에 찜했습니다' : '저장하지 못했습니다. 폴더를 다시 눌러 주세요.';
       }
     }
+    // A phone says it in one line first, so that the list under it stays in sight.
+    panel.toggleAttribute('data-brief', phone() && fresh);
     panel.hidden = false; naming(false); draw(); say(words); heart.setAttribute('aria-expanded', 'true');
     empty = !folders().length; if (empty) naming(true); else place();
     if (keyboard && !panel.hasAttribute('data-naming')) (panel.querySelector('[data-folder][aria-pressed="true"]') || panel.querySelector('[data-folder]')).focus({preventScroll: true});
@@ -161,8 +165,10 @@
     if (!row || event.key !== 'Escape' || event.isComposing) return;
     event.preventDefault(); event.stopImmediatePropagation(); close(true);
   }, true);
-  document.addEventListener('scroll', function(event) { if (row && !panel.contains(event.target) && event.target.contains && event.target.contains(heart)) close(); }, true);
-  global.addEventListener('resize', function() { close(); });
+  // The keyboard of a phone changes the window while a name is typed.
+  function typing() { return phone() && panel && panel.hasAttribute('data-naming'); }
+  document.addEventListener('scroll', function(event) { if (row && !typing() && !panel.contains(event.target) && event.target.contains && event.target.contains(heart)) close(); }, true);
+  global.addEventListener('resize', function() { if (!typing()) close(); });
   global.addEventListener('js-v6-list-store-change', function(event) { if (event.detail && event.detail.type === 'favorite') sync(); });
 
   global.JSFavoriteHeartV1 = {mark: mark, close: close};

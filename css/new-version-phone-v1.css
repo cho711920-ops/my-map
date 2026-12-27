@@ -89,10 +89,11 @@
   #list .price-main .price-label-full-v650 { display: none; }
   #list .price-main .price-label-short-v650 { display: inline; }
   #list .lease-actions-card-v283 .item-compact-head-v650 { margin-top: 0; padding-right: 0; }
-  /* The heart beside the price, the floor beside the facts below it. */
-  #list .lease-actions-card-v283[data-nv-floor]::after { top: 68px; }
-  #list .lease-actions-card-v283[data-nv-floor] .lease-facts-v280 { padding-right: 60px; }
-  #list .phone-card-favorite-v2 { top: 24px; right: 5px; }
+  /* The heart on the photo, the floor beside the price. */
+  #list .item > .nv-heart { top: 53px; left: 52px; width: 44px; height: 44px; > svg { width: 32px; height: 32px; padding: 6px; } }
+  #list .sale-photo-card-v356 > .nv-heart { left: 60px; }
+  #list .item[data-thumbnail-state-v159="empty"] .unified-thumb-v8.no-photo { padding-bottom: 34px; }
+  #list .lease-actions-card-v283[data-nv-floor]::after { top: 38px; }
   #list .lease-actions-card-v283 .item-action-row, #list .item-action-row { height: 42px; margin-top: 0; }
   #list .item-action-row button { height: 42px; }
   #list .item-action-row :is(.lease-state-button-v283, .unified-expand-btn-v8, .has-contacts) { height: 28px; }

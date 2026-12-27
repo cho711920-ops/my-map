@@ -153,7 +153,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     /* Room for the whole lot number beside the floor sign. */
     #list .item { padding-left: 14px; padding-right: 14px; }
     #list .item[data-nv-floor]::after { right: 14px; }
-    #list .item > .nv-heart { right: 7px; }
+    #list .item > .nv-heart { left: 62px; }
     #list .item-head-select-v650 { left: 14px; }
     #list .lease-address-line-v283, #list .item-room-badge { font-size: 13px; }
     #list .lease-address-line-v283 { gap: 4px; }
@@ -280,15 +280,15 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #list .item[data-nv-floor]::after { content: attr(data-nv-floor); position: absolute; top: 14px; right: 20px; left: auto; bottom: auto; width: auto; min-width: 38px; height: 26px; padding: 0 9px; box-sizing: border-box; border-radius: 7px; background: var(--nv-frame); color: var(--nv-sun); font: 800 14px/26px var(--js-app-font); letter-spacing: -.01em; text-align: center; white-space: nowrap; pointer-events: none; }
 #list .lease-actions-card-v283[data-nv-floor]::after { top: 41px; }
 #list .sale-photo-card-v356[data-nv-floor] .item-compact-head-v650 { padding-right: 104px; }
-/* A computer: the heart in the corner, the floor under it. Phones have their own heart. */
-#list .item > .nv-heart { position: absolute; z-index: 3; top: 6px; right: 13px; display: grid; place-items: center; width: 36px; height: 34px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--nv-go); box-shadow: none; cursor: pointer;
-  > svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
-  &:hover { background: var(--nv-pale); }
+/* The heart in the lower right corner of the photo, the same in every market.
+ * The photo is 90px high from 14px on; the disc is smaller than the place to press. */
+#list .item > .nv-heart { position: absolute; z-index: 3; top: 68px; left: 80px; display: grid; place-items: center; width: 36px; height: 36px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--nv-go); box-shadow: none; cursor: pointer;
+  > svg { box-sizing: border-box; width: 28px; height: 28px; padding: 5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(20 61 52 / .35); fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; overflow: visible; }
+  &:hover > svg { background: var(--nv-pale); }
   &[aria-pressed="true"] > svg { fill: currentColor; }
   &:focus-visible { outline: 3px solid var(--nv-sun); outline-offset: -2px; }
 }
-#list .item:not(.listing-sale-card-v1) .lease-address-line-v283 { padding-right: 32px; }
-.js-phone-app-v2 #list .item .lease-address-line-v283 { padding-right: 0; }
+#list .item .phone-card-favorite-v2 { display: none; }
 #nvFavorite { position: fixed; z-index: 9990; box-sizing: border-box; width: 248px; padding: 8px; border-radius: 14px; background: #fff; color: var(--nv-ink); box-shadow: 0 10px 30px rgb(20 61 52 / .32); font: 600 15px/1.35 var(--js-app-font);
   &[hidden] { display: none; }
   > p { margin: 4px 10px 8px; color: var(--nv-go); font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
@@ -302,6 +302,12 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   > footer > button { min-height: 36px; padding: 0 10px; border-radius: 9px; color: var(--nv-sub); font-size: 14px; &:hover { background: var(--nv-paper); color: var(--nv-ink); } }
   &[data-none] [data-fav="off"] { visibility: hidden; }
   > form { display: none; gap: 6px; padding: 6px 2px 2px; }
+  [data-fav="pick"] { display: none; }
+  &[data-brief] { > div, [data-fav="new"] { display: none; } [data-fav="pick"] { display: block; } > footer { margin-top: 0; padding-top: 2px; border-top: 0; } }
+  &[data-phone] { top: auto; right: 12px; bottom: calc(var(--jsm-nav-height, 64px) + 10px); left: 12px; width: auto; max-width: 440px; margin: 0 auto; }
+  &[data-phone] > p { font-size: 15px; }
+  &[data-phone] :is(footer > button, > div > button, input, form > button) { min-height: 44px; font-size: 16px; }
+  &[data-phone][data-naming] { top: calc(var(--jsm-header-height, 64px) + 8px); bottom: auto; }
   &:is([data-naming], [data-wait]) > footer { display: none; }
   &[data-naming] > form { display: flex; }
   input { flex: 1; min-width: 0; box-sizing: border-box; height: 40px; padding: 0 12px; border: 1.5px solid var(--nv-edge); border-radius: 10px; background: #fff; color: var(--nv-ink); font: 500 15px var(--js-app-font); &:focus { border-color: var(--nv-go); outline: 0; } }
@@ -404,7 +410,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   .land-facts-v93 > div:nth-child(-n + 2) > dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 #list .sale-photo-card-v356[data-nv-floor]::after { top: 10px; }
-:root:not(.js-phone-app-v2) #list .sale-photo-card-v356[data-nv-floor]::after { right: 47px; padding: 0 7px; font-size: 13px; }
+
 #list .sale-photo-card-v356[data-nv-floor] .item-compact-price-v650 { margin-top: 5px; }
 #list .item[data-nv-several] .item-action-row button { padding: 0 6px; }
 #list .item[data-nv-several] .item-action-row .lease-state-button-v283 { min-width: 0; padding: 0 8px; }
@@ -701,9 +707,9 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 /* No photo: told apart from a photo first, in the list and in the detail.
  * Only a listing known to have none; one still being looked up keeps the plain tile. */
 :root { --nv-nocam: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.500 5h5L16 7.500h3A2 2 0 0 1 21 9.500V17M18 19.500H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1.500M14.800 15.500a3.500 3.500 0 0 1-4.900-4.900M3 3l18 18'/%3E%3C/svg%3E"); }
-#list .item[data-thumbnail-state-v159="empty"] .unified-thumb-v8.no-photo { display: grid; place-items: center; padding: 0; border: 0; background: #eaf0eb;
-  > span { position: static; display: grid; justify-items: center; gap: 4px; width: auto; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--nv-sub); font: 500 13px/1.3 var(--js-app-font); white-space: nowrap; transform: none; }
-  > span::before { content: ""; opacity: .7; width: 28px; height: 28px; background: currentColor; -webkit-mask: var(--nv-nocam) center / contain no-repeat; mask: var(--nv-nocam) center / contain no-repeat; }
+#list .item[data-thumbnail-state-v159="empty"] .unified-thumb-v8.no-photo { display: grid; place-items: center; padding: 0 0 26px; border: 0; background: #eaf0eb;
+  > span { position: static; display: grid; justify-items: center; gap: 2px; width: auto; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--nv-sub); font: 500 13px/1.3 var(--js-app-font); white-space: nowrap; transform: none; }
+  > span::before { content: ""; opacity: .7; width: 24px; height: 24px; background: currentColor; -webkit-mask: var(--nv-nocam) center / contain no-repeat; mask: var(--nv-nocam) center / contain no-repeat; }
 }
 #unifiedDetailDrawerV8 [data-nv-nophoto] {
   .unified-detail-gallery-v8:not([hidden]) { display: block; aspect-ratio: auto; height: auto; min-height: 0; background: var(--nv-paper); }

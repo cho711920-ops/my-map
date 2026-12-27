@@ -1734,7 +1734,7 @@ test('ticked sales are for the actions above the list, nothing offers to compare
     await expect(page.locator('#sidebar').getByText('2건 선택').first()).toBeVisible();
     await expect(page.locator('#saleComparisonTrayV5')).toBeHidden();
     await info.attach('ticked-' + market, {body: await page.screenshot({path: info.outputPath('ticked-' + market + '.png')}), contentType: 'image/png'});
-    await cards(page).first().locator('.unified-thumb-v8').click({position: {x: 60, y: 60}});
+    await cards(page).first().locator('.unified-thumb-v8').click({position: {x: 60, y: 20}});
     const drawer = page.locator('#unifiedDetailDrawerV8');
     await expect(drawer).toBeVisible();
     await expect(drawer.getByRole('button', {name: '선택 매물 비교'})).toHaveCount(0);
@@ -1841,7 +1841,7 @@ test('the heart, the floor and the facts of a lease never lie on each other', as
       card.dataset.nvFloor = '지하1층'; card.querySelector('.price-premium').lastChild.textContent = ' 7,000'; card.querySelector('.price-fee').lastChild.textContent = ' 150';
       const box = node => { const one = node.getBoundingClientRect(); return {left: one.left, right: one.right, top: one.top, bottom: one.bottom}; }, frame = card.getBoundingClientRect(), style = getComputedStyle(card, '::after');
       const floor = {top: frame.top + parseFloat(style.top), right: frame.right - parseFloat(style.right)}; floor.bottom = floor.top + parseFloat(style.height); floor.left = floor.right - parseFloat(style.width);
-      const heart = box(card.querySelector('.phone-card-favorite-v2')), texts = [...card.querySelectorAll('.item-address-text, .price-main, .type-badge, .price-area, .price-fee, .price-premium')].filter(node => node.offsetWidth).map(node => [node.className, box(node)]);
+      const heart = box(card.querySelector('.nv-heart > svg')), texts = [...card.querySelectorAll('.item-address-text, .price-main, .type-badge, .price-area, .price-fee, .price-premium')].filter(node => node.offsetWidth).map(node => [node.className, box(node)]);
       // They may touch (the heart ends where the floor begins); half a pixel is only rounding.
       const hit = (one, two) => one.left < two.right - .5 && one.right > two.left + .5 && one.top < two.bottom - .5 && one.bottom > two.top + .5;
       return {signs: hit(heart, floor), under: texts.filter(([, one]) => hit(one, floor) || hit(one, heart)).map(([name]) => name), row: floor.bottom <= card.querySelector('.item-action-row').getBoundingClientRect().top + 1};
@@ -1878,7 +1878,8 @@ const toMarket = async (page, info, market) => {
 
 test('one press of the heart keeps a listing, and the window beside it changes the folder', async ({page}, info) => {
   const errors = await open(page, info);
-  if (isPhone(info)) { await expect(page.locator('.nv-heart')).toHaveCount(0); return; }
+  // One heart on a card, also where a phone had another one.
+  await expect(page.locator('#list .phone-card-favorite-v2:visible')).toHaveCount(0);
   const heart = n => page.locator('#list .item > .nv-heart').nth(n), panel = page.locator('#nvFavorite');
   const ids = await cards(page).evaluateAll(nodes => nodes.slice(0, 2).map(node => 'property:' + node.dataset.propertyId));
   const kept = () => page.evaluate(() => JSV6ListStore.load('favorite').map(folder => [folder.name, folder.itemKeys]));
@@ -1896,6 +1897,7 @@ test('one press of the heart keeps a listing, and the window beside it changes t
   await expect(page.locator('#unifiedDetailDrawerV8.open')).toHaveCount(0);
   expect((await kept())[0][1].slice().sort()).toEqual(ids.slice().sort());
   // Just kept: another folder takes it over. The same name twice is refused.
+  if (isPhone(info)) { await expect(panel.locator('[data-folder]').first()).toBeHidden(); await panel.locator('[data-fav=pick]').click(); }
   await panel.locator('[data-fav=new]').click(); await panel.locator('input').fill('카페 손님'); await page.keyboard.press('Enter');
   await expect(panel.locator('p')).toHaveText('같은 이름의 폴더가 있습니다');
   await panel.locator('input').fill('공장 자리'); await page.keyboard.press('Enter');
@@ -1909,14 +1911,13 @@ test('one press of the heart keeps a listing, and the window beside it changes t
   await panel.locator('[data-fav=off]').click();
   await expect(panel).toBeHidden(); await expect(heart(0)).toHaveAttribute('aria-pressed', 'false');
   expect(await kept()).toEqual([['카페 손님', []], ['공장 자리', [ids[1]]]]);
-  await page.reload(); await expect(badge(page)).toHaveAttribute('data-pending', 'false');
+  await page.reload(); await expect(badge(page)).toHaveAttribute('data-pending', 'false'); await showList(page, info);
   await expect(page.locator('#list .item[data-property-id="' + ids[1].slice(9) + '"] > .nv-heart')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#list .item[data-property-id="' + ids[0].slice(9) + '"] > .nv-heart')).toHaveAttribute('aria-pressed', 'false');
   expect(errors).toEqual([]);
 });
 
 test('a heart that could not be saved stays empty and says so', async ({page}, info) => {
-  test.skip(isPhone(info), 'phones have their own heart');
   await open(page, info);
   const heart = page.locator('#list .item > .nv-heart').first(), panel = page.locator('#nvFavorite');
   await page.waitForFunction(() => window.JSV6ListStore);
@@ -1927,7 +1928,6 @@ test('a heart that could not be saved stays empty and says so', async ({page}, i
 });
 
 test('a heart pressed before the folders are there is kept as soon as they are', async ({page}, info) => {
-  test.skip(isPhone(info), 'phones have their own heart');
   await open(page, info);
   const heart = page.locator('#list .item > .nv-heart').first(), panel = page.locator('#nvFavorite'), folder = {id: 'fav_a', name: '손님', itemKeys: [], createdAt: '2026-01-01', updatedAt: '2026-01-01'};
   await page.waitForFunction(() => window.JSV6ListStore);
@@ -1943,19 +1943,19 @@ test('a heart pressed before the folders are there is kept as soon as they are',
   await panel.locator('[data-folder]').click(); await expect(heart).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('the heart on a computer covers no text in any market, wide or narrow', async ({page}, info) => {
-  test.skip(isPhone(info), 'phones have their own heart');
-  for (const width of [1400, 1000]) {
+test('the heart sits in the lower right corner of the photo in every market and covers no text', async ({page}, info) => {
+  for (const width of isPhone(info) ? [360, 390, 673] : [1400, 1000]) {
     await page.setViewportSize({width, height: 860});
     await open(page, info);
     for (const market of ['lease', 'building_sale', 'land_sale']) {
       await toMarket(page, info, market);
       const read = () => page.locator('#list .item').evaluateAll(all => all.slice(0, 10).flatMap(card => {
         const heart = card.querySelector(':scope > .nv-heart'); if (!heart) return ['no heart'];
-        const frame = card.getBoundingClientRect(), sign = heart.querySelector('svg').getBoundingClientRect(), style = getComputedStyle(card, '::after'), out = [];
+        const frame = card.getBoundingClientRect(), sign = heart.querySelector('svg').getBoundingClientRect(), style = getComputedStyle(card, '::after'), out = [], photo = card.querySelector('.unified-thumb-v8').getBoundingClientRect();
+        const inset = [photo.right - sign.right, photo.bottom - sign.bottom]; if (inset.some(one => one < 0 || one > 8)) out.push('not in the corner ' + inset);
         const hit = (one, two) => one.left < two.right - .5 && one.right > two.left + .5 && one.top < two.bottom - .5 && one.bottom > two.top + .5;
         if (card.dataset.nvFloor) { const right = frame.right - parseFloat(style.right), top = frame.top + parseFloat(style.top); if (hit(sign, {right, left: right - parseFloat(style.width), top, bottom: top + parseFloat(style.height)})) out.push('floor'); }
-        card.querySelectorAll('.item-address-text, .item-building-name, .price-main, .sale-headline-v356 > *, .price-area, .nv-lift').forEach(node => { if (node.offsetWidth && hit(node.getBoundingClientRect(), sign)) out.push(node.className); });
+        card.querySelectorAll('.item-address-text, .item-building-name, .price-main, .sale-headline-v356 > *, .price-area, .nv-lift, .action-select-check, .item-action-row').forEach(node => { if (node.offsetWidth && hit(node.getBoundingClientRect(), sign)) out.push(node.className); });
         return out;
       }));
       await expect.poll(read, {message: width + ' ' + market}).toEqual([]);
