@@ -506,6 +506,12 @@
   }
   function part(tag, name, html) { var node = document.createElement(tag); node.className = name; node.innerHTML = html || ''; return node; }
   function plainText(value) { return String(value).replace(/[&<>"']/g, function(char) { return '&#' + char.charCodeAt(0) + ';'; }); }
+  // "A, B와 C가": the names with the endings that their last letters ask for.
+  function untold(names) {
+    function closed(name) { return (name.charCodeAt(name.length - 1) - 44032) % 28 > 0; }
+    var last = names[names.length - 1], first = names.slice(0, -1);
+    return (first.length ? first.join(', ') + (closed(first[first.length - 1]) ? '과 ' : '와 ') : '') + last + (closed(last) ? '이' : '가');
+  }
   function rounded(value) { return Number(value).toLocaleString('ko-KR', {maximumFractionDigits: 1}); }
   // The detail of land in the order of a building's: photo, price, facts,
   // description, tools, official records. The original parts keep working.
@@ -529,7 +535,7 @@
       ['도로접면', plainText(known('roadAccess'))], ['토지 형상', plainText(known('parcelShape'))], ['현재 이용', plainText(known('currentUse'))], ['추천 용도', plainText(known('recommendedUse'))]];
     var missing = rows.slice(0, 5).filter(function(row) { return !row[1]; }).map(function(row) { return row[0]; });
     var section = part('section', 'nv-land-facts', '<header><h3>토지 정보</h3></header><dl>' + rows.filter(function(row) { return row[1]; }).map(function(row) { return '<div><dt>' + row[0] + '</dt><dd>' + row[1] + '</dd></div>'; }).join('') + '</dl>' +
-      (missing.length ? '<p class="nv-land-missing">광고에 없음: ' + missing.join(', ') + (missing.indexOf('도로접면') >= 0 ? '. <b>길에 닿은 땅인지 확인하세요.</b>' : '') + '</p>' : '') + '<p class="nv-land-official" role="status" hidden></p>');
+      (missing.length ? '<p class="nv-land-missing">' + (missing.indexOf('도로접면') >= 0 ? '<b>도로에 닿은 땅인지 꼭 확인하세요.</b> ' : '') + '광고에 ' + untold(missing.map(function(name) { return {'도로접면': '도로', '토지 형상': '땅 모양'}[name] || name; })) + ' 적혀 있지 않습니다.</p>' : '') + '<p class="nv-land-official" role="status" hidden></p>');
     var units = primary.querySelector('.sale-unit-switch-v9');
     if (units) section.querySelector('header').append(units);
     primary.append(section);

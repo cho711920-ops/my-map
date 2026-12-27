@@ -1,5 +1,6 @@
 /* The windows of /new that manage the listings: what was changed, which
- * advertisement is which listing, and who may come in. The app writes its own
+ * advertisement is which listing, who may come in, what the collectors brought
+ * and the window for a new listing. The app writes its own
  * words and decides as before; this file only notes plain ones (data-word),
  * which the css shows in their place. */
 (function(global) {
@@ -132,18 +133,120 @@
     });
   }
 
-  function start() {
-    var body = document.querySelector('.operations-center-dialog'); if (!body || !byId('operationsReviewsPanel')) return false;
+  // ---- What the collectors brought ----
+  var CELLS = {'목록 확인': '살펴본 광고', '신규광고': '새 광고', '신규통합매물': '새 매물', '통합·갱신': '합치거나 바뀐 것', '변경·통합': '합치거나 바뀐 것', '검증': '골라야 할 것', '원본광고 미노출': '내려간 광고', '광고 재등장': '다시 올라온 광고', '중복': '겹친 광고', '기존 동일': '그대로인 광고',
+    '주소 보류': '주소를 못 찾은 광고', '조회·저장 실패': '실패한 것', '필수정보 제외': '정보가 모자란 것', '출처·범위': '어디서', '판정 상태': '결과', '완료시각': '끝난 시각', '범위': '구역', '완전': '다 봤는지', '발견': '살펴본 광고'};
+  var HEADS = {'통합·갱신': '바뀐 매물', '변경·통합': '바뀐 매물', '기존 동일': '그대로', '주소 보류': '주소 못 찾음'};
+  var RESULTS = {'미기록': '기록 없음', 'Y': '예', 'N': '아니오', '종료 판정 보류': '내려간 광고 확인 전', '동일 범위 비교 완료': '내려간 광고까지 확인', '비교 기준 저장': '비교 기준을 새로 잡음', '목록 확인 완료': '다 살펴봄', '완전수집 완료': '다 살펴봄', '수집 종료 · 부분결과 확인': '일부만 살펴봄'};
+  function clock(text) {
+    var found = /(\d{4})\.(\d+)\.(\d+)\.? (\d+):(\d+)/.exec(text); if (!found) return null;
+    var hour = Number(found[4]), minute = Number(found[5]), today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10) === [found[1], found[2], found[3]].join('-');
+    return {at: Date.parse(found[1] + '-' + found[2].padStart(2, '0') + '-' + found[3].padStart(2, '0') + 'T' + found[4].padStart(2, '0') + ':' + found[5] + ':00+09:00'), time: found[4] + ':' + found[5], said: (today ? '오늘 ' : Number(found[2]) + '월 ' + Number(found[3]) + '일 ') + (hour < 6 ? '새벽' : hour < 12 ? '오전' : hour < 18 ? '오후' : '저녁') + ' ' + (hour % 12 || 12) + '시' + (minute ? ' ' + minute + '분' : '')};
+  }
+  // The line of the last run, told as a few numbers. Nothing is told that the line does not say.
+  function run(card, bar) {
+    var told = card && card.querySelector('p'), status = card && card.querySelector('header span'), line = told ? told.textContent : '', from = clock((/시작 ([\d.: ]+)/.exec(line) || [])[1] || '');
+    var head = bar.querySelector('strong'), under = bar.querySelector('span'); word(under, '');
+    if (!status || !from) { word(head, /에 시작한 수집이 없습니다/.test(line) ? '이 날 시작한 수집이 없습니다' : '매일 하는 수집'); return; }
+    function count(name) { var found = new RegExp(name + ' ([\\d,]+|미기록)').exec(line); return found ? found[1] : ''; }
+    var end = clock((/서버 완료 ([\d.: ]+)/.exec(line) || [])[1] || ''), last = clock((/마지막 수신 ([\d.: ]+)/.exec(line) || [])[1] || ''), going = status.textContent.trim();
+    word(head, from.said + (/10분 경과/.test(going) ? ' 수집이 멈춘 것 같습니다' : going === '실행 중' ? ' 수집을 하고 있습니다' : ' 수집이 끝났습니다'));
+    word(under, from.time + ' 시작' + (end ? ', ' + end.time + ' 끝' : last ? ', 마지막 소식 ' + last.time : ''));
+    card.setAttribute('data-nv-run', ''); word(card.querySelector('summary'), '구역마다 보기');
+    if (card.querySelector('.nv-run')) return;
+    var box = document.createElement('div'); box.className = 'nv-run';
+    [['이번 실행 신규광고', '새 광고', '건', true], ['신규통합매물', '새 매물', '건', true], ['정상', '잘 끝난 구역', '곳', true], ['주소보류', '주소를 못 찾은 구역', '곳'], ['부분', '일부만 된 구역', '곳'], ['실패', '실패한 구역', '곳']].forEach(function(one) {
+      var value = count(one[0]); if (!value || value === '0' && !one[3]) return;
+      var part = document.createElement('span'); part.dataset.name = one[1]; part.dataset.value = value === '미기록' ? '기록 없음' : value + one[2]; box.append(part);
+    });
+    // The next start is told when it is known, a warning always.
+    var next = clock((/확장 다음 실행 ([\d.: ]+)/.exec(line) || [])[1] || ''), warned = (/⚠[^.]*\.[^.]*\./.exec(line) || [''])[0], old = /하루 이상 지났습니다/.test(line) ? '컴퓨터의 수집 예약을 확인한 지 하루가 넘었습니다' : '';
+    next = [next && next.at > Date.now() ? '다음 수집: ' + next.said : '', warned, old].filter(Boolean).join('\n'); if (next) box.dataset.next = next;
+    told.after(box);
+  }
+  function collections() {
+    var panel = byId('operationsCollectionsPanel'), bar = panel && panel.querySelector('.collection-overview > .collection-toolbar'); if (!bar) return;
+    word(bar.querySelector('button'), '수집기 설치');
+    var cards = panel.querySelectorAll('.collection-overview > .edge-automation-card:not(.collection-address-holds)'); run(cards[cards.length - 1], bar);
+    panel.querySelectorAll('.collection-toolbar').forEach(function(one) {
+      var name = one.querySelector('strong'), more = one.querySelector('span'), numbers = /^전체 ([\d,]+)건 · 처리대기 ([\d,]+)건 · 오류 ([\d,]+)건 · 검증대기 ([\d,]+)건$/.exec(more.textContent);
+      if (name.textContent === '날짜·구별 수집 요약') { word(name, '날짜별로 보기'); word(more, ''); }
+      if (name.textContent === '수집원본 최신상태') { word(name, '지금까지 모은 광고'); if (numbers) word(more, '모두 ' + numbers[1] + '건 · 처리 기다리는 것 ' + numbers[2] + '건 · 오류 ' + numbers[3] + '건 · 골라야 할 것 ' + numbers[4] + '건'); }
+    });
+    panel.querySelectorAll('.collection-result-grid small, .collection-table th').forEach(function(one) { var name = one.tagName === 'TH' && HEADS[one.textContent] || CELLS[one.textContent]; if (name) word(one, name); });
+    var holds = panel.querySelector('.collection-address-holds'), more = holds && holds.querySelector(':scope > button'); if (holds) word(holds.querySelector('h3'), '주소를 못 찾은 당근 광고'); if (more) word(more, '목록 보기');
+    panel.querySelectorAll('.collection-result-grid b, .collection-table td, .collection-source-card header span').forEach(function(one) { if (RESULTS[one.textContent]) word(one, RESULTS[one.textContent]); });
+    panel.querySelectorAll('.collection-source-card > p').forEach(function(one) {
+      var lines = [].reduce.call(one.childNodes, function(all, node) { if (node.nodeName === 'BR') all.push(''); else all[all.length - 1] += node.textContent; return all; }, ['']);
+      word(one, lines.map(function(line) { return line.replace(/^최근 범위 1회 결과 · /, '').replace(/^완전수집 ([YN]).*$/, function(_, all) { return all === 'Y' ? '끝까지 살펴봤습니다' : '끝까지 보지 못했습니다'; }); }).join('\n'));
+    });
+  }
+
+  // ---- The frame of the center: its title is the page that is open ----
+  var SHORT = {Dashboard: '현황', Collections: '수집', Reviews: '검증', History: '이력', Users: '사용자'};
+  function frame() {
+    var title = byId('operationsCenterTitle'), menu = document.querySelector('.operations-center-tabs'), said = byId('operationsCenterMessage'); if (!title || !menu || !said) return false;
+    var buttons = menu.querySelectorAll('button'); buttons.forEach(function(one) { var name = SHORT[one.id.replace('operationsTab', '')]; if (name) one.dataset.word = name; });
+    function named() { var on = menu.querySelector('button.active'); word(title, on ? on.textContent.trim() : null); }
+    // "It is up to date" goes without saying; what went wrong or what was saved is still told.
+    function quiet() { said.toggleAttribute('data-nv-quiet', /최신 상태로 (불러왔|연결되었)습니다\.?$|^사용자 권한을 확인했습니다\.?$/.test(said.textContent.trim())); }
+    new MutationObserver(named).observe(menu, {subtree: true, attributes: true, attributeFilter: ['class']}); new MutationObserver(quiet).observe(said, {childList: true, characterData: true, subtree: true}); named(); quiet(); return true;
+  }
+
+  // ---- Going back to what it was ----
+  function restoring(dialog) {
+    var title = dialog.querySelector('h3'), again = /^계약완료 해제 · /.test(title.textContent), lead = dialog.querySelector('p'), note = dialog.querySelector('[data-result]'), changed = false;
+    word(title, again ? '계약완료를 해제할까요?' : '이전으로 되돌릴까요?'); if (!again) word(dialog.querySelector('[data-apply]'), '되돌리기');
+    if (!again) word(lead, title.textContent.replace(/^복구 항목 선택 · /, '') + ' · 지금 값도 기록에 남습니다');
+    dialog.querySelectorAll('tbody tr').forEach(function(row) {
+      var head = row.querySelector('th'), name = head.firstChild ? head.firstChild.textContent : '', small = head.querySelector('small'), long = false;
+      head.dataset.name = name.replace(/\((만원|㎡|%)\)$/, ''); if (small && /^이후/.test(small.textContent)) { changed = true; word(small, '그 뒤에 또 바뀜'); }
+      row.querySelectorAll('pre').forEach(function(one) {
+        var value = said(name, one.textContent), people = null;
+        if (/^\[/.test(one.textContent)) try { people = JSON.parse(one.textContent); } catch (_) { /* told as it is */ }
+        if (Array.isArray(people)) value = people.map(function(each) { return [each && each.role, each && each.phone].filter(Boolean).join(' '); }).filter(Boolean).join('\n') || '없음';
+        word(one, value); if ((value || one.textContent).length > 40) long = true; one.toggleAttribute('data-nv-none', one.textContent === '없음');
+      });
+      row.toggleAttribute('data-nv-long', long);
+    });
+    function tell() { word(note, note.textContent === '이후 다시 변경된 항목은 자동 선택하지 않습니다.' ? changed ? '그 뒤에 또 바뀐 칸은 직접 골라야 되돌립니다' : '' : null); }
+    new MutationObserver(tell).observe(note, {childList: true, characterData: true, subtree: true}); tell();
+  }
+  new MutationObserver(function(seen) { seen.forEach(function(one) { one.addedNodes.forEach(function(node) { if (node.id === 'listingHistoryRestoreDialogV1') restoring(node); else if (node.nodeType === 1 && node.matches('dialog.bc-dialog')) promising(node); }); }); }).observe(document.body, {childList: true});
+
+  // ---- A new listing: fields under headings, with their units ----
+  function adding() {
+    var grid = document.querySelector('#quickAddModal .quick-add-grid'), raw = byId('qaRaw'), first = document.querySelector('#quickAddModal .parse-btn'); if (!grid || !raw || !first) return false;
+    function box(id) { return byId(id).closest('#quickAddModal .quick-add-box > .quick-add-grid > div'); }
+    function head(before, text) { var one = document.createElement('div'); one.className = 'nv-group'; one.dataset.word = text; before.before(one); }
+    box('qaArea').before(box('qaType')); box('qaRaw').after(byId('qaSaleFieldsV1'));
+    head(box('qaSource'), '기본'); head(box('qaDeposit'), '금액'); head(box('qaType'), '면적 · 상태'); head(box('qaLandlordPhone'), '연락처 · 메모');
+    [['qaDeposit', '만원'], ['qaRent', '만원'], ['qaFee', '만원'], ['qaPremium', '만원'], ['qaArea', '평']].forEach(function(one) { byId(one[0]).parentElement.querySelector('label').dataset.unit = one[1]; });
+    word(box('qaRaw').querySelector('label'), '광고 글을 붙여넣고 내용 읽기를 누르면 아래 칸이 채워집니다'); word(box('qaTradeMode').querySelector('label'), '거래');
+    byId('qaState').options[0].label = '계약가능';
+    var read = document.createElement('button'); read.type = 'button'; read.className = 'nv-add-read'; read.setAttribute('aria-label', '내용 읽기'); read.addEventListener('click', function() { first.click(); }); raw.after(read);
+    return true;
+  }
+
+  // ---- What the calculation of a new building will tell ----
+  function promising(dialog) {
+    var result = dialog.querySelector('.bc-result'); if (!result) return;
+    function tell() { result.querySelectorAll('.bc-empty').forEach(function(one) { one.toggleAttribute('data-nv-first', /^토지면적을 입력해 주세요/.test(one.textContent)); }); }
+    new MutationObserver(tell).observe(result, {childList: true}); tell();
+  }
+
+  function start() {    var body = document.querySelector('.operations-center-dialog'); if (!body || !byId('operationsReviewsPanel')) return false;
     // Each panel is written anew as a whole; attributes set here are not watched.
     new MutationObserver(function(seen) {
       var touched = new Set(seen.map(function(one) { var panel = one.target.closest && one.target.closest('.operations-panel'); return panel && panel.id; }));
       if (touched.has('operationsHistoryPanel')) { if (byId('operationsHistoryPanel').querySelector('article')) learn(); history(); }
       if (touched.has('operationsReviewsPanel')) reviews();
+      if (touched.has('operationsCollectionsPanel')) collections();
       if (seen.some(function(one) { return one.target.id === 'operationsUsersPanel'; })) users();
     }).observe(body, {childList: true, subtree: true});
-    history(); reviews(); users(); return true;
+    history(); reviews(); users(); collections(); return true;
   }
-  [keepRecords, start].forEach(function(one) { (function again(tried) { if (!one() && tried < 150) global.setTimeout(function() { again(tried + 1); }, 100); })(0); });
+  [keepRecords, start, frame, adding].forEach(function(one) { (function again(tried) { if (!one() && tried < 150) global.setTimeout(function() { again(tried + 1); }, 100); })(0); });
 
   global.JSManageV1 = {differing: differing};
 })(window);

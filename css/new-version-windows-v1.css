@@ -66,7 +66,8 @@
 .quick-add-box { padding: 0 28px;
   .quick-add-title { position: sticky; z-index: 2; top: 0; margin: 0 -28px; padding: 20px 28px 14px; border-bottom: 1px solid var(--nv-line); background: #fff; color: var(--nv-ink); font-size: 0; }
   .quick-add-title::after { content: "매물 등록"; font-size: 20px; font-weight: 800; line-height: 1.4; }
-  .quick-add-desc { margin: 16px 0; padding: 0; border: 0; background: none; color: var(--nv-sub); font-size: 14px; line-height: 1.6; }
+  .quick-add-desc { display: none; }
+  .quick-add-grid { padding-top: 16px; }
   .quick-add-grid { gap: 14px 12px; }
   .quick-add-grid label { margin-bottom: 5px; color: var(--nv-sub); font-size: 13px; font-weight: 600; }
   .quick-add-grid :is(input, select, textarea) { padding: 0 12px; border: 1.5px solid var(--nv-edge); border-radius: 8px; background: #fff; color: var(--nv-ink); font-size: 16px; }
@@ -78,6 +79,10 @@
   .quick-add-preview[data-nv-wait] { font-size: 0; &::before { content: "글을 읽은 결과가 여기에 나옵니다."; font-size: 14px; color: var(--nv-sub); } }
   .quick-add-preview b[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 14px; } }
   :is(.nv-add-close, .nv-add-rest) { display: none; }
+  /* Fields under headings; reading the text beside the text itself. */
+  .nv-group { grid-column: 1 / -1; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--nv-line); color: var(--nv-ink); font-size: 16px; font-weight: 800; line-height: 1.3; &::before { content: attr(data-word); } }
+  .quick-add-grid label { font-size: 14px; &[data-unit]::after { content: " (" attr(data-unit) ")"; font-weight: 400; } &[data-word] { font-size: 0; } &[data-word]::after { content: attr(data-word); font-size: 14px; } }
+  .nv-add-read { display: none; }
   .quick-add-tip { margin: 0; padding: 0 0 20px; color: var(--nv-sub); font-size: 13px; line-height: 1.7; }
   .quick-add-actions { position: sticky; z-index: 2; bottom: 0; margin: 18px -28px 14px; padding: 14px 28px; border-top: 1px solid var(--nv-line); border-bottom: 1px solid var(--nv-line); background: #fff; gap: 8px;
     button { flex: none; width: auto; min-width: 0; height: 46px; padding: 0 20px; border: 1.5px solid var(--nv-edge); border-radius: 23px; background: #fff; color: var(--nv-ink); font-size: 15px; font-weight: 700; box-shadow: none; }
@@ -341,6 +346,35 @@
   .review-existing-badge { background: var(--nv-frame); color: #fff; }
   .review-existing-panel .review-compact-values span { background: var(--nv-paper); }
   .operations-center-tabs button::after { content: none; }
+  /* What the collectors brought: the last run in a few numbers, then a day, then everything. */
+  .operations-center-message[data-nv-quiet][data-nv-quiet] { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .operations-center-header h2[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 24px; } }
+  #operationsCollectionsPanel {
+    [data-word] { font-size: 0; }
+    [data-word]::after { content: attr(data-word); font-size: 14px; white-space: pre-line; }
+    [data-word=""] { display: none; }
+    .collection-toolbar { border: 0; border-radius: 12px; strong { color: var(--nv-ink); font-size: 18px; } strong[data-word] { font-size: 0; } strong::after { font-size: 18px; } span { color: var(--nv-sub); font-size: 14px; } span[data-word] { font-size: 0; } button { min-height: 40px; padding: 0 16px; font-size: 14px; } button[data-word] { font-size: 0; } }
+    .edge-automation-card { border: 0; border-radius: 12px; background: #fff; h3 { color: var(--nv-ink); font-size: 17px; } h3[data-word] { font-size: 0; &::after { font-size: 17px; } } p { color: var(--nv-sub); font-size: 14px; } header span { font-size: 13px; } }
+    .edge-automation-card.disconnected { display: none; }
+    .edge-automation-card[data-nv-run] { > :is(header, p) { display: none; } details { margin-top: 12px; } summary { color: var(--nv-go); font-weight: 700; cursor: pointer; } li { font-size: 14px; } }
+    .nv-run { display: flex; flex-wrap: wrap; gap: 8px 26px;
+      > span::before { content: attr(data-name); margin-right: 8px; color: var(--nv-sub); font-size: 15px; }
+      > span::after { content: attr(data-value); color: var(--nv-ink); font-size: 19px; font-weight: 800; }
+      > span[data-name="실패한 구역"]::after { color: #b3261e; }
+    }
+    .nv-run[data-next]::after { content: attr(data-next); flex: 0 0 100%; color: var(--nv-sub); font-size: 14px; }
+    .collection-day-summary { padding: 6px 12px 14px; border: 0; border-radius: 12px; .collection-toolbar { padding: 12px 6px; } }
+    .collection-filter-controls label { font-size: 14px; }
+    .collection-filter-controls :is(input, select) { min-height: 40px; font-size: 15px; }
+    .collection-result-grid { small { color: var(--nv-sub); } b { font-size: 21px; } b[data-word] { font-size: 0; } b::after { font-size: 15px; } }
+    .collection-coverage p { color: var(--nv-sub); font-size: 14px; }
+    .collection-table { font-size: 14px; :is(th, td)[data-word]::after { white-space: nowrap; } }
+    .collection-table-wrap { border-color: var(--nv-line); border-radius: 12px; }
+    .collection-source-card { border: 0; border-radius: 12px; h3 { color: var(--nv-ink); } > p { color: var(--nv-sub); font-size: 14px; } > p[data-word] { font-size: 0; } }
+    .collection-source-card .collection-result-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .collection-diagnostics, .collection-diagnostics p { font-size: 14px; }
+    :is(.operations-quality-box, .operations-retention-box) { border: 0; border-radius: 12px; p { font-size: 14px; } }
+  }
   /* Plain words stand where the app wrote its own (new-version-manage-v1.js). */
   :is(#operationsHistoryPanel, #operationsReviewsPanel, #operationsUsersPanel) [data-word] { font-size: 0; }
   :is(#operationsHistoryPanel, #operationsReviewsPanel, #operationsUsersPanel) [data-word]::after { content: attr(data-word); font-size: 15px; }
@@ -436,6 +470,14 @@
     .quick-add-box { width: min(980px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); }
     .lease-popup-v283 { width: 340px; }
     .bc-dialog { width: min(960px, calc(100vw - 48px)); }
+    /* On a computer the text is read by a button beside it, and the window closes at the top. */
+    .quick-add-box { .quick-add-actions :is(.parse-btn, .close-quick-btn) { display: none; }
+      .nv-add-close { display: grid; place-items: center; position: absolute; top: 10px; right: 16px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--nv-paper); color: var(--nv-ink); cursor: pointer; &::before { content: "×"; font: 400 26px/1 Arial, sans-serif; } }
+      #qaRaw { display: inline-block; width: calc(100% - 122px); height: 76px; min-height: 76px; vertical-align: top; }
+      .nv-add-read { display: inline-block; width: 112px; height: 76px; margin-left: 10px; padding: 0; border: 0; border-radius: 10px; background: var(--nv-go); color: #fff; font-size: 0; vertical-align: top; cursor: pointer; &::after { content: "내용 읽기"; font-size: 16px; font-weight: 800; } }
+      .quick-add-actions { .reset-quick-btn { order: -1; margin-right: auto; } .auto-save-btn { min-width: 150px; } }
+    }
+    .bc-dialog .bc-empty[data-nv-first] { font-size: 0; &::before { content: "주소를 넣고 조회하면 나옵니다"; color: var(--nv-ink); font-size: 18px; font-weight: 800; } &::after { content: "지을 수 있는 층수\A 건축면적과 지상 연면적\A 필요한 주차 대수\A 건폐율과 용적률"; display: block; margin-top: 12px; background: repeating-linear-gradient(var(--nv-line) 0 1px, transparent 1px 44px); color: var(--nv-ink); font-size: 16px; line-height: 44px; white-space: pre-line; } }
 
     /* Work on the left, the answer stays in view on the right. */
     .sale-workbench-dialog[data-sale-review] { width: min(1180px, calc(100vw - 48px)); }
@@ -448,7 +490,7 @@
     /* The menu stands at the left, like the main screen. */
     .operations-center-dialog { display: grid; grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr);
       > * { grid-column: 2; }
-      > .operations-center-header { grid-row: 1; padding: 20px 20px 2px 28px; }
+      > .operations-center-header { grid-row: 1; padding: 20px 20px 12px 28px; }
       > .operations-center-message { grid-row: 2; padding: 0 28px 12px; }
       > .operations-panel { grid-row: 3; padding: 4px 28px 28px; }
       > .operations-center-tabs { grid-column: 1; grid-row: 1 / -1; flex-direction: column; gap: 4px; padding: 24px 12px; background: var(--nv-frame);
@@ -493,6 +535,8 @@
       button.active { background: var(--nv-go); color: #fff; font-weight: 700; }
       #operationsTabDashboard.active ~ button.active { background: #fff; color: var(--nv-ink); font-weight: 600; }
     }
+    /* All five pages in one line, by a short name. */
+    > .operations-center-tabs { gap: 4px; overflow: visible; button { flex: 1 1 0; min-width: 0; padding: 0; text-align: center; } button[data-word] { font-size: 0; &::before { content: none; } &::after { content: attr(data-word); font-size: 15px; } } }
     > .operations-panel { padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); }
     /* The words come first on a phone, the buttons after them. */
     #operationsReviewsPanel .review-toolbar { gap: 10px; .review-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; button { flex: 1 1 auto; } } }
@@ -501,7 +545,7 @@
     :is(.operations-user-list-v1, .operations-local-user-list-v1) article:not([data-nv-changed]) > button { display: none; }
   }
   .collection-overview { grid-template-columns: minmax(0, 1fr); > * { min-width: 0; }
-    .collection-toolbar { flex-wrap: wrap; > * { min-width: 0; flex: 1 1 auto; } }
+    .collection-toolbar { flex-wrap: wrap; > * { min-width: 0; flex: 1 1 auto; } > :last-child:not(:first-child) { flex-grow: 0; } }
     .collection-filter-controls { flex-wrap: wrap; }
     .collection-result-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .collection-day-summary { overflow-x: auto; }
@@ -518,9 +562,31 @@
 .history-restore-dialog-v1 > form > *, .history-restore-dialog-v1 > :not(header, form) { margin-left: 20px; margin-right: 20px; }
 .history-restore-dialog-v1 table { width: 100%; min-width: 0; table-layout: auto; }
 .history-restore-dialog-v1 :is(th, td) { width: auto; min-width: 0; }
-.history-restore-dialog-v1 pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.history-restore-dialog-v1 pre { max-width: none; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 .history-restore-dialog-v1 [data-apply] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
-.js-phone-app-v2 .history-restore-dialog-v1 :is(th, td) { padding: 10px 6px; font-size: 13px; }
+/* Going back to what it was: "now → then" in one line. */
+.history-restore-dialog-v1 {
+  > header h3[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 19px; } }
+  > header [data-close] { width: 44px; height: 44px; font-size: 24px; font-weight: 400; }
+  > p { margin-top: 16px; color: var(--nv-sub); font-size: 15px; }
+  > p[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 15px; } }
+  > p[data-word=""] { display: none; }
+  .sale-compare-scroll { border: 0; }
+  :is(table, tbody) { display: block; }
+  thead { display: none; }
+  tbody tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; padding: 14px 16px; border-radius: 12px; background: var(--nv-paper); }
+  tbody :is(th, td) { display: block; padding: 0; border: 0; background: none; }
+  tbody th { font-size: 0; &::before { content: attr(data-name); color: var(--nv-ink); font-size: 16px; font-weight: 600; } small { display: inline; margin-left: 8px; color: var(--nv-sub); font-size: 13px; } small[data-word] { font-size: 0; &::after { content: attr(data-word); color: #b3261e; font-size: 13px; } } }
+  td input { width: 20px; height: 20px; margin: 0; vertical-align: middle; accent-color: var(--nv-go); }
+  td pre { color: var(--nv-sub); font-size: 16px; text-decoration: line-through; }
+  td pre[data-nv-none] { text-decoration: none; }
+  td:last-child { &::before { content: "→"; margin-right: 12px; color: var(--nv-sub); font-size: 16px; } pre { display: inline; color: var(--nv-go); font-size: 19px; font-weight: 800; text-decoration: none; } }
+  td pre[data-word], td:last-child pre[data-word] { font-size: 0; text-decoration: none; line-height: 0; white-space: normal; &::after { content: attr(data-word); font-size: 16px; line-height: 1.5; white-space: pre-line; overflow-wrap: break-word; text-decoration: line-through; } }
+  td:last-child pre[data-word]::after { font-size: 19px; text-decoration: none; }
+  /* A long memo under its own name, without a line through it. */
+  tr[data-nv-long] { td + th ~ td { flex: 0 0 100%; } td pre:not([data-word]), td pre[data-word]::after { font-size: 15px; text-decoration: none; } td:last-child::before { content: "↓"; display: block; } }
+  > footer { padding-bottom: 20px; button { min-height: 46px; padding: 0 24px; border-radius: 23px; font-size: 16px; } button[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 16px; } } }
+}
 
 /* Someone else saved first: choose which of your entries to keep. */
 #propertyEditConflictV1 { margin: 8px 0 0; padding: 16px; border-radius: 12px; background: var(--nv-sunwash); color: var(--nv-ink); font-size: 14px; line-height: 1.6;

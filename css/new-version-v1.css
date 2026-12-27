@@ -455,6 +455,8 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   .item-compact-main-v650 > .item-compact-head-v650 { order: -3; }
   .item-compact-main-v650 > .item-compact-price-v650 { order: -2; }
   .item-compact-main-v650 > .sale-list-metrics-v16 { order: -1; }
+  .land-facts-v93 dd { color: var(--nv-sub); font-weight: 500; }
+  .sale-headline-v356:not(.unavailable) { > span { font-size: 0; &::after { content: "평당"; font-size: 12px; } } > b::after { content: "원"; } }
   .land-facts-v93 > div:nth-child(-n + 2) > dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 #list .sale-photo-card-v356[data-nv-floor]::after { top: 10px; }

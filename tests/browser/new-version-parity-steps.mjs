@@ -67,7 +67,7 @@ const steps = {
   'register a listing': async t => {
     await t.call('openQuickAddModal'); await t.page.locator('#qaRaw').fill('대전 서구 용문동 272-14 1층 상가 보증금 2000 월세 110 관리비 5 권리금 1000 30평 010-0000-0000');
     await t.call('parseQuickAddText'); await t.page.waitForTimeout(500);
-    const values = await t.page.locator('.quick-add-grid :is(input:not(#qaRegDate), select, textarea)').evaluateAll(nodes => nodes.map(node => node.id + '=' + node.value)), preview = await t.text('#quickAddPreview');
+    const values = await t.page.locator('.quick-add-grid :is(input:not(#qaRegDate), select, textarea)').evaluateAll(nodes => nodes.map(node => node.id + '=' + node.value).sort()), preview = await t.text('#quickAddPreview');
     await t.call('saveQuickAddToSheet'); await t.page.waitForTimeout(1500);
     const asked = t.page.locator('dialog[open], [class*="confirm"]:visible').last(), question = await asked.count() ? plain(await asked.evaluate(node => node.textContent)) : '';
     if (question) await asked.locator('button').last().evaluate(node => node.click());
