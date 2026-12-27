@@ -67,11 +67,25 @@
       (data.users || []).forEach(function(one) { if (one.email && one.displayName) names.set(String(one.email).toLowerCase(), one.displayName); }); history();
     }).catch(function() { names = null; });
   }
+  // "It is up to date" goes without saying, and so does an error of the
+  // collectors once their numbers did come. What went wrong last or what was
+  // saved is still told.
+  var failed = '', over = false;
+  function quiet() {
+    var said = byId('operationsCenterMessage'), text = said && said.textContent.trim(); if (!said) return;
+    said.toggleAttribute('data-nv-quiet', /최신 상태로 (불러왔|연결되었)습니다\.?$|^사용자 권한을 확인했습니다\.?$/.test(text) || over && !!failed && text === failed.trim());
+  }
   // The window shows the first 67 letters of a value; the whole one is in the answer.
   function keepRecords() {
     var access = global.JSDataAccessV6; if (!access) return false;
     global.JSDataAccessV6 = Object.freeze(Object.assign({}, access, {read: function(action, params) {
       var asked = access.read.apply(access, arguments);
+      asked.then(function() { if (action === 'collectionStatus') { over = true; quiet(); } }, function(error) {
+        var told = String(error && error.message || '');
+        // Another page that failed with the same words is told as well.
+        if (action === 'collectionStatus') { failed = told; over = false; } else if (told === failed) failed = '';
+        quiet();
+      });
       return action !== 'listingHistory' || params && params.memoOnly ? asked : asked.then(function(data) { (data && data.items || []).forEach(function(one) { records.set(Number(one.id), one); }); return data; });
     }}));
     return true;
@@ -165,7 +179,8 @@
     told.after(box);
   }
   function collections() {
-    var panel = byId('operationsCollectionsPanel'), bar = panel && panel.querySelector('.collection-overview > .collection-toolbar'); if (!bar) return;
+    var panel = byId('operationsCollectionsPanel'); if (panel) kept(panel);
+    var bar = panel && panel.querySelector('.collection-overview > .collection-toolbar'); if (!bar) return;
     word(bar.querySelector('button'), '수집기 설치');
     var cards = panel.querySelectorAll('.collection-overview > .edge-automation-card:not(.collection-address-holds)'); run(cards[cards.length - 1], bar);
     panel.querySelectorAll('.collection-toolbar').forEach(function(one) {
@@ -182,14 +197,51 @@
     });
   }
 
+  // ---- Listings kept off the map until somebody looked, and old records cleared away ----
+  var STATES = {open: '확인할 것', resolved: '다시 보이게 한 것', dismissed: '확인에서 뺀 것', all: '전체'};
+  var REASONS = {'원본 연결 없는 월세 0원 매물': '광고와 연결이 끊긴 월세 0원 매물입니다', '매매 원본이 임대로 분류됨': '매매 광고인데 임대로 들어왔습니다', '당근 원본과 임대조건 불일치': '당근 광고와 보증금·월세가 다릅니다',
+    '당근 월세 0원 거래근거 부족': '당근 광고에서 월세가 0원으로 들어왔습니다', '당근 정확한 지번 미제공 · 주소 확인 보류': '당근 광고에 정확한 지번이 없습니다', '주소 검색 불가 · 원본 주소 확인 보류': '광고에 적힌 주소를 찾지 못했습니다', '공실박스 원본과 임대조건 불일치': '공실박스 광고와 보증금·월세가 다릅니다',
+    '공실박스 매매 원본이 임대로 분류됨': '공실박스 매매 광고인데 임대로 들어왔습니다', '원본에서 확인된 정상 전세': '광고에서 전세로 확인된 매물입니다', '공실박스 월세 0원 거래근거 부족': '공실박스 광고에서 월세가 0원으로 들어왔습니다', '월세 0원 거래유형 확인 필요': '월세가 0원입니다. 전세인지 확인해야 합니다', '추가 검수 필요': '한 번 더 확인해야 합니다'};
+  var NOTES = {'정확한 원본 주소 확인과 좌표 보정을 먼저 완료해야 합니다. 주소 확인 전에는 공개 보류를 해제하지 않습니다.': '정확한 주소를 먼저 찾아야 합니다. 그 전에는 지도에 다시 보이지 않습니다.', '거래유형·원본 근거 확인이 필요합니다. 이 화면에서 일괄 해제하거나 가격을 추정하지 않습니다.': '매매인지 임대인지 광고를 먼저 확인해야 합니다. 여기서는 바로 풀 수 없습니다.'};
+  function kept(panel) {
+    var box = panel.querySelector('.operations-quality-box');
+    if (box) {
+      word(box.querySelector('strong'), '확인할 때까지 지도에서 뺀 매물'); word(box.querySelector('.collection-toolbar span'), '값이 이상해서 확인할 때까지 안 보이게 해 둔 매물입니다');
+      box.querySelectorAll('select option').forEach(function(one) { if (STATES[one.value] && one.label !== STATES[one.value]) one.label = STATES[one.value]; });
+      box.querySelectorAll(':scope > p').forEach(function(line) {
+        var sum = /^공개 차단 ([\d,]+)건 · 비차단 참고 ([\d,]+)건 · 검수 완료 ([\d,]+)건$/.exec(line.textContent);
+        if (sum) word(line, '확인할 것 ' + sum[1] + '건 · 확인을 마친 것 ' + sum[3] + '건' + (sum[2] === '0' ? '' : ' · 참고만 할 것 ' + sum[2] + '건'));
+        else if (line.textContent === '해당 상태의 검수 자료가 없습니다.') word(line, '지금은 없습니다');
+        // The buttons to the next page stay.
+        else if (/^\d+번 이후/.test(line.textContent) && !line.querySelector('button')) word(line, '');
+      });
+      box.querySelectorAll('.operations-quality-item').forEach(function(card) {
+        var name = card.querySelector('b'), lines = card.querySelectorAll(':scope > p'), place = lines[0], why = lines[1], button = card.querySelector(':scope > button');
+        var said = why && /^(.*) · (공개 보류|공개 차단 없음) · (매매|보증금 (\S+) \/ 월세 (\S+)만원)$/.exec(why.textContent); if (!said) return;
+        var price = said[3] === '매매' ? '매매' : ['보증금 ', '월세 '].map(function(kind, at) { var value = said[at + 4]; return kind + (given(value) ? money(value) : '모름'); }).join(' / ');
+        if (place.textContent) { word(name, place.textContent); word(place, name.textContent + ' · ' + price); } else word(place, price);
+        word(why, (REASONS[said[1]] || said[1]) + (said[2] === '공개 보류' ? '' : ' (지금은 지도에서 빼 두지 않았습니다)')); why.setAttribute('data-nv-why', '');
+        if (button) word(button, '광고 보고 확인하기'); else if (lines[2]) word(lines[2], NOTES[lines[2].textContent] || null);
+      });
+    }
+    box = panel.querySelector('.operations-retention-box'); if (!box || box.querySelector('.nv-kept')) return;
+    var all = [].map.call(box.querySelectorAll(':scope > p'), function(one) { return one.textContent; }), title = box.querySelector('strong');
+    var next = clock((/다음 실행 ([\d.: ]+)/.exec(all[1]) || [])[1] || ''), last = clock((/마지막 기록 ([\d.: ]+)/.exec(all[1]) || [])[1] || ''), done = all.find(function(one) { return /^정리 완료: /.test(one); });
+    // Only what the lines below prove is called well.
+    var well = / · 백업 검증 후 정리$/.test(all[0]) && done && !/검증 확인 필요/.test(done) && all.indexOf(done) === all.length - 2 && last && Date.now() - last.at < 3 * 86400000;
+    var line = document.createElement('p'), more = document.createElement('button'); line.className = 'nv-kept'; more.className = 'nv-kept-more'; more.type = 'button';
+    function fold(on) { box.toggleAttribute('data-nv-folded', on); word(more, on ? '자세히' : '접기'); more.setAttribute('aria-label', '수집 기록 정리 ' + (on ? '자세히 보기' : '접기')); more.setAttribute('aria-expanded', String(!on)); }
+    word(title, '오래된 수집 기록 정리');
+    word(line, / · 점검 실행 중$/.test(all[1]) ? '지금 정리하고 있습니다' : well ? '잘 돌고 있습니다' + (next && next.at > Date.now() ? ' · 다음 정리 ' + next.said.replace(/ (새벽|오전|오후|저녁).*$/, '') : '') : '확인이 필요합니다. 아래 내용을 봐 주세요');
+    title.after(line, more); fold(!!well); more.addEventListener('click', function() { fold(!box.hasAttribute('data-nv-folded')); });
+  }
+
   // ---- The frame of the center: its title is the page that is open ----
   var SHORT = {Dashboard: '현황', Collections: '수집', Reviews: '검증', History: '이력', Users: '사용자'};
   function frame() {
     var title = byId('operationsCenterTitle'), menu = document.querySelector('.operations-center-tabs'), said = byId('operationsCenterMessage'); if (!title || !menu || !said) return false;
     var buttons = menu.querySelectorAll('button'); buttons.forEach(function(one) { var name = SHORT[one.id.replace('operationsTab', '')]; if (name) one.dataset.word = name; });
     function named() { var on = menu.querySelector('button.active'); word(title, on ? on.textContent.trim() : null); }
-    // "It is up to date" goes without saying; what went wrong or what was saved is still told.
-    function quiet() { said.toggleAttribute('data-nv-quiet', /최신 상태로 (불러왔|연결되었)습니다\.?$|^사용자 권한을 확인했습니다\.?$/.test(said.textContent.trim())); }
     new MutationObserver(named).observe(menu, {subtree: true, attributes: true, attributeFilter: ['class']}); new MutationObserver(quiet).observe(said, {childList: true, characterData: true, subtree: true}); named(); quiet(); return true;
   }
 

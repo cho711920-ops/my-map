@@ -115,6 +115,12 @@
   > header { padding: 14px 14px 12px 22px; border-bottom: 1px solid var(--nv-line); background: #fff; strong { font-size: 18px; font-weight: 800; color: var(--nv-ink); } p { color: var(--nv-sub); font-size: 14px; } }
   .list-contact-body-v654 { padding: 16px 22px; }
   .list-contact-empty-v654 { padding: 28px 16px; border: 0; border-radius: 10px; background: var(--nv-paper); color: var(--nv-sub); font-size: 15px; }
+  .list-contact-empty-v654[data-word] { display: flex; flex-direction: column; align-items: center; padding: 26px 16px; font-size: 0; line-height: 0;
+    &::before { content: attr(data-word); color: var(--nv-ink); font-size: 17px; font-weight: 800; line-height: 1.5; }
+    &[data-more]::after { content: attr(data-more); order: 1; margin-top: 4px; font-size: 14px; line-height: 1.5; }
+  }
+  .nv-contact-write { order: 2; margin-top: 16px; height: 46px; padding: 0 26px; border: 0; border-radius: 23px; background: var(--nv-go); color: #fff; cursor: pointer; &::after { content: attr(data-word); font: 800 16px/1 var(--js-app-font); } }
+  &[data-nv-none] .list-contact-note-v654 { display: none; }
   .list-contact-note-v654 { padding: 0 22px 18px; color: var(--nv-sub); font-size: 0; &::after { content: "공실박스 번호는 이 매물과 연결된 것만 보여줍니다."; font-size: 13px; line-height: 1.6; } }
 }
 #tellModalV8 > section {
@@ -179,7 +185,18 @@
     .unified-favorite-folder-actions-v7 :is([onclick^="showUnified"], .visit) { display: none; }
   }
   .unified-favorite-folder-grid-v7 { gap: 0; }
+  .unified-favorite-empty-v7 [data-word] { font-size: 0; }
+  .unified-favorite-empty-v7 [data-word]::after { content: attr(data-word); display: block; text-align: center; white-space: pre-line; }
+  .unified-favorite-empty-v7 strong::after { font-size: 18px; }
+  .unified-favorite-empty-v7 span::after { font-size: 15px; line-height: 1.7; }
   .unified-favorite-empty-v7 { min-height: 200px; border: 0; border-radius: 12px; background: var(--nv-paper); strong { font-size: 16px; } span { color: var(--nv-sub); font-size: 14px; } }
+}
+/* Before the first folder there is little to show: a small window. */
+@media (min-width: 769px) {
+  :root:not(.js-phone-app-v2) .unified-favorite-dialog-v7[data-nv-begin] { top: 22vh; height: auto; min-height: 0;
+    .unified-favorite-create-v7 { grid-template-columns: minmax(0, 1fr) 124px; label { display: none; } }
+    .unified-favorite-empty-v7 { min-height: 0; padding: 30px 20px; }
+  }
 }
 #selectedMergeDialogV99 { padding: 24px;
   h2 { font-size: 20px; font-weight: 800; } > p { color: var(--nv-sub); font-size: 14px; }
@@ -373,7 +390,32 @@
     .collection-source-card { border: 0; border-radius: 12px; h3 { color: var(--nv-ink); } > p { color: var(--nv-sub); font-size: 14px; } > p[data-word] { font-size: 0; } }
     .collection-source-card .collection-result-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .collection-diagnostics, .collection-diagnostics p { font-size: 14px; }
-    :is(.operations-quality-box, .operations-retention-box) { border: 0; border-radius: 12px; p { font-size: 14px; } }
+    :is(.operations-quality-box, .operations-retention-box) { padding: 16px 18px; border: 0; border-radius: 12px; p { font-size: 14px; } p[data-word] { font-size: 0; } }
+    /* Listings kept off the map, and the old records that are cleared away. */
+    .operations-quality-box {
+      .collection-toolbar { padding: 4px 0; span[data-word]::after { color: var(--nv-sub); } }
+      select { min-height: 40px; padding: 0 10px; font-size: 15px; }
+      > p[data-word]::after { color: var(--nv-sub); font-size: 15px; }
+    }
+    .operations-quality-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 18px; margin-top: 10px; padding: 14px 16px; border: 0; border-radius: 12px; background: var(--nv-paper);
+      > * { grid-column: 1; margin: 0; }
+      > b { color: var(--nv-ink); font-size: 17px; font-weight: 800; }
+      > b[data-word] { font-size: 0; &::after { font-size: 17px; } }
+      > p[data-word]::after { color: var(--nv-sub); font-size: 15px; }
+      > p[data-nv-why]::after { color: #b3261e; font-weight: 700; }
+      > button { grid-column: 2; grid-row: 1 / span 3; min-height: 46px; padding: 0 22px; border: 0; border-radius: 23px; background: var(--nv-go); color: #fff; font-weight: 800; }
+      > button[data-word]::after { font-size: 15px; }
+      > details { margin-top: 4px; font-size: 14px; summary { color: var(--nv-sub); cursor: pointer; } }
+      > :is(details, p:last-child) { grid-column: 1 / -1; }
+    }
+    .operations-retention-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 16px;
+      > * { grid-column: 1 / -1; margin: 0; }
+      > strong { grid-column: 1; color: var(--nv-ink); font-size: 17px; }
+      > strong[data-word] { font-size: 0; &::after { font-size: 17px; } }
+      > .nv-kept { grid-column: 1; &::after { color: var(--nv-sub); font-size: 15px; } }
+      > .nv-kept-more { grid-column: 2; grid-row: 1 / span 2; min-height: 40px; padding: 0 14px; border: 0; background: none; color: var(--nv-go); font-weight: 700; cursor: pointer; &::after { font-size: 15px; } }
+    }
+    .operations-retention-box[data-nv-folded] > :is(p:not(.nv-kept), details) { display: none; }
   }
   /* Plain words stand where the app wrote its own (new-version-manage-v1.js). */
   :is(#operationsHistoryPanel, #operationsReviewsPanel, #operationsUsersPanel) [data-word] { font-size: 0; }
@@ -550,6 +592,7 @@
     .collection-result-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .collection-day-summary { overflow-x: auto; }
   }
+  #operationsCollectionsPanel .operations-quality-item { grid-template-columns: minmax(0, 1fr); > button { grid-column: 1; grid-row: auto; margin-top: 8px; } }
   .review-candidate-compact { display: flex; flex-direction: column; align-items: stretch; gap: 8px; > * { width: auto; min-width: 0; margin: 0; } }
   .lease-popup-v283 { width: 100vw; max-width: 100vw; margin: auto 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; }
 }

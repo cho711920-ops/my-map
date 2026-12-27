@@ -1092,7 +1092,7 @@
     });
   }
 
-  function applyRegisterData(data, requestToken, writeLocalCache) {
+  function applyRegisterData(data, requestToken, writeLocalCache, floorsOnly) {
     if (requestToken !== state.requestToken) return null;
     if (data && data.parcelFallback && data.parcelFallback.used) {
       state.parcelFallback = data.parcelFallback;
@@ -1115,7 +1115,7 @@
         writeCache(state.requestedParcel, data);
       }
     }
-    writeBadgeCache(state.parcel, data);
+    if (!floorsOnly) writeBadgeCache(state.parcel, data);
     refreshBadgeCards(state.parcel, data);
     render();
     return data;
@@ -1191,7 +1191,10 @@
     } else {
       setLoading(force ? "최신 건축물대장을 다시 조회하고 있습니다" : "건축물대장을 조회하고 있습니다");
     }
-    var firstMode = force || showSavedSummary ? "full" : "summary";
+    // The form of the new version asks for everything at once, and beside it for
+    // the storeys alone, which are mostly what is looked for.
+    var atOnce = !!window.JSBuildingRegisterFormV1;
+    var firstMode = force || showSavedSummary || atOnce ? "full" : "summary";
     function lacking(data) { return data.partial || data.incomplete || data.refreshDeferred; }
     // A saved complete register is never replaced by a part of one; between two
     // parts the one that tells more stays.
@@ -1229,6 +1232,12 @@
       return applyRegisterData(data, requestToken, !lacking(data));
     }
     if (firstMode === "full") state.detailsLoading = true;
+    if (atOnce && !(state.data && state.data.ok && !lacking(state.data))) {
+      requestRegister(force, "floors").then(function (data) {
+        if (requestToken !== state.requestToken || !state.detailsLoading || !(data.buildings || []).length || !betterThanShown(data)) return;
+        applyRegisterData(data, requestToken, false, true);
+      }).catch(function () { /* the whole register is on its way */ });
+    }
     var first = requestRegister(force, firstMode);
     return (firstMode === "full" ? details(first, 0) : first).then(function (data) {
       if (!data || requestToken !== state.requestToken) return null;

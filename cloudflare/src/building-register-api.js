@@ -6,6 +6,9 @@ const CACHE_REVALIDATE_MS = 7 * 24 * 60 * 60 * 1000;
 const CACHE_RETRY_MS = 15 * 60 * 1000;
 const registerRefreshStates = new WeakMap();
 const ENDPOINT_RETRY_MS = [500, 1500];
+// The public service now and then never answers a request, while the same one
+// sent again is answered at once.
+const PAGE_AGAIN_MS = [1500, 4000];
 const PARTS_KEEP_MS = 2 * 60 * 1000;
 const registerParts = new WeakMap();
 const ENDPOINTS = {
@@ -168,7 +171,7 @@ function xmlValue(xml, tag) {
   return clean(matched?.[1]).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 }
 
-async function fetchPage(env, endpoint, label, parcel, pageNo) {
+async function requestPage(env, endpoint, label, parcel, pageNo, controller) {
   // This credential is exclusively for the Ministry of Land Building-HUB
   // APIs. The Korea Elevator Safety Agency credential is never used here.
   const key = normalizeBuildingRegisterServiceKey(env.DATA_GO_KR_SERVICE_KEY);
@@ -179,21 +182,47 @@ async function fetchPage(env, endpoint, label, parcel, pageNo) {
   url.searchParams.set("pageNo", String(pageNo));
   url.searchParams.set("numOfRows", "100");
   url.searchParams.set("_type", "xml");
-  const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20_000);
-  let response;
+  let response, xml;
   try {
     response = await fetch(url, { signal: controller.signal, cache: "no-store", headers: { Accept: "application/xml,text/xml" } });
+    xml = await response.text();
   } finally {
     clearTimeout(timer);
   }
-  const xml = await response.text();
   if (!response.ok) throw new Error(`${label} 조회에 실패했습니다. HTTP ${response.status}`);
   const resultCode = xmlValue(xml, "resultCode");
   if (resultCode && !["00", "0", "NORMAL_SERVICE"].includes(resultCode)) {
     throw new Error(`${label} API 오류: ${xmlValue(xml, "resultMsg") || resultCode}`);
   }
   return { items: parseXmlRows(xml), totalCount: Number(xmlValue(xml, "totalCount")) || 0 };
+}
+
+// Asks again when no answer has come after a moment, twice at most, and takes the first
+// good one. A request that is refused is left to the retries of the caller.
+function fetchPage(env, endpoint, label, parcel, pageNo) {
+  return new Promise((resolve, reject) => {
+    const controllers = [];
+    let running = 0;
+    const again = [], done = () => again.forEach(clearTimeout);
+    const send = () => {
+      const controller = new AbortController();
+      controllers.push(controller);
+      running += 1;
+      requestPage(env, endpoint, label, parcel, pageNo, controller).then((page) => {
+        done();
+        resolve(page);
+        controllers.filter((one) => one !== controller).forEach((one) => one.abort());
+      }, (error) => {
+        running -= 1;
+        if (running) return;
+        done();
+        reject(error);
+      });
+    };
+    PAGE_AGAIN_MS.forEach((wait) => again.push(setTimeout(send, wait)));
+    send();
+  });
 }
 
 async function fetchEndpoint(env, key, parcel) {
@@ -413,11 +442,13 @@ async function getBuildingRegisterForParcel(env, query, parcel, mode) {
         cached.refreshDeferred = true;
       }
       cached.propertyId = clean(query.propertyId);
-      cached.buildingInfoCache = await persistBuildingBadge(env, query.propertyId, cached);
+      if (mode !== "floors") cached.buildingInfoCache = await persistBuildingBadge(env, query.propertyId, cached);
       return cached;
     }
   }
-  const requested = mode === "summary" ? ["title", "recap"] : Object.keys(ENDPOINTS);
+  // "floors" is asked for beside "full" and only tells the storeys sooner: it
+  // saves nothing, and what it leaves out is on its way.
+  const requested = mode === "summary" ? ["title", "recap"] : mode === "floors" ? ["title", "recap", "floor"] : Object.keys(ENDPOINTS);
   // One busy endpoint must not cost the other five. What did arrive is kept for
   // a moment, and only the missing endpoints are asked again. When nothing at
   // all answers, the service is down and is not asked again here.
@@ -504,12 +535,14 @@ async function getBuildingRegisterForParcel(env, query, parcel, mode) {
     building.floors = floors.filter((entry) => sameBuilding(building, entry, buildings.length));
     building.zones = zones.filter((entry) => sameBuilding(building, entry, buildings.length));
   });
-  const result = { ...base, partial: endpointErrors.length > 0, incomplete: endpointErrors.length > 0,
-    detailsPending: endpointErrors.length > 0, endpointErrors, buildings, recaps, units,
+  const pending = mode === "floors" || endpointErrors.length > 0;
+  const result = { ...base, partial: pending, incomplete: endpointErrors.length > 0,
+    detailsPending: pending, endpointErrors, buildings, recaps, units,
     recordCounts: { buildings: map.title?.totalCount || buildings.length, recapTitles: map.recap?.totalCount || recaps.length,
       floors: map.floor?.totalCount || floors.length, exclusiveUnits: map.exclusive?.totalCount || units.length,
       exclusiveAreas: map.exclusiveArea?.totalCount || areas.length, zones: map.zone?.totalCount || zones.length },
     truncated: Object.values(map).some((entry) => entry.truncated) };
+  if (mode === "floors") return result;
   result.buildingInfoCache = await persistBuildingBadge(env, query.propertyId, result);
   if (!endpointErrors.length) await writeCache(env, key, parcel, mode, result);
   return result;
@@ -518,7 +551,8 @@ async function getBuildingRegisterForParcel(env, query, parcel, mode) {
 export async function getBuildingRegister(env, query) {
   query = query || {};
   const parcel = parcelFrom(query);
-  const mode = clean(query.mode).toLowerCase() === "summary" ? "summary" : "full";
+  const asked = clean(query.mode).toLowerCase();
+  const mode = ["summary", "floors"].includes(asked) ? asked : "full";
   const primary = await getBuildingRegisterForParcel(env, query, parcel, mode);
   if (hasBuildingRegisterRecords(primary) || !clean(query.propertyId)) return primary;
 
@@ -530,7 +564,7 @@ export async function getBuildingRegister(env, query) {
     if (!hasBuildingRegisterRecords(summary)) continue;
     const resolved = mode === "summary"
       ? summary
-      : await getBuildingRegisterForParcel(env, query, candidate.parcel, "full");
+      : await getBuildingRegisterForParcel(env, query, candidate.parcel, mode);
     return {
       ...resolved,
       alternateParcelsChecked: checked,

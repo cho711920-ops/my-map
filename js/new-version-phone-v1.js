@@ -98,6 +98,8 @@
     button.type = 'button'; button.className = 'map-quick-tool-btn nv-tools-btn';
     button.setAttribute('aria-controls', 'mapQuickTools');
     inner.prepend(button);
+    // The open tools stand under two headings; their places are in the css.
+    ['지도', '주변 정보'].forEach(function(name) { var head = document.createElement('i'); head.className = 'nv-tools-head'; head.dataset.word = name; head.setAttribute('aria-hidden', 'true'); inner.append(head); });
     tools.setAttribute('data-nv-open', ''); show(false);
     button.addEventListener('click', function(event) { event.stopPropagation(); show(!tools.hasAttribute('data-nv-open')); });
     document.addEventListener('click', function(event) {

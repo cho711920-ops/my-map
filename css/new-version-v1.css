@@ -154,6 +154,8 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     #listToolbar .list-master-checkmark { position: absolute; left: 0; top: 9px; width: 20px; height: 20px; min-width: 0; min-height: 0; margin: 0; border: 1.5px solid var(--nv-frame); border-radius: 4px; }
     #listToolbar .list-master-checkmark::after { display: none; }
     #listToolbar input:checked + .list-master-checkmark { border-color: var(--nv-go); background: var(--nv-go) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.5 3.5 6.5-7.5' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+    /* Some of the rows are ticked. */
+    #listToolbar input:indeterminate + .list-master-checkmark { border-color: var(--nv-go); background: var(--nv-go) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10h10' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
     #listToolbar input:focus-visible + .list-master-checkmark { outline: 3px solid var(--nv-sun); outline-offset: 2px; }
     #listToolbar > .list-search-v313 { margin: 0; padding: 0 0 0 8px; }
     #listToolbar > :is(.list-type-control, .list-sort-control) { display: block; flex: none; width: 80px; min-width: 0; height: 38px; min-height: 0; margin: 0; padding: 0; }
@@ -165,6 +167,13 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     #listToolbar #sortDropdownBtn { width: auto; min-width: 80px; max-width: 152px; }
     #listToolbar > .list-sort-control .v6-sort-label { display: block; width: auto; max-width: none; }
     #sortDropdownBtn .v6-filter-caret { display: none; }
+
+    /* ---------- Computer: the memo under a row ---------- */
+    #list .item-memo-panel { padding: 12px 14px; border: 0; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px var(--nv-line); }
+    #list .item-memo-content { color: var(--nv-ink); font: 500 15px/1.6 var(--js-app-font); }
+    #list .item-memo-actions { gap: 8px; margin-top: 10px; }
+    #list .item-memo-actions button { height: 36px; min-height: 36px; padding: 0 16px; border: 1.5px solid var(--nv-edge); border-radius: 18px; background: #fff; color: var(--nv-ink); box-shadow: none; font: 700 14px/1 var(--js-app-font); }
+    #list .item-memo-actions .memo-add-btn { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
   }
 }
 @media (min-width: 769px) and (max-width: 1240px) {

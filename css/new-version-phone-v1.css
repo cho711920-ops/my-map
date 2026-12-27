@@ -44,18 +44,40 @@
     .map-quick-tool-btn:not(.nv-tools-btn, #mapRoadviewSelectBtn, #mapCurrentLocationBtnV96, .on, [aria-pressed="true"]) { display: none; }
     .map-quick-tool-btn > span { display: none; }
     .nv-tools-btn { order: -3; }
+    .nv-tools-head { display: none; }
     #mapCurrentLocationBtnV96 { order: -2; }
     #mapRoadviewSelectBtn { order: -1; }
   }
   /* Open: every tool with its name. */
   #mapQuickTools[data-nv-open] {
-    .map-quick-tools-inner { display: grid; grid-template-columns: repeat(3, 84px); grid-auto-flow: dense; gap: 8px; box-sizing: border-box; max-height: calc(100dvh - var(--jsm-header-height) - var(--jsm-nav-height) - 20px); padding: 8px 12px 12px; border-radius: 18px; background: #fff; box-shadow: 0 10px 34px rgb(20 61 52 / .32); overflow-y: auto; overscroll-behavior: contain; }
+    .map-quick-tools-inner { display: grid; grid-template-columns: repeat(3, 84px); gap: 8px; box-sizing: border-box; max-height: calc(100dvh - var(--jsm-header-height) - var(--jsm-nav-height) - 20px); padding: 8px 12px 12px; border-radius: 18px; background: #fff; box-shadow: 0 10px 34px rgb(20 61 52 / .32); overflow-y: auto; overscroll-behavior: contain; }
     .map-quick-tool-btn:not([hidden]) { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 84px; height: 66px; border-radius: 12px; background: var(--nv-paper); color: var(--nv-ink); box-shadow: none; }
     .map-quick-tool-btn:is(.on, [aria-pressed="true"]):not([hidden]) { background: var(--nv-go); color: #fff; }
     .map-quick-tool-btn > span { position: static; width: auto; max-width: 78px; opacity: 1; overflow: visible; text-align: center; white-space: normal; }
     .nv-tools-btn:not([hidden]) { order: -1; grid-column: 1 / -1; flex-direction: row; justify-content: space-between; width: 100%; height: 44px; min-height: 44px; padding: 0 4px 0 6px; background: none; > span { max-width: none; font-size: 16px; font-weight: 800; } }
     .map-quick-popover:not([hidden]) { position: static; display: grid; gap: 2px; grid-column: 1 / -1; width: auto; min-width: 0; max-width: none; height: auto; max-height: none; margin: 0; padding: 6px; border: 0; border-radius: 12px; background: var(--nv-paper); box-shadow: none; overflow: visible; transform: none; }
     .map-quick-popover::before, .map-quick-section-v243 { display: none; }
+    /* What the map does, what lies around, and the rest in one line at the end.
+       A small menu opens under the row of its button. */
+    .map-quick-tool-btn > span { font-size: 14px; max-width: 84px; }
+    .nv-tools-head { display: block; order: 10; grid-column: 1 / -1; margin: 2px 2px -2px; font-style: normal; &::after { content: attr(data-word); color: var(--nv-sub); font: 800 14px/1.4 var(--js-app-font); } }
+    #mapQuickViewBtn { order: 11; }
+    #saleMapViewsBtnV45 { order: 12; }
+    #mapRoadviewSelectBtn { order: 13; }
+    #mapQuickPopoverView { order: 14; }
+    #mapMeasureBtnV243 { order: 15; }
+    #mapCurrentLocationBtnV96 { order: 16; }
+    #mapOfficeV313 { order: 17; }
+    #mapQuickPopoverMeasureV243 { order: 18; }
+    .nv-tools-head[data-word="주변 정보"] { order: 20; }
+    #mapParkingBtnV1 { order: 21; }
+    [data-context-layer="transit"] { order: 22; }
+    [data-context-layer="school"] { order: 23; }
+    [data-context-layer="business"] { order: 24; }
+    [data-context-layer="tobacco"] { order: 25; }
+    #mapLotteryBtnV1 { order: 26; }
+    #mapMoreBtnV249:not([hidden]) { order: 30; grid-column: 1 / -1; flex-direction: row; justify-content: center; width: 100%; height: 46px; }
+    #mapQuickPopoverMoreV249 { order: 31; }
   /* The same words and one tick as on a computer. */
   #mapQuickPopoverView {
     &::before { content: "어떤 매물을 볼까요"; display: block; position: static; width: auto; height: auto; padding: 6px 12px 2px; border: 0; background: none; box-shadow: none; color: var(--nv-sub); font: 700 14px/1.4 var(--js-app-font); transform: none; }
@@ -115,7 +137,7 @@
 /* A place pressed on the map: its listings come up over the lower half, the map
  * stays usable above them. Pulled up, or pressed, it is the whole list. */
 #nvSheet { display: none; }
-:root:not(.js-phone-app-v2) #mapQuickTools .map-quick-tools-inner > .map-quick-tool-btn.nv-tools-btn { display: none; }
+:root:not(.js-phone-app-v2) #mapQuickTools .map-quick-tools-inner > :is(.map-quick-tool-btn.nv-tools-btn, .nv-tools-head) { display: none; }
 .js-phone-app-v2[data-nv-pulling] #sidebar { transition: none; }
 .js-phone-app-v2[data-nv-half]:not([data-nv-split])[data-jsm-mobile-view="list"] {
   #sidebar { top: var(--nv-half, 44dvh); border-radius: 18px 18px 0 0; box-shadow: 0 -6px 24px rgb(20 61 52 / .28); transform: translateY(var(--nv-pull, 0px)); }

@@ -2378,3 +2378,73 @@ test('the calculation of a new building says what it will tell, until it can', a
   const before = await empty.evaluate(node => getComputedStyle(node, '::before').content); if (isPhone(info)) expect(before).toBe('none'); else expect(before).toContain('주소를 넣고 조회하면 나옵니다');
   await dialog.locator('[name=land]').fill('100'); await expect(dialog.locator('[data-nv-first]')).toHaveCount(0);
 });
+
+test('the storeys of the register are there before the rest of it', async ({page}, info) => {
+  const errors = await open(page, info), asked = []; let release; const rest = new Promise(done => { release = done; });
+  await page.route(/action=buildingRegister/, async route => { const mode = new URL(route.request().url()).searchParams.get('mode'); asked.push(mode); if (mode === 'full') await rest; return route.fallback(); });
+  await showList(page, info); await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), await idOf(page.locator('#list .item').first()));
+  await page.locator('#unifiedDetailDrawerV8').getByRole('button', {name: '대장', exact: true}).click();
+  const modal = page.locator('#buildingRegisterModalV640'), rows = modal.locator('.reg-sheet table').first().locator('tbody tr'), zone = modal.locator('.reg-cell').filter({hasText: /^※?지역/});
+  await expect(rows.nth(1)).toBeVisible(); await expect(zone.locator('b')).toHaveText('-'); expect(asked.sort()).toEqual(['floors', 'full']);
+  // A part is not kept on this device as the whole register.
+  expect(await page.evaluate(() => Object.values(localStorage).some(value => /"partial":true/.test(value) && /"floors":\[\{/.test(value)))).toBe(false);
+  release(); await expect(zone.locator('b')).toHaveText('제2종일반주거지역'); await expect(modal.locator('#buildingRegisterRefreshV640')).toBeEnabled(); expect(errors).toEqual([]);
+});
+
+test('without a number the contact window leads to the field for it', async ({page}, info) => {
+  const errors = await open(page, info); await showList(page, info); const first = await idOf(page.locator('#list .item').first());
+  await page.evaluate(id => { const item = allItems.find(one => one.propertyId === id); Object.assign(item, {landlordPhone: '', tenantPhone: '', phone: '', memo: '', contactListRaw: '', gongsilContactCountV8: 0, gongsilContactsV8: []}); openListContactPopupV654(encodeURIComponent('id:' + id)); }, first);
+  const modal = page.locator('#listContactModalV654'), empty = modal.locator('.list-contact-empty-v654'), write = modal.getByRole('button', {name: '연락처 적기'});
+  await expect(empty).toHaveAttribute('data-word', '아직 적어 둔 번호가 없습니다'); await expect(modal.locator('.list-contact-note-v654')).toBeHidden(); await page.screenshot({path: info.outputPath('contact-none.png')});
+  await write.click(); await expect(modal).not.toHaveClass(/open/); await expect(page.locator('#peLandlordPhoneV630')).toBeFocused(); await page.screenshot({path: info.outputPath('contact-write.png')});
+  // As soon as a number is known the window is the ordinary one again.
+  await page.evaluate(() => closePropertyEditModalV630()); await page.evaluate(id => { window.extractListContactsV650 = () => [{role: '임', phone: normalizeListPhoneV650('010-1234-5678')}]; openListContactPopupV654(encodeURIComponent('id:' + id)); }, first);
+  await expect(modal.locator('.list-contact-row-v654')).toHaveCount(1); await expect(write).toHaveCount(0); await expect(modal.locator('.list-contact-note-v654')).toBeVisible(); expect(errors).toEqual([]);
+});
+
+test('before the first folder the favourites say how to begin', async ({page}, info) => {
+  const errors = await open(page, info); await page.waitForFunction(() => window.openUnifiedFavoritesV7 && window.JSV6ListStore); await page.evaluate(() => { JSV6ListStore.save('favorite', []); openUnifiedFavoritesV7(); });
+  const dialog = page.locator('.unified-favorite-dialog-v7'), empty = dialog.locator('.unified-favorite-empty-v7'); await expect(empty.locator('strong')).toHaveAttribute('data-word', '아직 찜한 매물이 없습니다'); await expect(empty.locator('span')).toHaveAttribute('data-word', /하트를 누르면/);
+  await page.waitForTimeout(300); await page.screenshot({path: info.outputPath('favourites-none.png')}); if (!isPhone(info)) expect((await dialog.boundingBox()).height).toBeLessThan(400);
+  await page.locator('#unifiedFavoriteNameV7').fill('손님용'); await page.locator('#unifiedFavoriteAddV7').click(); await expect(empty).toHaveCount(0); await expect(dialog).not.toHaveAttribute('data-nv-begin'); if (!isPhone(info)) await expect.poll(async () => (await dialog.boundingBox()).height).toBeGreaterThan(480);
+  expect(errors).toEqual([]);
+});
+
+test('the memo of a row reads well, and a part of the rows ticked shows a line', async ({page}, info) => {
+  await open(page, info); await showList(page, info);
+  await page.locator('#list .item button:visible', {hasText: '메모'}).first().click(); const panel = page.locator('#list .item-memo-panel:visible').first(); await expect(panel).toBeVisible();
+  expect(await panel.locator('.item-memo-content').evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBe(15); for (const button of await panel.locator('.item-memo-actions button').all()) expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(36);
+  await page.locator('#list .item-head-select-v650 input').nth(1).click(); const master = page.locator('.list-master-select input'); expect(await master.evaluate(node => node.indeterminate)).toBe(true); await page.screenshot({path: info.outputPath('memo.png')});
+  if (!isPhone(info)) expect(await page.locator('#listToolbar .list-master-checkmark').evaluate(node => getComputedStyle(node).backgroundImage)).toContain('M5 10h10');
+});
+
+test('the open map tools stand under two headings', async ({page}, info) => {
+  await open(page, info); await showMap(page, info); const heads = page.locator('.nv-tools-head'); if (!isPhone(info)) { await expect(heads.first()).toBeHidden(); return; }
+  await expect(heads.first()).toBeHidden(); await page.locator('.nv-tools-btn').click(); await expect(heads.first()).toBeVisible();
+  const order = () => page.locator('#mapQuickTools').evaluate(box => [...box.querySelectorAll('.nv-tools-head, .map-quick-tool-btn, .map-quick-popover')].filter(one => one.offsetWidth && !one.matches('.nv-tools-btn')).map(one => { const at = one.getBoundingClientRect(); return {name: one.dataset.word || one.querySelector('span')?.textContent.trim() || '', top: at.top, left: at.left, right: at.right}; }).sort((a, b) => Math.round(a.top) - Math.round(b.top) || a.left - b.left));
+  expect((await order()).map(one => one.name)).toEqual(['지도', '보기', '지도 종류', '로드뷰', '측정', '현위치', '사무실', '주변 정보', '주차장', '트램/지하철', '학군', '최근 영업신고', '담배 판매점', '복권 판매점', '더보기']);
+  await page.screenshot({path: info.outputPath('tools-open.png')}); const box = await page.locator('.map-quick-tools-inner').boundingBox(); expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width);
+  await page.locator('#mapQuickViewBtn').click(); await expect(page.locator('#mapQuickPopoverView')).toBeVisible(); await page.screenshot({path: info.outputPath('tools-view.png')}); await page.locator('#mapMoreBtnV249').click(); await expect(page.locator('#detailBtn')).toBeVisible(); await page.screenshot({path: info.outputPath('tools-more.png')});
+});
+
+test('what is kept off the map and the old records are told in plain words', async ({page}, info) => {
+  let late = false; await page.route(/action=operationsRetentionStatus/, async route => { const got = await route.fetch(), data = await got.json(); if (late) Object.assign(data.lastReport, {ok: false, error: '최근 자동 정리에 실패했습니다.'}); await route.fulfill({response: got, json: data}); });
+  const errors = await manage(page, info, 'collections'), panel = page.locator('#operationsCollectionsPanel'), box = panel.locator('.operations-quality-box'), card = box.locator('.operations-quality-item'), old = panel.locator('.operations-retention-box');
+  await expect(box.locator('strong').first()).toHaveAttribute('data-word', '확인할 때까지 지도에서 뺀 매물'); await expect(box.locator(':scope > p').first()).toHaveAttribute('data-word', '확인할 것 1건 · 확인을 마친 것 5건');
+  expect(await told(card.locator(':scope > p'))).toEqual([expect.stringMatching(/ · 보증금 3,000만원 \/ 월세 90만원$/), '공실박스 광고에서 월세가 0원으로 들어왔습니다']); await expect(card.locator(':scope > button')).toHaveAttribute('data-word', '광고 보고 확인하기');
+  await expect(old.locator('.nv-kept')).toHaveAttribute('data-word', /^잘 돌고 있습니다/); await expect(old.locator('p:not(.nv-kept):visible')).toHaveCount(0); await box.scrollIntoViewIfNeeded(); await page.screenshot({path: info.outputPath('kept.png')});
+  await old.locator('.nv-kept-more').click(); expect(await old.locator('p:not(.nv-kept):visible').count()).toBeGreaterThan(3); await old.scrollIntoViewIfNeeded(); await page.screenshot({path: info.outputPath('kept-open.png')});
+  // A failure is never folded away.
+  late = true; await panel.locator('.collection-toolbar').first().getByRole('button', {name: '새로고침'}).click(); await expect(old.locator('.nv-kept')).toHaveAttribute('data-word', /^확인이 필요합니다/); await expect(old).toContainText('최근 자동 정리에 실패했습니다.'); await expect(old.locator('p:not(.nv-kept):visible').first()).toBeVisible();
+  await card.locator(':scope > button').click(); await expect(page.locator('#operationsQualityDialog')).toBeVisible(); expect(errors).toEqual([]);
+});
+
+test('an error of the collectors goes once their numbers came, and no other error does', async ({page}, info) => {
+  let fail = false; await page.route(/action=collectionStatus(?:&|$)/, route => fail ? route.fulfill({status: 503, json: {ok: false, message: '잠시 연결되지 않았습니다.'}}) : route.fallback());
+  await manage(page, info, 'collections'); const said = page.locator('#operationsCenterMessage'), again = page.locator('#operationsCollectionsPanel .collection-toolbar').first().getByRole('button', {name: '새로고침'}), quiet = () => expect(said).toHaveAttribute('data-nv-quiet', '');
+  await quiet(); fail = true; await again.click(); await expect(said).not.toHaveAttribute('data-nv-quiet'); const words = await said.textContent(); expect(words).not.toBe('');
+  const ask = () => page.evaluate(() => JSDataAccessV6.read('collectionStatus', {}, {errorMessage: '자료를 불러오지 못했습니다.'}).then(() => 1, () => 0));
+  fail = false; expect(await ask()).toBe(1); await quiet(); await expect(said).toHaveText(words);
+  // Failing again it is told again, and what another page says stays.
+  fail = true; await again.click(); await expect(said).not.toHaveAttribute('data-nv-quiet'); await said.evaluate(node => { node.textContent = '저장하지 못했습니다.'; }); fail = false; await ask(); await expect(said).not.toHaveAttribute('data-nv-quiet');
+});

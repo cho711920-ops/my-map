@@ -132,3 +132,24 @@ test("a part that fails is asked again alone, and parts that arrived are not ask
     assert.equal(data.partial, false); assert.equal(asked.getBrFlrOulnInfo, 6); assert.equal(asked.getBrTitleInfo, 2); assert.equal(env.state.cacheWrites, 2);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("a request without an answer is sent again, and the storeys alone save nothing", async () => {
+  const env = cachedEnv(0), originalFetch = globalThis.fetch, asked = {}, ended = [];
+  let writes = 0;
+  env.DB = { prepare: () => ({ bind() { return this; }, async first() { return null; }, async run() { writes += 1; return { meta: { changes: 1 } }; } }) };
+  globalThis.fetch = (input, options) => {
+    const name = new URL(String(input)).pathname.split("/").pop(); asked[name] = (asked[name] || 0) + 1;
+    if (name === "getBrTitleInfo" && asked[name] < 3) return new Promise((_, reject) => options.signal.addEventListener("abort", () => { ended.push(name); reject(new Error("aborted")); }));
+    if (name === "getBrFlrOulnInfo") return Promise.resolve(new Response("<response><header><resultCode>00</resultCode></header><body><items><item><mgmBldrgstPk>fresh-1</mgmBldrgstPk><flrNo>1</flrNo><flrNoNm>1층</flrNoNm><area>30</area></item></items><totalCount>1</totalCount></body></response>"));
+    return Promise.resolve(new Response(freshXml(input)));
+  };
+  try {
+    const started = Date.now();
+    const data = await getBuildingRegister(env, { ...parcel, mode: "floors", propertyId: "listing-1" });
+    assert.ok(Date.now() - started < 8000, "the silent request does not hold the answer for twenty seconds");
+    assert.deepEqual(asked, { getBrTitleInfo: 3, getBrRecapTitleInfo: 1, getBrFlrOulnInfo: 1 });
+    assert.deepEqual(ended, ["getBrTitleInfo", "getBrTitleInfo"]);
+    // Told as a part, so that it is never kept or shown as the whole register.
+    assert.equal(data.partial, true); assert.equal(data.incomplete, false); assert.equal(data.buildings[0].floors.length, 1); assert.equal(writes, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});

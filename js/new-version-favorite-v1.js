@@ -172,5 +172,19 @@
   global.addEventListener('resize', function() { if (!waiting && !typing()) close(); });
   global.addEventListener('js-v6-list-store-change', function(event) { if (event.detail && event.detail.type === 'favorite') sync(); });
 
+  // The window of all folders, before there is one: how to begin.
+  function begin(modal) {
+    var none = modal.querySelector('.unified-favorite-empty-v7'), chosen = /선택/.test(modal.querySelector('#unifiedFavoriteSelectedV7').textContent), name = modal.querySelector('#unifiedFavoriteNameV7');
+    modal.querySelector('.unified-favorite-dialog-v7').toggleAttribute('data-nv-begin', !!none);
+    name.setAttribute('aria-label', '새 폴더 이름'); name.placeholder = none && !phone() ? '새 폴더 이름 (예: 괴정동 1층 손님용)' : '새 폴더 이름';
+    if (!none) return;
+    none.querySelector('strong').dataset.word = chosen ? '담을 폴더를 만들어 주세요' : '아직 찜한 매물이 없습니다';
+    none.querySelector('span').dataset.word = chosen ? '폴더를 만들면 고른 매물을 담을 수 있습니다' : '폴더를 먼저 만들고, 매물 사진의 하트를 누르면\n고른 폴더에 담깁니다';
+  }
+  new MutationObserver(function(seen, watch) {
+    var modal = document.getElementById('unifiedFavoriteModalV7'); if (!modal) return;
+    watch.disconnect(); new MutationObserver(function() { begin(modal); }).observe(modal, {childList: true, subtree: true}); begin(modal);
+  }).observe(document.body, {childList: true});
+
   global.JSFavoriteHeartV1 = {mark: mark, close: close};
 })(window);

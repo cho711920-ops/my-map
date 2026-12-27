@@ -59,4 +59,28 @@
     if (asked.has(account + '|' + id)) load(); else global.setTimeout(function() { if (current()) load(); }, 350);
   }
   global.JSLotContactsV1 = {show: show};
+
+  // No number is known: the window says so and leads to the field for it.
+  function field() { return [document.getElementById('peLandlordPhoneV630'), document.querySelector('[data-sale-edit="landlordPhone"]')].find(function(one) { return one && one.getClientRects().length && !one.disabled && !one.readOnly; }); }
+  function write(modal) {
+    var id = String(modal._contactPropertyIdV8 || '');
+    global.closeListContactPopupV654();
+    global.openPropertyEditModalV630(encodeURIComponent('id:' + id));
+    (function again(tried) { var one = field(); if (one) { one.scrollIntoView({block: 'center'}); one.focus({preventScroll: true}); } else if (tried < 30) global.setTimeout(function() { again(tried + 1); }, 100); })(0);
+  }
+  function tell(modal, body) {
+    var none = body.querySelector('.list-contact-empty-v654'), id = modal._contactPropertyIdV8, dialog = modal.querySelector('.list-contact-dialog-v654');
+    dialog.toggleAttribute('data-nv-none', !!none);
+    if (!none || none.dataset.word) return;
+    none.dataset.word = '아직 적어 둔 번호가 없습니다';
+    if (!id || typeof global.openPropertyEditModalV630 !== 'function') return;
+    none.dataset.more = '번호를 알게 되면 바로 적어 두세요';
+    var button = part('button', 'nv-contact-write'); button.type = 'button'; button.dataset.word = '연락처 적기'; button.setAttribute('aria-label', '연락처 적기');
+    button.addEventListener('click', function() { write(modal); }); none.append(button);
+  }
+  new MutationObserver(function(seen, watch) {
+    var modal = document.getElementById('listContactModalV654'), body = modal && modal.querySelector('#listContactBodyV654'); if (!body) return;
+    // The number of the listing is noted before the body is written.
+    watch.disconnect(); new MutationObserver(function() { tell(modal, body); }).observe(body, {childList: true}); global.setTimeout(function() { tell(modal, body); }, 0);
+  }).observe(document.body, {childList: true});
 })(window);
