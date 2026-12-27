@@ -82,7 +82,7 @@
   #list .sale-photo-card-v356[data-nv-floor] .item-compact-head-v650 { padding-right: 0; }
   #list .sale-photo-card-v356[data-nv-floor] .sale-identity-v356 { padding-right: 88px; }
   #list .sale-photo-card-v356[data-nv-floor]::after { top: 60px; height: 24px; line-height: 24px; font-size: 13px; }
-  #list .sale-income-v357 { display: flex; flex-wrap: wrap; gap: 0 8px; width: auto; margin: 0; padding: 0; > span { width: auto; margin: 0; padding: 0; white-space: nowrap; } > span > span { font-size: 12px; letter-spacing: -.04em; } > span > b { font-size: 13px; } }
+  #list .sale-income-v357 { display: flex; flex-wrap: wrap; gap: 0 8px; width: auto; margin: 0; padding: 0; > span { width: auto; margin: 0; padding: 0; white-space: nowrap; } > span > span { font-size: 12px; letter-spacing: -.04em; } > span > b:not([data-nv-word]) { font-size: 13px; } }
   #list .item .unified-thumb-v8 { height: 84px; }
   #list .lease-actions-card-v283 .lease-rent-line-v284 { height: auto; min-height: 0; padding-right: 64px; }
   #list .price-main { font-size: 19px; }

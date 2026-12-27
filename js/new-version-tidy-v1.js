@@ -1,0 +1,190 @@
+/* Easier reading in four places of /new: the facts inside a description, the
+ * folders of saved listings, the window for a new listing and the choice of a
+ * state. The words of the app stay in the page as they are, except on the
+ * buttons for a new listing; the rest is shown differently by the css. */
+(function(global) {
+  'use strict';
+  if (document.documentElement.dataset.ui !== 'new' || global.JSTidyV1) return;
+  function byId(id) { return document.getElementById(id); }
+
+  // ---- Facts of a description ----
+  var KNOWN = ['입주 가능일', '입주가능일', '방향기준', '방향', '방수/욕실수', '방수', '욕실수', '건축물 용도', '건축물용도', '주용도', '위반건축물 여부', '위반건축물여부', '사용승인일', '사용검사일', '준공일', '준공년도',
+    '대지면적', '토지면적', '건축면적', '연면적', '전용면적', '공급면적', '계약면적', '임대면적', '해당층/총층', '해당층', '총층수', '층수', '총주차대수', '주차대수', '주차', '엘리베이터', '승강기', '보증금', '월세', '관리비', '권리금', '매매가', '융자금',
+    '난방방식', '난방', '지목', '용도지역', '도로접면', '구조', '소재지', '화장실', '층고', '세대수', '가구수', '현업종', '추천업종'];
+  var LABEL = '(?:' + KNOWN.slice().sort(function(one, two) { return two.length - one.length; }).join('|') + ')';
+  function day(text) {
+    var found = /^((?:19|20)\d\d)(\d\d)(\d\d)$/.exec(text);
+    return found && +found[2] >= 1 && +found[2] <= 12 && +found[3] >= 1 && +found[3] <= 31 ? found[1] + '.' + found[2] + '.' + found[3] : '';
+  }
+  // [{from, to, kind: head|key|value, word}] and the stretch they take, or null.
+  // A line that cannot be divided with certainty stays as it was written.
+  function pairs(line) {
+    return listed(line) || run(line);
+  }
+  // "매물 정보 · 대지면적 : 276㎡ · 연면적 : 117㎡"
+  function listed(line) {
+    var cells = [], at = 0, count = 0, start = /^\s*(?:[-•*■□●○◆◇▪]\s*)?/.exec(line)[0].length;
+    at = start;
+    var parts = line.slice(start).split(/(\s+[·ㆍ|]\s+)/);
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i], from = at; at += part.length;
+      if (i % 2 || !part.trim()) continue;
+      var pair = /^(\s*)([가-힣A-Za-z][가-힣A-Za-z\d /()]{0,13}?)(\s*[:：]\s*)(\S.*?)\s*$/.exec(part);
+      if (!pair) {
+        if (i || part.trim().length > 14 || parts.length < 3 || /[.!?]$/.test(part.trim())) return null;
+        cells.push({from: from, to: from + part.trimEnd().length, kind: 'head'}); continue;
+      }
+      if (/[:：]/.test(pair[4].replace(/\d[:：]\d/g, '')) || pair[4].length > 60 || /^\/\//.test(pair[4])) return null;
+      if (/\d$/.test(pair[2]) && /^[:：]$/.test(pair[3]) && /^\d/.test(pair[4])) return null; // 10:30
+      var key = from + pair[1].length, value = key + pair[2].length + pair[3].length;
+      cells.push({from: key, to: key + pair[2].length, kind: 'key'}, {from: value, to: value + pair[4].length, kind: 'value', word: day(pair[4])});
+      count += 1;
+    }
+    if (count < 2 && !(count === 1 && !cells.some(function(one) { return one.kind === 'head'; }) && new RegExp('^' + LABEL + '$').test(line.slice(cells[0].from, cells[0].to)))) return null;
+    return {from: 0, to: line.length, cells: cells};
+  }
+  // "… 입주가능일 :즉시입주 방향기준 :거실 방수 : 2개 …" inside a sentence.
+  function run(line) {
+    var find = new RegExp('(^|\\s)(' + LABEL + ')\\s*[:：]\\s*', 'g'), found = [], one;
+    while ((one = find.exec(line))) { found.push({key: one.index + one[1].length, end: one.index + one[1].length + one[2].length, value: find.lastIndex}); find.lastIndex = Math.max(find.lastIndex - 1, one.index + 1); }
+    if (found.length < 3) return null;
+    var cells = [], last = 0;
+    for (var i = 0; i < found.length; i++) {
+      var text = line.slice(found[i].value, i + 1 < found.length ? found[i + 1].key : line.length), said = text.trimEnd();
+      if (i + 1 === found.length && said.length > 15) { var date = /^(?:\d{8}|해당없음|즉시입주|협의|협의가능)(?=\s)/.exec(said); if (!date) return null; said = date[0]; }
+      if (!said || said.length > 30 || /[:：]/.test(said.replace(/\d[:：]\d/g, ''))) return null;
+      last = found[i].value + said.length;
+      cells.push({from: found[i].key, to: found[i].end, kind: 'key'}, {from: found[i].value, to: last, kind: 'value', word: day(said)});
+    }
+    return {from: found[0].key, to: last, cells: cells};
+  }
+
+  function textsOf(content) {
+    var walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, function(node) { return node.parentElement.closest('details') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; }), nodes = [], text = '';
+    while (walker.nextNode()) { nodes.push({node: walker.currentNode, start: text.length}); text += walker.currentNode.data; }
+    return {nodes: nodes, text: text};
+  }
+  // The same characters again, each with the marks it stood in.
+  function copy(all, from, to, content) {
+    var box = document.createDocumentFragment();
+    all.nodes.forEach(function(one) {
+      var start = Math.max(from, one.start), end = Math.min(to, one.start + one.node.data.length); if (start >= end) return;
+      var piece = document.createTextNode(one.node.data.slice(start - one.start, end - one.start));
+      for (var up = one.node.parentElement; up && up !== content; up = up.parentElement) if (up.tagName === 'MARK') { var mark = up.cloneNode(false); mark.append(piece); piece = mark; }
+      box.append(piece);
+    });
+    return box;
+  }
+  function table(content) {
+    if (!content || content.querySelector('.nv-table')) return;
+    var all = textsOf(content), at = 0, lines = [], headed = false;
+    all.text.split('\n').forEach(function(line) {
+      var found = pairs(line);
+      if (found && !all.nodes.some(function(one) { return one.start < at + found.to && one.start + one.node.data.length > at + found.from && one.node.parentElement.closest('.nv-my-memo, a, button'); })) {
+        var head = found.cells[0].kind === 'head';
+        // The newline goes along, or an empty line would follow the table.
+        lines.push({at: at, found: found, more: headed && !head, end: Math.min(all.text.length, at + found.to + (found.to === line.trimEnd().length || found.to === line.length ? line.length - found.to + 1 : 0))}); headed = head;
+      } else headed = false;
+      at += line.length + 1;
+    });
+    lines.reverse().forEach(function(line) {
+      var box = document.createElement('span'), from = line.at + line.found.from, last = from;
+      box.className = 'nv-table'; if (line.more) box.dataset.more = '';
+      function add(name, end, word) { if (end <= last) return; var cell = document.createElement('span'); cell.className = name; if (word) cell.dataset.word = word; cell.append(copy(all, last, end, content)); box.append(cell); last = end; }
+      line.found.cells.forEach(function(cell) { add('nv-cut', line.at + cell.from); add('nv-' + cell.kind, line.at + cell.to, cell.word); });
+      add('nv-cut', line.end);
+      var range = document.createRange(), start = all.nodes.filter(function(one) { return one.start <= from; }).pop(), stop = all.nodes.filter(function(one) { return one.start < line.end; }).pop();
+      range.setStart(start.node, from - start.start); range.setEnd(stop.node, line.end - stop.start);
+      range.deleteContents(); range.insertNode(box);
+      // Out of the mark it was written in: each cell has a mark of its own.
+      for (var mark = box.parentElement; mark !== content && mark.tagName === 'MARK'; mark = box.parentElement) { var rest = mark.cloneNode(false); while (box.nextSibling) rest.append(box.nextSibling); mark.after(box, rest); }
+      content.querySelectorAll('mark').forEach(function(one) { if (!one.textContent) one.remove(); });
+    });
+  }
+  // Back to plain lines, for the code that looks for the lines someone wrote.
+  function plain(content) {
+    var boxes = content.querySelectorAll('.nv-table'); if (!boxes.length) return false;
+    boxes.forEach(function(box) { Array.from(box.children).forEach(function(cell) { cell.replaceWith.apply(cell, Array.from(cell.childNodes)); }); box.replaceWith.apply(box, Array.from(box.childNodes)); });
+    content.normalize(); return true;
+  }
+
+  // ---- Folders of saved listings, on a computer ----
+  function photoOf(ref) {
+    var query = global.JSQueryListingsV152, id = String(ref).replace(/^property:/, '');
+    var row = query && query.active() ? query.lookup(ref) : (global.allItems || []).find(function(one) { return String(one.propertyId) === id || String(one.key || '') === String(ref); });
+    if (!row) return null;
+    var cover = global.JSListingCoverV85, found = [cover && cover.urlFor(row, true), row.thumbnailV8, row.thumbnail];
+    (row.unifiedOriginalsV8 || []).forEach(function(one) { if (one) found.push(one.thumbnail, (one.images || [])[0]); });
+    return found.find(function(one) { return /^https?:\/\//i.test(String(one || '')); }) || '';
+  }
+  function photos(box, refs, tried) {
+    if (!box.isConnected) return;
+    var said = refs.map(photoOf), urls = said.filter(Boolean).slice(0, 2);
+    if (urls.join('\n') !== box.dataset.urls) {
+      box.dataset.urls = urls.join('\n');
+      box.replaceChildren.apply(box, urls.map(function(url) { var image = document.createElement('img'); image.alt = ''; image.decoding = 'async'; image.referrerPolicy = 'no-referrer'; image.addEventListener('error', function() { image.remove(); }); image.src = url; return image; }));
+    }
+    // A listing of another market arrives a moment after it was asked for.
+    if (urls.length < 2 && said.indexOf(null) >= 0 && tried < 8) global.setTimeout(function() { photos(box, refs, tried + 1); }, 300 + tried * 300);
+  }
+  function folders(body) {
+    if (global.JSNewVersionV1 && global.JSNewVersionV1.isPhone()) return;
+    var store = global.JSV6ListStore, lists = store && store.load('favorite') || [];
+    body.querySelectorAll('.unified-favorite-folder-v7:not([data-nv-set])').forEach(function(section, index) {
+      var list = lists[index], actions = section.querySelector('.unified-favorite-folder-actions-v7'), name = section.querySelector('.unified-favorite-folder-name-v7'); if (!list || !actions || !name) return;
+      var refs = (list.itemKeys || []).map(String);
+      section.dataset.nvSet = ''; section.toggleAttribute('data-nv-none', !refs.length); section.toggleAttribute('data-nv-add', !!actions.querySelector('.add'));
+      name.setAttribute('aria-expanded', String(section.classList.contains('open')));
+      var box = document.createElement('span'); box.className = 'nv-fav-photos'; box.setAttribute('aria-hidden', 'true'); name.before(box); photos(box, refs, 0);
+      var menu = document.createElement('div'), more = document.createElement('button'), adding = section.hasAttribute('data-nv-add');
+      menu.className = 'nv-fav-menu'; menu.append.apply(menu, Array.from(actions.children).filter(function(one) { return !one.classList.contains('add') && (adding || /rename|delete/.test(one.getAttribute('onclick'))); }));
+      more.type = 'button'; more.className = 'nv-fav-more'; more.setAttribute('aria-label', list.name + ' 폴더 관리'); more.setAttribute('aria-expanded', 'false');
+      more.addEventListener('click', function() { var open = !section.hasAttribute('data-nv-menu'); shut(); if (open) { section.setAttribute('data-nv-menu', ''); more.setAttribute('aria-expanded', 'true'); menu.scrollIntoView({block: 'nearest'}); menu.firstElementChild.focus({preventScroll: true}); } });
+      actions.append(more, menu);
+    });
+  }
+  function shut() {
+    var open = document.querySelector('.unified-favorite-folder-v7[data-nv-menu]'); if (!open) return null;
+    open.removeAttribute('data-nv-menu'); var more = open.querySelector('.nv-fav-more'); more.setAttribute('aria-expanded', 'false'); return more;
+  }
+  document.addEventListener('click', function(event) { if (!(event.target.closest && event.target.closest('.nv-fav-more'))) shut(); });
+  document.addEventListener('keydown', function(event) { if (event.key !== 'Escape' || event.isComposing) return; var more = shut(); if (more) { event.preventDefault(); event.stopImmediatePropagation(); more.focus(); } }, true);
+
+  // ---- A new listing ----
+  function quickAdd() {
+    var modal = byId('quickAddModal'), preview = byId('quickAddPreview'); if (!modal || !preview) return false;
+    var actions = modal.querySelector('.quick-add-actions'), tip = modal.querySelector('.quick-add-tip');
+    modal.querySelector('.quick-add-desc').textContent = '광고 글을 붙여넣고 "내용 읽기"를 누르면 아래 칸이 채워집니다. 확인하고 등록하세요.';
+    actions.querySelector('.parse-btn').textContent = '내용 읽기'; actions.querySelector('.auto-save-btn').textContent = '등록하기';
+    tip.innerHTML = '"등록하기"를 누르면 JS부동산 매물로 바로 저장됩니다.<br>"입력값 복사"는 다른 곳에 붙여넣어 보관할 때 씁니다. 순서는 건물이름, 주소, 호실, 구분, 보증금, 월세, 관리비, 권리금, 평수, 임대인전화, 세입자전화, 메모, 상태, 등록일, 출처입니다.';
+    var close = document.createElement('button'); close.type = 'button'; close.className = 'nv-add-close'; close.setAttribute('aria-label', '매물 등록 닫기'); close.addEventListener('click', function() { global.closeQuickAddModal(); });
+    modal.querySelector('.quick-add-title').append(close);
+    var rest = document.createElement('div'); rest.className = 'nv-add-rest';
+    ['.copy-row-btn', '.reset-quick-btn'].forEach(function(name) { var from = actions.querySelector(name), button = document.createElement('button'); button.type = 'button'; button.textContent = from.textContent; button.addEventListener('click', function() { from.click(); }); rest.append(button); });
+    tip.before(rest);
+    var words = function() {
+      var title = preview.querySelector('b'); preview.toggleAttribute('data-nv-wait', /^AI 분석 전입니다/.test(preview.textContent.trim()));
+      if (title && title.textContent === 'AI 분석 미리보기') title.dataset.word = '읽은 내용';
+    };
+    new MutationObserver(words).observe(preview, {childList: true}); words(); return true;
+  }
+
+  // ---- State of a listing ----
+  var state = '';
+  document.addEventListener('click', function(event) { var button = event.target.closest && event.target.closest('#list .lease-state-button-v283'); state = button ? button.dataset.stateV283 : ''; }, true);
+  function stateChoice(dialog) {
+    var now = state && dialog.getAttribute('aria-label') === '매물 상태 변경' && dialog.querySelector('[data-state-v283="' + state + '"]'); state = '';
+    if (now) now.setAttribute('aria-current', 'true');
+  }
+
+  var watched = null;
+  function look(nodes) {
+    nodes.forEach(function(node) { if (node.nodeType === 1 && node.matches('dialog.lease-popup-v283')) stateChoice(node); });
+    var body = byId('unifiedFavoriteBodyV7');
+    if (body && body !== watched) { watched = body; new MutationObserver(function() { folders(body); }).observe(body, {childList: true}); folders(body); }
+  }
+  new MutationObserver(function(records) { records.forEach(function(one) { look(Array.from(one.addedNodes)); }); }).observe(document.body, {childList: true});
+  (function start(tried) { if (!quickAdd() && tried < 100) global.setTimeout(function() { start(tried + 1); }, 100); })(0);
+
+  global.JSTidyV1 = {table: table, plain: plain, pairs: pairs};
+})(window);

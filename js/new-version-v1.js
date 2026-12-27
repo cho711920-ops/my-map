@@ -216,6 +216,7 @@
   function detailMemo(body, item) {
     if (!item || !item.propertyId) return;
     readMemo(body.querySelector('.unified-detail-memo-v8'), item);
+    if (global.JSTidyV1) global.JSTidyV1.table(body.querySelector('.unified-detail-memo-v8'));
     ownMemo(body, item);
     var register = document.querySelector('#unifiedDetailDrawerV8 [data-wide-action-v26="register"]');
     if (register) register.title = '건축물대장 보기';
@@ -308,6 +309,7 @@
     var mine = new Map(); edits = edits.map(typedLines);
     edits.forEach(function(edit) { edit.lines.forEach(function(line) { mine.set(memoLine(line), edit); }); });
     if (!mine.size) return;
+    var tidy = global.JSTidyV1, divided = !!tidy && tidy.plain(content);
     var walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, function(node) { return node.parentElement.closest('details') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; });
     var nodes = [], text = '';
     while (walker.nextNode()) { nodes.push({node: walker.currentNode, start: text.length}); text += walker.currentNode.data; }
@@ -329,6 +331,7 @@
       box.className = 'nv-my-memo'; box.append(range.extractContents());
       box.dataset.when = memoDay(box, block.edit); range.insertNode(box);
     });
+    if (divided) tidy.table(content);
   }
 
   // The tenant's number is deleted, or brought back, from its own field. The
@@ -381,6 +384,12 @@
     card.querySelectorAll('.sale-spec-v357').forEach(function(one) { one.toggleAttribute('data-nv-total', single && /^(?:지상|지하|총) \d+층$/.test(one.textContent)); });
     var income = Array.prototype.map.call(card.querySelectorAll('.sale-income-v357 b'), function(one) { return one.textContent.trim(); }), rate = card.querySelector('.sale-headline-v356 > b');
     card.toggleAttribute('data-nv-noincome', !!rate && rate.textContent === '0.00%' && income.length === 2 && income.every(function(one) { return one === '0만원'; }));
+    // A line that only says 0 and 0 says nothing; large amounts are read in 억.
+    card.toggleAttribute('data-nv-zero', income.length === 2 && income.every(function(one) { return one === '0만원'; }));
+    card.querySelectorAll('.sale-card-facts-v2 b').forEach(function(one) {
+      var amount = /^([\d,]+)만원$/.exec(one.textContent.trim());
+      if (amount && Number(amount[1].replace(/,/g, '')) >= 10000) one.dataset.nvWord = eok(amount[1]); else delete one.dataset.nvWord;
+    });
   }
   // The unit can arrive a moment later, with the advertisements of a listing.
   function watchUnits() {

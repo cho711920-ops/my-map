@@ -443,7 +443,8 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 .unified-detail-gallery-v8 { margin: 0; border: 0; border-radius: 0; background: var(--nv-paper); }
 .unified-detail-hero-v8 { border: 0; border-radius: 0; background: var(--nv-paper); }
 .unified-detail-photo-nav-v8, .unified-detail-photo-nav-v8:hover { background: none; box-shadow: none; }
-.unified-detail-photo-nav-v8::before { background: rgb(20 61 52 / .86); }
+.unified-detail-photo-nav-v8 { font-size: 24px; }
+.unified-detail-photo-nav-v8::before { width: 38px; height: 38px; border: 0; background: rgb(20 61 52 / .55); }
 .unified-detail-photo-nav-v8:hover::before { background: var(--nv-go); }
 .unified-detail-photo-count-v8, .unified-photo-download-v73 { border: 0; border-radius: 5px; background: rgb(20 61 52 / .9); color: #fff; font: 700 12px/1.4 var(--js-app-font); }
 .wide-detail-primary-v26 { padding: 0 20px; border: 0; background: none; }
@@ -466,6 +467,8 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 .sale-overview-label-v2 { display: none; }
 /* No deposit and no rent on record: a return of 0% would be a claim. */
 #list .sale-photo-card-v356[data-nv-noincome] .sale-headline-v356:not(.unavailable) > b { font-size: 0; &::after { content: "미산정"; color: var(--nv-sub); font-size: 14px; font-weight: 700; } }
+#list .sale-photo-card-v356[data-nv-zero] .sale-income-v357 { display: none; }
+#list .sale-card-facts-v2 b[data-nv-word] { font-size: 0; &::after { content: attr(data-nv-word); font-size: 13px; } }
 #list .listing-building-card-v5 .sale-headline-v356:not(.unavailable) > span { font-size: 0; &::after { content: "수익률"; font-size: 12px; } }
 :is(.wide-detail-facts-v26, .building-money-grid-v183) > div { padding: 0; border: 0; background: none; }
 :is(.wide-detail-facts-v26, .building-money-grid-v183, .building-areas-v183) dt { color: var(--nv-sub); font: 500 13px/1.4 var(--js-app-font); }
@@ -486,6 +489,16 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     > .source-description-clean-v140 { white-space: inherit; }
   }
   #unifiedDetailDrawerV8 .building-floor-v183[data-nv-word]::after { color: var(--nv-ink); font: 600 14px/1.5 var(--js-app-font); }
+/* The facts of a description under each other. */
+.nv-table { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 3px 12px; margin: 10px 0; white-space: normal;
+  > span { font-size: 15px; line-height: 1.6; }
+  .nv-cut { display: none; }
+  .nv-head { grid-column: 1 / -1; font-weight: 800; }
+  .nv-key { color: var(--nv-sub); font-weight: 500; }
+  .nv-value { font-weight: 600; overflow-wrap: anywhere; }
+  .nv-value[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 15px; } }
+}
+.nv-table[data-more]::before { content: "그 밖의 정보"; grid-column: 1 / -1; font-size: 15px; font-weight: 800; }
 /* Other advertisements of the same place: price first, its source small at the right. */
 .unified-original-row-v8[data-nv-short] {
   .unified-original-body-v8 { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 8px; font-size: 0; line-height: 0; }

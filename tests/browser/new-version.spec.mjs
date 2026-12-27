@@ -2002,3 +2002,110 @@ test('a description keeps its lines, and the other advertisements say price, siz
     if (isPhone(info)) await expect(page.locator('[data-mobile-view=map]')).toBeVisible();
   }
 });
+
+test('a sale in the list says 억 for large amounts and leaves out a line of zeros', async ({page}, info) => {
+  let at = 0; for (const item of server.listings) if (item.tradeType === 'sale' && item.saleDetails) { const none = at++ % 3 === 1; item.saleDetails.totalDeposit = none ? 0 : 15500; item.saleDetails.monthlyIncome = none ? 0 : 480; }
+  await open(page, info); await toMarket(page, info, 'building_sale');
+  const read = () => page.locator('#list .listing-building-card-v5').evaluateAll(all => all.map(card => { const line = card.querySelector('.sale-income-v357'), values = [...line.querySelectorAll('b')]; return [values.map(one => one.textContent.trim()).join(' '), !!line.offsetHeight, getComputedStyle(values[0], '::after').content, getComputedStyle(values[0]).fontSize]; }));
+  await expect.poll(async () => [...new Set((await read()).map(one => one[0]))].sort()).toEqual(['0만원 0만원', '15,500만원 480만원']);
+  for (const [words, seen, painted, size] of await read()) {
+    if (words.startsWith('0')) expect(seen).toBe(false); else expect([seen, painted, size]).toEqual([true, '"1억5,500만원"', '0px']);
+  }
+});
+
+test('the facts inside a description stand under each other and not a word is lost', async ({page}, info) => {
+  const memo = ['내동 2층 단독주택 소개합니다.', '매물 정보 · 대지면적 : 276㎡ · 건축면적 : 80.48㎡', '층별 정보 · 지하 1층 : 대피소 · 지상 1층 : 주택 (73.24㎡)',
+    '넓은 거실 입주가능일 :20260328 방향기준 :거실 방수 : 5개 위반건축물여부 : 해당없음 사용승인일 :19841117 햇볕 잘 드는 집입니다.', '보증금 : 3000만원', '월세 : 50만원', '상담 시간 : 언제든지 전화 주세요', '끝 문장입니다.'].join('\n');
+  for (const item of server.listings) item.memo = item.advertisedMemo = memo;
+  await open(page, info);
+  for (const market of ['lease', 'building_sale', 'land_sale']) {
+    await toMarket(page, info, market);
+    await page.locator('#list .item .unified-thumb-v8').first().click();
+    const content = page.locator('#unifiedDetailDrawerV8 .unified-detail-memo-v8').first();
+    await expect(content.locator('.nv-table').first(), market).toBeVisible();
+    const read = await content.evaluate(node => ({
+      text: node.textContent, empty: [...node.querySelectorAll('mark')].filter(one => !one.textContent).length, inMark: !!node.querySelector('mark .nv-table'),
+      rows: [...node.querySelectorAll('.nv-table')].map(box => [...box.children].filter(one => one.offsetWidth).map(one => one.dataset.word ? getComputedStyle(one, '::after').content.slice(1, -1) : one.textContent)),
+      even: [...node.querySelectorAll('.nv-key')].every(key => { let value = key.nextElementSibling; while (!value.matches('.nv-value')) value = value.nextElementSibling; return Math.abs(value.getBoundingClientRect().top - key.getBoundingClientRect().top) < 2 && value.getBoundingClientRect().left >= key.getBoundingClientRect().right; })
+    }));
+    expect(read.text.trim().split(/\s+/).join(' '), market).toContain(memo.split(/\s+/).join(' '));
+    expect(read.rows, market).toEqual([['매물 정보', '대지면적', '276㎡', '건축면적', '80.48㎡'], ['층별 정보', '지하 1층', '대피소', '지상 1층', '주택 (73.24㎡)'],
+      ['입주가능일', '2026.03.28', '방향기준', '거실', '방수', '5개', '위반건축물여부', '해당없음', '사용승인일', '1984.11.17'], ['보증금', '3000만원'], ['월세', '50만원']]);
+    expect([read.empty, read.inMark, read.even], market).toEqual([0, false, true]);
+    await page.keyboard.press('Escape'); await expect(page.locator('#unifiedDetailDrawerV8.open')).toHaveCount(0);
+  }
+  // What cannot be divided with certainty stays as it was written.
+  expect(await page.evaluate(() => ['오전 10:30 · 오후 11:20 가능', '문의 : 언제든지 전화 주세요', '주소 https://example.test/a · 사진 : 있음', '방수 : 2개 욕실수 : 1개', '1층 상가 · 2층 주택 · 3층 주택', ''].map(line => JSTidyV1.pairs(line)))).toEqual([null, null, null, null, null, null]);
+});
+
+test('my own lines keep their red box beside the facts of a description', async ({page}, info) => {
+  for (const item of server.listings) item.memo = item.advertisedMemo = '단독주택입니다.\n매물 정보 · 대지면적 : 276㎡ · 연면적 : 117㎡';
+  await open(page, info);
+  await showList(page, info);
+  const row = page.locator('#list .item').first(), drawer = page.locator('#unifiedDetailDrawerV8');
+  await row.locator('.item-memo-toggle').click(); await row.locator('.memo-add-btn').click();
+  await row.locator('.item-memo-editor').fill('보증금 : 네고 가능 · 월세 : 주인 통화함'); await row.locator('.memo-save-btn').click();
+  await expect(row.locator('.nv-my-memo')).toHaveCount(1);
+  await page.evaluate(one => JSUnifiedListingsV8.toggleCardDetail(one), await idOf(row));
+  await expect(drawer.locator('.nv-my-memo')).toContainText('보증금 : 네고 가능 · 월세 : 주인 통화함');
+  await expect(drawer.locator('.unified-detail-memo-v8 .nv-table')).toHaveCount(1); await expect(drawer.locator('.nv-my-memo .nv-table')).toHaveCount(0);
+  // Lines of mine that stand in the description itself: boxed as one piece, the facts around them stay a table.
+  expect(await page.evaluate(() => { const box = document.createElement('div'); box.textContent = '소개\n매물 정보 · 대지면적 : 276㎡ · 연면적 : 117㎡\n끝'; const before = box.textContent; JSTidyV1.table(box); const divided = box.querySelectorAll('.nv-table').length, plain = JSTidyV1.plain(box); return [divided, plain, box.querySelectorAll('*').length, box.textContent === before]; })).toEqual([1, true, 0, true]);
+});
+
+test('the window for a new listing speaks plainly, and on a phone keeps two large buttons at hand', async ({page}, info) => {
+  await open(page, info);
+  await page.evaluate(() => openQuickAddModal());
+  const modal = page.locator('#quickAddModal'), foot = modal.locator('.quick-add-actions button:visible');
+  expect(await modal.locator('.quick-add-desc, .quick-add-actions button, .quick-add-tip').allInnerTexts().then(all => all.join(' '))).not.toMatch(/D1|AI 분석/);
+  await expect(foot).toHaveText(isPhone(info) ? ['내용 읽기', '등록하기'] : ['내용 읽기', '등록하기', '입력값 복사', '입력초기화', '닫기']);
+  await modal.locator('#qaRaw').fill('대전 서구 용문동 272-14 1층 상가 보증금 2000 월세 110 관리비 5 권리금 1000 30평 010-0000-0000');
+  await modal.locator('.parse-btn').click();
+  await expect(modal.locator('#qaDeposit')).toHaveValue('2000'); await expect(modal.locator('#quickAddPreview b').first()).toHaveAttribute('data-word', '읽은 내용');
+  if (!isPhone(info)) { await expect(modal.locator('.nv-add-close')).toBeHidden(); await expect(modal.locator('.nv-add-rest')).toBeHidden(); return; }
+  for (const button of await foot.all()) expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  // The white sheet goes down to the last line.
+  const rest = modal.locator('.nv-add-rest'); await rest.scrollIntoViewIfNeeded();
+  expect(await modal.evaluate(node => node.querySelector('.quick-add-tip').getBoundingClientRect().bottom <= node.querySelector('.quick-add-box').getBoundingClientRect().bottom + 1)).toBe(true);
+  await rest.getByRole('button', {name: '입력초기화'}).click(); await expect(modal.locator('#qaDeposit')).toHaveValue('');
+  await modal.getByRole('button', {name: '매물 등록 닫기'}).click(); await expect(modal).toBeHidden();
+});
+
+test('the choice of a state shows the present one in the colours of the list', async ({page}, info) => {
+  await open(page, info);
+  for (const state of ['미확인', '확인']) {
+    const button = page.locator('#list .lease-state-button-v283[data-state-v283="' + state + '"]').first(); await button.click();
+    const color = await button.evaluate(node => getComputedStyle(node).backgroundColor);
+    const dialog = page.locator('dialog.lease-popup-v283'), now = dialog.locator('[aria-current=true]');
+    await expect(now).toHaveCount(1); await expect(now).toHaveAttribute('data-state-v283', state); await expect(now).toHaveCSS('background-color', color);
+    expect(await now.evaluate(node => getComputedStyle(node, '::after').content)).toBe('"지금 상태 ✓"');
+    await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+  }
+});
+
+test('folders of saved listings on a computer show their photos and keep renaming and deleting aside', async ({page}, info) => {
+  test.skip(isPhone(info), 'a phone has its own list of folders');
+  await open(page, info); await page.waitForFunction(() => window.JSV6ListStore);
+  const ids = await page.locator('#list .item').evaluateAll(all => all.filter(one => one.querySelector('.unified-thumb-v8 img')).slice(0, 2).map(one => 'property:' + one.dataset.propertyId));
+  await page.evaluate(refs => { const at = '2026-12-20T00:00:00Z', one = (id, name, itemKeys) => ({id, name, itemKeys, createdAt: at, updatedAt: at}); JSV6ListStore.save('favorite', [one('fav_1', '카페 손님', refs), one('fav_2', '빈 폴더', [])]); openUnifiedFavoritesV7(); }, ids);
+  const dialog = page.locator('.unified-favorite-dialog-v7'), folder = dialog.locator('.unified-favorite-folder-v7'), more = folder.first().getByRole('button', {name: '카페 손님 폴더 관리'}), rename = folder.first().getByRole('button', {name: '이름변경'});
+  await expect(folder.first().locator('.nv-fav-photos img')).toHaveCount(2); await decoded(folder.first().locator('.nv-fav-photos img').first());
+  await expect(folder.nth(1).locator('.nv-fav-photos img')).toHaveCount(0); await expect(folder.nth(1).locator('button[onclick^="showUnified"]')).toBeHidden();
+  await expect(rename).toBeHidden(); await more.click(); await expect(rename).toBeVisible(); await expect(rename).toBeFocused();
+  await page.keyboard.press('Escape'); await expect(rename).toBeHidden(); await expect(dialog).toBeVisible(); await expect(more).toBeFocused();
+  for (const width of [1280, 760, 500]) {
+    await page.setViewportSize({width, height: 800});
+    expect(await dialog.evaluate(box => box.scrollWidth <= box.clientWidth + 1 && [...box.querySelectorAll('.unified-favorite-folder-v7')].every(one => { const name = one.querySelector('.unified-favorite-folder-name-v7').getBoundingClientRect(), side = one.querySelector('.unified-favorite-folder-actions-v7').getBoundingClientRect(); return (name.right <= side.left + 1 || name.bottom <= side.top + 1) && name.width > 80 && side.right <= box.getBoundingClientRect().right; })), String(width)).toBe(true);
+  }
+  await more.click(); await folder.first().getByRole('button', {name: '폴더삭제'}).evaluate(node => node.offsetHeight >= 40);
+  await folder.first().locator('.unified-favorite-folder-name-v7').click(); await expect(folder.first()).toHaveClass(/open/); await expect(rename).toBeHidden();
+  await expect(folder.first().locator('.nv-fav-photos img')).toHaveCount(2);
+});
+
+test('the arrows on a large photo are light, and as easy to press as before', async ({page}, info) => {
+  await open(page, info); await page.locator('#list .item .unified-thumb-v8').first().click();
+  const arrow = page.locator('#unifiedDetailDrawerV8 .unified-detail-photo-nav-v8.next');
+  await expect(arrow).toBeVisible();
+  const [width, pressed] = await arrow.evaluate(node => [parseFloat(getComputedStyle(node, '::before').width), Math.min(node.offsetWidth, node.offsetHeight)]);
+  expect(width).toBeLessThanOrEqual(38); expect(pressed).toBeGreaterThanOrEqual(44);
+});
