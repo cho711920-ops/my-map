@@ -103,6 +103,20 @@ export function candidateTotalsSql() {
       AND ${publicMasterWhereSql()} AND l.status<>'계약완료'`;
 }
 
+// The masters whose advertisement was found missing last. The start is the small
+// evidence table: the advertisements themselves carry whole raw payloads, and
+// reading all of them took longer than anybody waits. looked_at below the ad
+// limit means that every candidate there is was looked at.
+export const CANDIDATE_PICK = Object.freeze({ masters: 500, ads: 3000 });
+export function candidatePickSql() {
+  return `WITH recent AS MATERIALIZED (SELECT source_id, updated_at FROM listing_source_availability
+        WHERE kind IN ('legacy_candidate','census_missing') ORDER BY updated_at DESC, source_id LIMIT ${CANDIDATE_PICK.ads})
+      SELECT l.id, MAX(recent.updated_at) AS recorded_at, (SELECT COUNT(*) FROM recent) AS looked_at
+      FROM recent JOIN listing_sources s ON s.id=recent.source_id JOIN listings l ON l.id=s.listing_id
+      WHERE s.active=0 AND ${publicMasterWhereSql()} AND l.status<>'계약완료'
+      GROUP BY l.id ORDER BY recorded_at DESC, l.address, l.room, l.id LIMIT ${CANDIDATE_PICK.masters}`;
+}
+
 export function candidateAdCountSql() {
   return `(SELECT COUNT(*) FROM listing_source_availability candidate_availability
     JOIN listing_sources s ON s.id=candidate_availability.source_id JOIN listings l ON l.id=s.listing_id

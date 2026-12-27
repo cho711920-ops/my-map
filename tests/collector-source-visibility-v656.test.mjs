@@ -168,7 +168,7 @@ test("candidate advertisements are evidence-classified even beside live siblings
   assert.match(availabilitySource, /kind IN \('legacy_candidate','census_missing'\)/);
   assert.doesNotMatch(availabilitySource, /NOT EXISTS[^;]*live\.active=1/s);
   const candidates = d1Source.match(/async function transactionCandidates\(env\) \{([^]*?)\nconst BUSINESS_HISTORY_FIELDS/)[1];
-  assert.match(candidates, /candidateMasterWhereSql\(\)/);
+  assert.match(candidates, /candidatePickSql\(\)/); assert.match(availabilitySource.split("function candidatePickSql")[1], /publicMasterWhereSql\(\)\} AND l\.status<>'계약완료'/);
   assert.match(candidates, /GROUP BY l\.id/);
   assert.match(candidates, /candidateKind: "master-source-candidates"/);
   assert.doesNotMatch(candidates, /originalId: original\.originalId/);

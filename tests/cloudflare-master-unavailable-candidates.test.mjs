@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { handleD1GetAction, refreshOperationsDashboard, adjustOperationsDashboard } from '../cloudflare/src/d1-api.js';
+import { CANDIDATE_PICK } from '../cloudflare/src/source-availability.js';
 
 function fixture(t) {
   const db = new DatabaseSync(':memory:');
@@ -109,13 +110,36 @@ test('adjusting an old advertisement-count snapshot refreshes the authoritative 
   assert.equal(result.transactionCheckCandidates, 1); assert.equal(result.history, 0);
 });
 
-test('candidate total is not silently capped when the bounded list returns two thousand masters', async t => {
+test('candidate total is not silently capped when the bounded list returns as many masters as fit', async t => {
   const f = fixture(t);
   f.db.exec('BEGIN');
   for (let i = 0; i < 2001; i++) { f.master('M' + i); f.source('S' + i, 'M' + i, 0); }
   f.db.exec('COMMIT');
   const result = await f.candidates();
-  assert.equal(result.count, 2001); assert.equal(result.returnedCount, 2000); assert.equal(result.hasMore, true);
-  assert.equal(new Set(result.candidates.map(row => row.propertyId)).size, 2000);
+  assert.equal(result.count, 2001); assert.equal(result.returnedCount, CANDIDATE_PICK.masters); assert.equal(result.hasMore, true);
+  assert.equal(new Set(result.candidates.map(row => row.propertyId)).size, CANDIDATE_PICK.masters);
   assert.equal((await refreshOperationsDashboard(f.env)).transactionCheckCandidates, 2001);
+});
+
+test('the list begins with the advertisement found missing last and keeps the totals of the dashboard', async t => {
+  const f = fixture(t), many = CANDIDATE_PICK.masters + 5, at = n => new Date(Date.UTC(2026, 0, 1) + n * 60000).toISOString();
+  const when = (time, id) => f.db.prepare('UPDATE listing_source_availability SET updated_at=? WHERE source_id=?').run(time, id);
+  f.db.exec('BEGIN');
+  for (let i = 0; i < many; i++) { f.master('M' + i); f.source('S' + i, 'M' + i, 0); when(at(i), 'S' + i); }
+  // An older absence of the same listing does not move it down, and an advertisement that is back is not counted.
+  f.source('S-old', 'M' + (many - 1), 0); when(at(-9), 'S-old'); f.source('S-live', 'M' + (many - 1), 1);
+  f.db.exec('COMMIT'); await refreshOperationsDashboard(f.env);
+  const result = await f.candidates();
+  assert.deepEqual(result.candidates.map(row => row.propertyId), Array.from({ length: CANDIDATE_PICK.masters }, (_, i) => 'public-M' + (many - 1 - i)));
+  assert.equal(result.count, many); assert.equal(result.candidateAdCount, many + 1); assert.equal(result.hasMore, true);
+  assert.equal(result.candidates[0].candidateOriginalCount, 2);
+});
+
+test('a listing with more missing advertisements than are looked at first is told once, and the rest is said to be there', async t => {
+  const f = fixture(t); f.db.exec('BEGIN'); f.master('big'); f.master('older');
+  for (let i = 0; i < CANDIDATE_PICK.ads; i++) { f.source('B' + i, 'big', 0); f.db.prepare("UPDATE listing_source_availability SET updated_at='2026-02-02' WHERE source_id=?").run('B' + i); }
+  f.source('O', 'older', 0); f.db.prepare("UPDATE listing_source_availability SET updated_at='2026-01-01' WHERE source_id='O'").run(); f.db.exec('COMMIT');
+  const result = await f.candidates();
+  assert.deepEqual(result.candidates.map(row => row.propertyId), ['public-big']);
+  assert.equal(result.count, 2); assert.equal(result.hasMore, true); assert.equal(result.candidateAdCount, CANDIDATE_PICK.ads + 1);
 });

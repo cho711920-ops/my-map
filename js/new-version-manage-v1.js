@@ -178,6 +178,22 @@
     next = [next && next.at > Date.now() ? '다음 수집: ' + next.said : '', warned, old].filter(Boolean).join('\n'); if (next) box.dataset.next = next;
     told.after(box);
   }
+  // Of twelve numbers three are read every day; what somebody has to look at is
+  // told as one more, and the rest stands behind a button.
+  var opened = new Set();
+  function brief(card) {
+    var grid = card.querySelector('.collection-result-grid'), name = card.querySelector('h3').textContent; if (!grid || card.querySelector('.nv-source-more')) return;
+    var sum = 0, known = false;
+    grid.querySelectorAll(':scope > div').forEach(function(cell) {
+      var value = cell.querySelector('b').textContent.replace(/,/g, ''); cell.toggleAttribute('data-nv-rest', ['신규광고', '신규통합매물', '원본광고 미노출'].indexOf(cell.querySelector('small').textContent) < 0);
+      if (cell.matches('.review, .fail') && given(value)) { known = true; sum += Number(value); }
+    });
+    var check = document.createElement('div'), more = document.createElement('button'); check.className = 'nv-source-check'; check.dataset.value = known ? plain(sum) : '기록 없음'; check.toggleAttribute('data-nv-some', sum > 0);
+    more.type = 'button'; more.className = 'nv-source-more';
+    function show(on) { card.toggleAttribute('data-nv-open', on); more.dataset.word = on ? '접기' : '나머지 숫자 보기'; more.setAttribute('aria-expanded', String(on)); more.setAttribute('aria-label', name + (on ? ' 숫자 접기' : ' 나머지 숫자 보기')); }
+    more.addEventListener('click', function() { var on = !card.hasAttribute('data-nv-open'); if (on) opened.add(name); else opened.delete(name); show(on); });
+    grid.append(check); grid.after(more); show(opened.has(name));
+  }
   function collections() {
     var panel = byId('operationsCollectionsPanel'); if (panel) kept(panel);
     var bar = panel && panel.querySelector('.collection-overview > .collection-toolbar'); if (!bar) return;
@@ -193,8 +209,11 @@
     panel.querySelectorAll('.collection-result-grid b, .collection-table td, .collection-source-card header span').forEach(function(one) { if (RESULTS[one.textContent]) word(one, RESULTS[one.textContent]); });
     panel.querySelectorAll('.collection-source-card > p').forEach(function(one) {
       var lines = [].reduce.call(one.childNodes, function(all, node) { if (node.nodeName === 'BR') all.push(''); else all[all.length - 1] += node.textContent; return all; }, ['']);
-      word(one, lines.map(function(line) { return line.replace(/^최근 범위 1회 결과 · /, '').replace(/^완전수집 ([YN]).*$/, function(_, all) { return all === 'Y' ? '끝까지 살펴봤습니다' : '끝까지 보지 못했습니다'; }); }).join('\n'));
+      // That everything was looked at stands beside the name already; that it was not is told first of all.
+      var part = lines.some(function(line) { return /^완전수집 N/.test(line); }); if (part) one.dataset.late = '끝까지 보지 못했습니다'; else delete one.dataset.late;
+      word(one, lines.filter(function(line) { return !/^완전수집 [YN]/.test(line); }).map(function(line) { line = line.replace(/^최근 범위 1회 결과 · /, ''); var at = clock(line); return at ? line.replace(/^\d{4}\.\d+\.\d+\.? \d+:\d+/, at.said) : line; }).join('\n'));
     });
+    panel.querySelectorAll('.collection-source-card').forEach(brief);
   }
 
   // ---- Listings kept off the map until somebody looked, and old records cleared away ----
@@ -328,9 +347,11 @@
   var DEEDS = {updateProperty: '매물을 고쳤습니다', updatePropertyMemo: '메모를 고쳤습니다', toggleDone: '계약 상태를 바꿨습니다', deleteProperty: '매물을 지웠습니다', restoreListingHistory: '이전 값으로 되돌렸습니다', quickAdd: '직접 등록했습니다', collectorCreated: '처음 들어온 날', sourceMerged: '광고가 하나 더 붙었습니다', sourceUpdated: '광고 내용이 바뀌었습니다',
     sourceAddressReclassification: '주소가 다른 광고를 떼어냈습니다', consolidateExistingMasters: '같은 매물을 하나로 합쳤습니다', consolidateSelectedMasters: '같은 매물을 하나로 합쳤습니다', separateOriginalListing: '광고를 다른 매물로 나눴습니다', preserveConfirmedVisitOnMove: '출입 메모를 옮겨 적었습니다', emptyMasterRemovedAfterMove: '남은 광고가 없어 정리했습니다', resolveOperationsQualityHold: '광고를 보고 확인을 마쳤습니다'};
   var LABELS = {'신규 등록': '처음 들어온 날', '원본 갱신': DEEDS.sourceUpdated, '원본 통합': DEEDS.sourceMerged, '매물정보 수정': DEEDS.updateProperty, '메모 수정': DEEDS.updatePropertyMemo, '계약상태 변경': DEEDS.toggleDone, '매물 삭제': DEEDS.deleteProperty, '이전 값 복구': DEEDS.restoreListingHistory, '검수 후 통합': DEEDS.consolidateExistingMasters, '공개 보류 검수': DEEDS.resolveOperationsQualityHold};
-  var PLACES = {naver: '네이버 광고', daangn: '당근 광고', gongsil: '공실박스 광고', '네이버': '네이버 광고', '당근': '당근 광고', '공실박스': '공실박스 광고'}, KINDS = {lease: '임대', sale: '매매', active: '계약가능', deleted: '삭제됨', completed: '계약완료', '미확인': '없음'};
+  var PLACES = {naver: '네이버 광고', daangn: '당근 광고', gongsil: '공실박스 광고', '네이버': '네이버 광고', '당근': '당근 광고', '공실박스': '공실박스 광고', collector: '자동수집'}, KINDS = {lease: '임대', sale: '매매', active: '계약가능', deleted: '삭제됨', completed: '계약완료', '미확인': '없음'};
   function timeline(modal) {
     var title = modal.querySelector('h3'), small = modal.querySelector('header small'), id = title.textContent.replace(/ 변경 타임라인$/, ''), list = typeof allItems !== 'undefined' && Array.isArray(allItems) ? allItems : [], item = list.find(function(one) { return one && one.propertyId === id; }), place = item && item.address, more = '';
+    // The live page keeps only the listings it shows.
+    if (!item && global.JSQueryListingsV152 && global.JSQueryListingsV152.active()) { item = global.JSQueryListingsV152.lookup('property:' + id); place = item && item.address; }
     if (item) more = [item.name, global.formatListingRoomForCardV653 ? global.formatListingRoomForCardV653(item.room, item.floor) : item.room].filter(Boolean).join(' · ');
     // Not among the listings here: the card it was opened from knows its address.
     else document.querySelectorAll('#operationsReviewsPanel .review-candidate').forEach(function(card) { var button = card.querySelector('.review-candidate-actions button:last-child'), line = card.querySelector('p'); if (button && line && (button.getAttribute('onclick') || '').indexOf("'" + id + "'") > 0) place = line.textContent.split(' · ')[0].trim(); });

@@ -13,14 +13,14 @@ const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 
 assert.match(api, /"transactionCandidates"/);
 const candidateApi = api.match(/async function transactionCandidates\(env\) \{([^]*?)\nconst BUSINESS_HISTORY_FIELDS/)[1];
-assert.match(candidateApi, /candidateMasterWhereSql\(\)/);
+assert.match(candidateApi, /candidatePickSql\(\)/); assert.match(candidateApi, /WHERE \$\{candidateSourceWhereSql\(\)\}/);
 assert.match(candidateApi, /GROUP BY l\.id/);
 assert.match(candidateApi, /candidateKind: "master-source-candidates"/);
 assert.doesNotMatch(candidateApi, /originalId: original\.originalId/);
 assert.match(candidateApi, /lm\.source_id=s\.id/);
 assert.match(candidateApi, /candidateOriginals:/);
 assert.match(api, /operating_memo[\s\S]*?thumbnail/);
-assert.match(api, /LIMIT 2000/);
+const picking = fs.readFileSync(path.join(root, "cloudflare/src/source-availability.js"), "utf8").split("export function candidatePickSql")[1].split("export function")[0]; assert.match(picking, /LIMIT \$\{CANDIDATE_PICK\.masters\}/); assert.match(picking, /LIMIT \$\{CANDIDATE_PICK\.ads\}/); assert.match(picking, /s\.active=0 AND \$\{publicMasterWhereSql\(\)\} AND l\.status<>'계약완료'/);
 assert.match(ui, /dashboardCard\("(?:거래확인 후보|광고 미노출|원본 광고 미노출)"[\s\S]*?"transactions"\)/);
 assert.match(ui, /window\.openTransactionCandidates = function/);
 assert.match(ui, /window\.openTransactionCandidatePropertyV1 = function/);

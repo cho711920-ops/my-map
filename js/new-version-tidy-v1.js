@@ -1,6 +1,7 @@
-/* Easier reading in four places of /new: the facts inside a description, the
- * folders of saved listings, the window for a new listing and the choice of a
- * state. The words of the app stay in the page as they are, except on the
+/* Easier reading in several places of /new: the facts inside a description, the
+ * folders of saved listings, the window for a new listing, the choice of a
+ * state, attachments, the start of a visit and the prices an advertisement had.
+ * The words of the app stay in the page as they are, except on the
  * buttons for a new listing; the rest is shown differently by the css. */
 (function(global) {
   'use strict';
@@ -186,6 +187,57 @@
   function stateChoice(dialog) {
     var now = state && dialog.getAttribute('aria-label') === '매물 상태 변경' && dialog.querySelector('[data-state-v283="' + state + '"]'); state = '';
     if (now) now.setAttribute('aria-current', 'true');
+    if (dialog.getAttribute('aria-label') === '선택 매물 일괄 처리') several(dialog);
+  }
+  function word(node, text) { if (!node) return; if (text == null) delete node.dataset.word; else if (node.dataset.word !== text) node.dataset.word = text; }
+  // The state of several listings at once.
+  function several(dialog) {
+    var title = dialog.querySelector('h2'), under = dialog.querySelector(':scope > p, header p'), count = /처리 대상 ([\d,]+)개/.exec(under ? under.textContent : ''); if (!title || !count) return;
+    dialog.setAttribute('data-nv-several', ''); word(under, '고른 매물이 한 번에 바뀝니다');
+    var tell = function() { word(title, title.textContent === '선택 매물 일괄 처리' ? count[1] + '개 상태 바꾸기' : null); }; new MutationObserver(tell).observe(title, {childList: true, characterData: true, subtree: true}); tell();
+    [['확인', '직접 보고 온 매물'], ['보류', '잠시 미뤄 두는 매물']].forEach(function(one) { var button = dialog.querySelector('[data-state-v283="' + one[0] + '"]'); if (button) button.dataset.more = one[1]; });
+  }
+
+  // ---- Attachments ----
+  function attachments(dialog) {
+    var files = dialog.querySelector('[data-files]'), add = dialog.querySelector('[data-add]'), said = dialog.querySelector('[role=status]');
+    word(add, '파일 올리기'); add.setAttribute('aria-label', '파일 올리기'); word(dialog.querySelector('.attachment-help-v181'), '사진 · PDF · 엑셀, 하나에 20MB까지 · 올린 계정에서만 보입니다');
+    var tell = function() {
+      var none = files.querySelector('.attachment-empty-v181'); dialog.toggleAttribute('data-nv-none', !!none);
+      if (none) { none.dataset.word = '아직 올린 자료가 없습니다'; none.dataset.more = '임대차 표, 도면, 사진을 여기에 올려 두세요'; }
+      // The line above says so already.
+      word(said, said.textContent === '올린 계정에서만 보이는 자료입니다.' ? '' : null);
+    };
+    var watch = new MutationObserver(tell); watch.observe(files, {childList: true}); watch.observe(said, {childList: true, characterData: true, subtree: true}); tell();
+  }
+
+  // ---- The start of a visit, before anything was saved for one ----
+  function visiting(modal) {
+    var body = modal.querySelector('#aivLauncherBody'), title = modal.querySelector('.aiv-modal-title'), under = modal.querySelector('.aiv-modal-subtitle'); if (!body) return;
+    word(title, '임장 시작하기');
+    var tell = function() {
+      var none = body.querySelector('.aiv-empty'); word(under, none ? '보러 갈 매물을 묶어 두면 순서대로 안내합니다' : '어느 폴더로 갈까요?'); if (!none || none.querySelector('button')) return;
+      word(none.querySelector('strong'), '아직 만든 임장목록이 없습니다'); word(none.querySelector('span'), '보러 갈 매물의 하트를 눌러\n찜 폴더에 담으면 여기에 나옵니다');
+      var go = document.createElement('button'); go.type = 'button'; go.className = 'nv-visit-go'; go.dataset.word = '매물 고르러 가기'; go.setAttribute('aria-label', '매물 고르러 가기');
+      go.addEventListener('click', function() { global.JSAiVisitV6.closeLauncher(); if (global.JSNewVersionV1.isPhone() && global.JSMobileAppV1) global.JSMobileAppV1.setView('list'); });
+      none.append(go);
+    };
+    new MutationObserver(tell).observe(body, {childList: true}); tell();
+  }
+
+  // ---- The prices an advertisement had, in the detail of a sale ----
+  var CHANGES = {'면적·주소·매매범위 등 조건도 변경됨': '면적이나 주소도 함께 바뀌었습니다', '수집 호가 변경 확인': '매매가가 바뀌었습니다', '수집 기록에서 확인한 호가': '이날 적혀 있던 매매가'};
+  function prices(body) {
+    var box = body && body.querySelector('.sale-asking-history-v9'); if (!box || box.hasAttribute('data-nv-plain')) return; box.setAttribute('data-nv-plain', '');
+    var more = box.closest('.building-more-v183'), sheet = more && more.querySelector('[data-sale-action="report"]'), ask = box.querySelector('[data-history-load]'), said = box.querySelector('[data-history-status]'), list = box.querySelector('[data-history-entries]');
+    if (more) word(more.querySelector(':scope > summary'), '검토서 · 값이 바뀐 기록'); if (sheet) { word(sheet, '검토서 만들어 인쇄하기'); sheet.setAttribute('aria-label', '검토서 만들어 인쇄하기'); }
+    word(box.querySelector('summary'), '매매가가 바뀐 적이 있나요?'); word(box.querySelector(':scope > p:not([role])'), '이 광고를 모아 온 날마다 적힌 매매가를 찾아봅니다');
+    var tell = function() {
+      word(ask, ask.textContent === '이력 조회' ? '매매가 기록 보기' : null); if (ask.dataset.word) ask.setAttribute('aria-label', ask.dataset.word); else ask.removeAttribute('aria-label');
+      var text = said.textContent, count = /확인된 이력 ([\d,]+)건/.exec(text); word(said, /확인된 호가 이력이 없습니다/.test(text) ? '모아 둔 기록에는 매매가가 없습니다' : count ? '모아 둔 기록 ' + count[1] + '건' : /읽고 있습니다/.test(text) ? '찾고 있습니다' : null);
+      list.querySelectorAll('small').forEach(function(one) { word(one, CHANGES[one.textContent] || null); });
+    };
+    var watch = new MutationObserver(tell); watch.observe(ask, {childList: true}); watch.observe(said, {childList: true, characterData: true, subtree: true}); watch.observe(list, {childList: true}); tell();
   }
 
   // ---- What the conditions leave, on the button that closes their window ----
@@ -258,12 +310,13 @@
 
   var watched = null;
   function look(nodes) {
-    nodes.forEach(function(node) { if (node.nodeType === 1 && node.matches('dialog.lease-popup-v283')) stateChoice(node); if (node.id === 'propertyEditModalV630') editing(node); });
+    nodes.forEach(function(node) { if (node.nodeType === 1 && node.matches('dialog.lease-popup-v283')) stateChoice(node); if (node.id === 'propertyEditModalV630') editing(node); if (node.id === 'listingAttachmentsDialogV181') attachments(node); if (node.id === 'aiVisitLauncherModal') visiting(node); });
     var body = byId('unifiedFavoriteBodyV7');
     if (body && body !== watched) { watched = body; new MutationObserver(function() { folders(body); }).observe(body, {childList: true}); folders(body); }
   }
   new MutationObserver(function(records) { records.forEach(function(one) { look(Array.from(one.addedNodes)); }); }).observe(document.body, {childList: true});
   [quickAdd, finishing, chosen, moreMenu, dashboard].forEach(function(one) { (function start(tried) { if (!one() && tried < 150) global.setTimeout(function() { start(tried + 1); }, 100); })(0); });
 
-  global.JSTidyV1 = {table: table, plain: plain, pairs: pairs};
+  if (byId('aiVisitLauncherModal')) visiting(byId('aiVisitLauncherModal')); if (byId('listingAttachmentsDialogV181')) attachments(byId('listingAttachmentsDialogV181'));
+  global.JSTidyV1 = {prices: prices, table: table, plain: plain, pairs: pairs};
 })(window);

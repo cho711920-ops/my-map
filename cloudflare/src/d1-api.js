@@ -29,7 +29,7 @@ import { loadManualRoomOverrides, loadManualRepresentativeFields, withSourceOrig
 import { sourceSnapshotParentSql, sourceSnapshotProofSql, hashSourceSnapshotRows, createSourceSnapshotReadAccumulator } from "./source-snapshot-proof.js";
 import {
   SOURCE_CANDIDATE_POLICY_VERSION, availabilityKindSql, absenceMetadataSql, candidateSourceWhereSql,
-  publicSourceWhereSql, publicMasterWhereSql, publicMasterSourcesWhereSql, candidateMasterWhereSql, candidateAdCountSql, candidateTotalsSql
+  publicSourceWhereSql, publicMasterWhereSql, publicMasterSourcesWhereSql, candidatePickSql, candidateTotalsSql, CANDIDATE_PICK
 } from "./source-availability.js";
 
 const UNIFIED_FIELDS = [
@@ -1402,16 +1402,31 @@ async function operationsDashboard(env) {
   }
 }
 
+// How many candidates there are in all. When every one of them was looked at the
+// rows say it; otherwise it is the number the dashboard card shows, since
+// counting them anew reads every advertisement.
+async function transactionCandidateTotals(env, rows) {
+  if (rows.length && rows.length < CANDIDATE_PICK.masters && Number(rows[0].looked_at) < CANDIDATE_PICK.ads) {
+    return { count: rows.length, ads: rows.reduce((sum, row) => sum + (Number(row.candidate_ad_count) || 0), 0) };
+  }
+  if (rows.length) {
+    const kept = await env.DB.prepare("SELECT payload_json FROM operations_snapshots WHERE snapshot_key='main' LIMIT 1").first();
+    let known = parseJson(kept?.payload_json, {});
+    if (known.advertisementPolicyVersion !== SOURCE_CANDIDATE_POLICY_VERSION) known = await operationsDashboard(env);
+    return { count: Math.max(rows.length, Number(known.transactionCheckCandidates) || 0), ads: Number(known.candidateAdCount) || 0 };
+  }
+  const all = await env.DB.prepare(candidateTotalsSql()).first();
+  return { count: Number(all?.transaction_candidates) || 0, ads: Number(all?.candidate_ad_count) || 0 };
+}
+
 async function transactionCandidates(env) {
-  const where = candidateMasterWhereSql();
-  const total = await env.DB.prepare(`SELECT
-    (SELECT COUNT(*) FROM listings l WHERE ${where}) AS count,
-    ${candidateAdCountSql()} AS candidate_ad_count,
-    (SELECT COUNT(*) FROM listings l WHERE ${publicMasterWhereSql()} AND l.status='계약완료') AS manual_completed`).first();
-  const result = await env.DB.prepare(`SELECT
+  // The masters are chosen first; photos and advertisement counts are then
+  // looked up for those alone, not for every candidate there is.
+  const result = await env.DB.prepare(`WITH picked AS MATERIALIZED (${candidatePickSql()})
+    SELECT
       l.id, l.property_id, l.title, l.address, l.room, l.listing_type, l.trade_type, l.sale_price,
       l.deposit, l.monthly_rent, l.maintenance_fee, l.premium, l.area_m2,
-      l.main_source, l.operating_memo, l.source_url,
+      l.main_source, l.operating_memo, l.source_url, picked.looked_at,
       COUNT(s.id) AS candidate_ad_count, MAX(s.missing_count) AS missing_count,
       (SELECT COUNT(*) FROM listing_sources member WHERE member.listing_id=l.id AND ${publicSourceWhereSql("member")}) AS source_count,
       (SELECT COUNT(*) FROM listing_sources live WHERE live.listing_id=l.id AND live.active=1) AS active_source_count,
@@ -1420,11 +1435,10 @@ async function transactionCandidates(env) {
         WHERE lm.listing_id=l.id AND lm.status<>'deleted' AND trim(COALESCE(lm.external_url,''))<>''
           AND lm.external_url NOT LIKE '%/avatars/%'
         ORDER BY lm.sort_order, lm.rowid LIMIT 1) AS thumbnail
-    FROM listings l JOIN listing_sources s ON s.listing_id=l.id
-    WHERE ${where} AND ${candidateSourceWhereSql()}
+    FROM picked JOIN listings l ON l.id=picked.id JOIN listing_sources s ON s.listing_id=l.id
+    WHERE ${candidateSourceWhereSql()}
     GROUP BY l.id
-    ORDER BY MAX(s.updated_at) DESC, l.address, l.room, l.id
-    LIMIT 2000`).all();
+    ORDER BY picked.recorded_at DESC, l.address, l.room, l.id`).all();
   const rows = result?.results || [];
   const ids = rows.map(row => clean(row.id));
   const publicIds = new Map(rows.map(row => [clean(row.id), clean(row.property_id || row.id)]));
@@ -1476,11 +1490,13 @@ async function transactionCandidates(env) {
     lastCheckedAt: clean(row.last_checked_at), sourceUnavailable: true,
     evidenceNotice: "과거 미노출 후보와 동일범위 전체목록 미노출 기록입니다. 실제 광고 삭제·거래완료 확인은 아닙니다."
   }));
-  const count = Number(total?.count) || 0;
-  const manualCompleted = Number(total?.manual_completed) || 0;
+  const [total, completed] = await Promise.all([transactionCandidateTotals(env, rows), env.DB.prepare(`SELECT COUNT(*) AS manual_completed
+    FROM listings l WHERE ${publicMasterWhereSql()} AND l.status='계약완료'`).first()]);
+  const { count } = total;
+  const manualCompleted = Number(completed?.manual_completed) || 0;
   return { ok: true, action: "transactionCandidates", count, returnedCount: candidates.length,
     hasMore: count > candidates.length, candidates, totalUnavailable: count, manualCompleted,
-    candidateAdCount: Number(total?.candidate_ad_count) || 0,
+    candidateAdCount: total.ads,
     returnedCandidateAdCount: candidates.reduce((sum,row) => sum + row.returnedCandidateOriginalCount, 0),
     candidateOriginalsHasMore: candidates.some(row => row.candidateOriginalsHasMore),
     completedOnlyTotal: count + manualCompleted, advertisementPolicyVersion: SOURCE_CANDIDATE_POLICY_VERSION, source: "D1" };

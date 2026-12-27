@@ -829,7 +829,7 @@ test('the lookups and the purchase review of a building come after its descripti
   await expect(drawer.locator('.unified-detail-utility-actions-v8 > .attachment-entry-v181')).toBeVisible();
   // What the top already says is not said again, and comparing is gone.
   await drawer.locator('.building-more-v183 > summary').click();
-  await expect(drawer.getByRole('button', {name: '개별 검토서'})).toBeVisible();
+  await expect(drawer.getByRole('button', {name: '검토서 만들어 인쇄하기'})).toBeVisible();
   await expect(drawer.getByRole('button', {name: '선택 매물 비교'})).toHaveCount(0);
   const facts = await drawer.locator('.building-more-v183 .listing-sale-details-v1 dl > div > dt').evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => node.textContent.trim()));
   for (const said of ['대지면적', '연면적', '기존 보증금 합계', '기존 월 임대수입', '단순 연 수익률']) expect(facts).not.toContain(said);
@@ -2508,4 +2508,48 @@ test('on a phone the four numbers stand two by two', async ({page}, info) => {
   expect(new Set(at.map(one => one.x)).size).toBe(2); expect(new Set(at.map(one => one.y)).size).toBe(2); expect(at.every(one => one.wide && one.right <= page.viewportSize().width)).toBe(true); await page.screenshot({path: info.outputPath('numbers.png')});
   // Six digits fit as well.
   await cards.first().locator('strong').evaluate(node => { node.textContent = '215,014'; }); expect(await cards.first().evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+});
+
+test('what a collector brought is four numbers, and the rest on asking', async ({page}, info) => {
+  const errors = await manage(page, info, 'collections'), card = page.locator('.collection-source-card').nth(1), shown = card.locator('.collection-result-grid > div:visible'), more = card.locator('.nv-source-more');
+  await expect(shown).toHaveCount(4); expect(await told(shown.locator('small'))).toEqual(['새 광고', '새 매물', '내려간 광고']); await expect(card.locator('.nv-source-check')).toHaveAttribute('data-value', /^[1-9]/); await expect(card.locator(':scope > p')).toHaveAttribute('data-late', '끝까지 보지 못했습니다'); await expect(page.locator('.collection-source-card').first().locator(':scope > p')).not.toHaveAttribute('data-late');
+  // Everything the person has to look at is in that one number.
+  const parts = await card.locator('.collection-result-grid > :is(.review, .fail) > b').allTextContents(); expect(parts.reduce((sum, one) => sum + Number(one.replace(/,/g, '')), 0)).toBe(Number((await card.locator('.nv-source-check').getAttribute('data-value')).replace(/,/g, '')));
+  await more.click(); await expect(more).toHaveAttribute('aria-expanded', 'true'); expect(await shown.count()).toBeGreaterThan(10); await card.scrollIntoViewIfNeeded(); await page.screenshot({path: info.outputPath('source-open.png')});
+  // It stays open when the numbers are read again.
+  await page.locator('#operationsCollectionsPanel .collection-toolbar').first().getByRole('button', {name: '새로고침'}).click(); await page.waitForTimeout(700); await expect(more).toHaveAttribute('aria-expanded', 'true'); await more.click(); await expect(shown).toHaveCount(4); expect(errors).toEqual([]);
+});
+
+test('the window of attachments says what belongs there, and shows the files that are', async ({page}, info) => {
+  await open(page, info); await page.evaluate(() => { const tab = document.querySelector('[data-market-v249=building_sale]'); if (tab && tab.offsetWidth) return tab.click(); const box = document.querySelector('.jsm-search-v1 select'); box.value = 'building_sale'; box.dispatchEvent(new Event('change', {bubbles: true})); }); await expect(page.locator('#list .item.listing-building-card-v5').first()).toBeAttached();
+  const dialog = page.locator('#listingAttachmentsDialogV181'), add = dialog.locator('[data-add]');
+  // The list is drawn once more just after the market was changed; a press in that moment is made again.
+  await expect(async () => { if (!await dialog.isVisible()) await page.locator('#list .item button', {hasText: '첨부'}).nth(4 + info.retry).evaluate(node => node.click()); await expect(dialog).toBeVisible({timeout: 1500}); }).toPass({timeout: 15000});
+  await expect(dialog.locator('.attachment-empty-v181')).toHaveAttribute('data-word', '아직 올린 자료가 없습니다'); await expect(add).toBeVisible(); await expect(dialog.locator('.attachment-toolbar-v181 button:visible')).toHaveCount(1); await page.screenshot({path: info.outputPath('files-none.png')});
+  const close = await dialog.locator('[data-close]').boundingBox(); expect(close.width).toBeGreaterThanOrEqual(44); expect(close.height).toBeGreaterThanOrEqual(44);
+  const box = await dialog.locator('[data-files]').boundingBox(), button = await add.boundingBox(); expect(button.y).toBeGreaterThan(box.y); expect(button.y + button.height).toBeLessThan(box.y + box.height);
+  const choosing = page.waitForEvent('filechooser'); await add.click(); await (await choosing).setFiles({name: '도면.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')});
+  await expect(dialog.locator('.attachment-file-v181')).toHaveCount(1); await expect(dialog).not.toHaveAttribute('data-nv-none'); await page.waitForTimeout(300); await page.screenshot({path: info.outputPath('files-one.png')});
+  const file = await dialog.locator('.attachment-file-v181').boundingBox(), after = await add.boundingBox(); expect(after.y + after.height).toBeLessThanOrEqual(file.y); expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+});
+
+test('changing several listings says how many and what each state means', async ({page}, info) => {
+  await open(page, info); if (isPhone(info)) await page.locator('[data-mobile-view="list"]').click(); await page.evaluate(() => [...document.querySelectorAll('#list .item .action-select-check')].slice(0, 3).forEach(one => one.click())); await page.evaluate(() => document.querySelector('.selection-bulk-btn').click());
+  const dialog = page.locator('dialog.lease-popup-v283[open]'), hold = dialog.locator('[data-state-v283="보류"]'); await expect(dialog.locator('h2')).toHaveAttribute('data-word', '3개 상태 바꾸기'); await expect(hold).toHaveAttribute('data-more', '잠시 미뤄 두는 매물'); await expect(dialog.locator('[data-state-v283="확인"]')).toHaveAttribute('data-more', '직접 보고 온 매물'); await page.screenshot({path: info.outputPath('several.png')});
+  await hold.click(); await expect(dialog.locator('h2')).toHaveText('보류 사유 선택'); await expect(dialog.locator('h2')).not.toHaveAttribute('data-word');
+});
+
+test('without a list of visits the window tells how to make one', async ({page}, info) => {
+  await page.route(/scope=visitSession/, route => route.request().method() === 'GET' ? route.fulfill({json: {ok: true, found: false, version: 0}}) : route.fallback()); await open(page, info); await page.waitForFunction(() => window.startAiVisitPreview && window.JSV6ListStore && window.JSAiVisitV6); await page.evaluate(() => { JSV6ListStore.load = () => []; startAiVisitPreview(); }); const modal = page.locator('#aiVisitLauncherModal'), go = modal.locator('.nv-visit-go');
+  await expect(modal.locator('.aiv-modal-title')).toHaveAttribute('data-word', '임장 시작하기'); await expect(modal.locator('.aiv-empty strong')).toHaveAttribute('data-word', '아직 만든 임장목록이 없습니다'); await page.screenshot({path: info.outputPath('visit-none.png')});
+  await go.click(); await expect(modal.locator('.aiv-empty')).toBeHidden(); await expect(page.locator('#list .item').first()).toBeVisible();
+  // What it says is right: a folder of saved listings is what can be visited.
+  await page.evaluate(() => { const item = allItems[0]; JSV6ListStore.load = () => [{id: 'F1', name: '봉명동 손님', itemKeys: ['property:' + item.propertyId]}]; startAiVisitPreview(); }); await expect(modal).toContainText('봉명동 손님'); await expect(go).toHaveCount(0); await expect(modal.locator('.aiv-modal-subtitle')).toHaveAttribute('data-word', '어느 폴더로 갈까요?');
+});
+
+test('the prices an advertisement had are asked for in plain words', async ({page}, info) => {
+  await open(page, info); await page.evaluate(() => { const tab = document.querySelector('[data-market-v249=building_sale]'); if (tab && tab.offsetWidth) return tab.click(); const box = document.querySelector('.jsm-search-v1 select'); box.value = 'building_sale'; box.dispatchEvent(new Event('change', {bubbles: true})); }); await expect(page.locator('#list .item.listing-building-card-v5').first()).toBeAttached(); await page.evaluate(() => JSUnifiedListingsV8.toggleCardDetail(document.querySelector('#list .item').dataset.propertyId)); const drawer = page.locator('#unifiedDetailDrawerV8'), box = drawer.locator('.sale-asking-history-v9'), ask = box.locator('[data-history-load]');
+  await expect(box).toHaveAttribute('data-nv-plain', ''); await box.evaluate(node => { for (let one = node; one; one = one.parentElement) if (one.tagName === 'DETAILS') one.open = true; });
+  await expect(drawer.locator('.building-more-v183 > summary')).toHaveAttribute('data-word', '검토서 · 값이 바뀐 기록'); await expect(ask).toHaveAttribute('data-word', '매매가 기록 보기'); await box.scrollIntoViewIfNeeded(); await page.screenshot({path: info.outputPath('prices.png')});
+  await ask.click(); await expect(box.locator('[data-history-status]')).toHaveAttribute('data-word', /^모아 둔 기록/); await page.screenshot({path: info.outputPath('prices-told.png')});
 });

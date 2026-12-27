@@ -418,7 +418,24 @@
     .collection-table { font-size: 14px; :is(th, td)[data-word]::after { white-space: nowrap; } }
     .collection-table-wrap { border-color: var(--nv-line); border-radius: 12px; }
     .collection-source-card { border: 0; border-radius: 12px; h3 { color: var(--nv-ink); } > p { color: var(--nv-sub); font-size: 14px; } > p[data-word] { font-size: 0; } }
-    .collection-source-card .collection-result-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .collection-source-card { display: flex; flex-direction: column; padding: 16px 18px;
+      > header { h3 { font-size: 18px; } }
+      > p { display: flex; flex-direction: column; margin: 4px 0 10px; line-height: 0; @media (min-width: 900px) { min-height: 46px; } > br { display: none; }
+        &::after { font-size: 14px; line-height: 1.6; white-space: pre-line; }
+        &[data-late]::before { content: attr(data-late); order: 2; color: #b3261e; font-size: 14px; font-weight: 700; line-height: 1.6; }
+      }
+      .collection-result-grid { display: flex; flex-direction: column; gap: 0;
+        > div { display: flex; flex-direction: row-reverse; align-items: baseline; justify-content: space-between; min-height: 0; padding: 9px 0; border: 0; border-top: 1px solid var(--nv-line); border-radius: 0; background: none; text-align: left; }
+        > div > b { color: var(--nv-ink); font-size: 20px; } > div > b[data-word] { font-size: 0; }
+        > div > small[data-word]::after { font-size: 15px; }
+        > div:is(.review, .fail) > b { color: var(--nv-ink); }
+        > .nv-source-check { flex-direction: row; &::before { content: "확인할 것"; color: var(--nv-sub); font-size: 15px; } &::after { content: attr(data-value); color: var(--nv-ink); font-size: 20px; font-weight: 700; } &[data-nv-some]::after { color: #b3261e; } }
+        > [data-nv-rest] { order: 1; }
+      }
+      &:not([data-nv-open]) [data-nv-rest] { display: none; }
+      > .nv-source-more { order: 3; min-height: 44px; margin-top: auto; padding: 0; border: 0; border-radius: 0; border-top: 1px solid var(--nv-line); background: none; color: var(--nv-go); text-align: left; cursor: pointer; &::after { content: attr(data-word); font-size: 15px; font-weight: 700; } }
+      > details { order: 2; padding: 9px 0; }
+    }
     .collection-diagnostics, .collection-diagnostics p { font-size: 14px; }
     :is(.operations-quality-box, .operations-retention-box) { padding: 16px 18px; border: 0; border-radius: 12px; p { font-size: 14px; } p[data-word] { font-size: 0; } }
     /* Listings kept off the map, and the old records that are cleared away. */
@@ -650,7 +667,55 @@
 }
 
 /* Attachments, favourite folders and the review queue */
-.listing-attachments-v181 [data-add] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
+.listing-attachments-v181 { display: none; &[open] { display: flex; flex-direction: column; } padding-bottom: 20px;
+  [data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 15px; } }
+  [role="status"][data-word=""] { display: none; }
+  > header { padding: 18px 16px 4px 24px; border: 0; h2 { font-weight: 800; } [data-close] { width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--nv-paper); color: var(--nv-ink); font-size: 24px; } }
+  > :is(.attachment-identity-v181, .attachment-help-v181, [role="status"]) { margin: 0 24px 12px; color: var(--nv-sub); font-size: 15px; line-height: 1.55; }
+  > .attachment-help-v181 { order: 4; margin: 14px 24px 0; font-size: 0; &::after { font-size: 14px; } }
+  > .attachment-toolbar-v181 { margin-bottom: 12px; padding: 0 24px; button { min-height: 46px; padding: 0 20px; border: 1.5px solid var(--nv-edge); border-radius: 23px; color: var(--nv-ink); font-size: 15px; font-weight: 700; } }
+  > .attachment-toolbar-v181 > [data-add] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; font-size: 0; font-weight: 800; }
+  > [data-files] { padding: 4px 24px 0; }
+  .attachment-file-v181 { strong { font-size: 16px; } p { color: var(--nv-sub); font-size: 14px; } }
+  .attachment-file-actions-v181 > * { min-height: 40px; padding: 8px 16px; border-radius: 20px; font-size: 14px; }
+  /* Nothing yet: what belongs here, and the button right under it. */
+  &[data-nv-none] {
+    > [data-files] { order: 2; margin: 0 24px; padding: 30px 16px 96px; border: 1.5px dashed var(--nv-edge); border-radius: 12px; background: var(--nv-paper); }
+    .attachment-empty-v181 { display: grid; gap: 6px; margin: 0; padding: 0; text-align: center; line-height: 1.5;
+      &::before { content: attr(data-word); color: var(--nv-ink); font-size: 18px; font-weight: 800; } &::after { content: attr(data-more); color: var(--nv-sub); font-size: 15px; }
+    }
+    > .attachment-toolbar-v181 { order: 3; justify-content: center; margin-top: -76px; margin-bottom: 30px; > button:not([data-add], [data-retry]) { display: none; } }
+  }
+}
+/* Several listings at once: what each state means. */
+.lease-popup-v283[data-nv-several] {
+  h2[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 20px; } }
+  p[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 15px; } }
+  .lease-state-choices-v283 button[data-more] { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; justify-content: start; gap: 2px 14px; height: auto; padding: 14px 16px; background: var(--nv-paper); color: var(--nv-ink); font-size: 17px; line-height: 1.4;
+    &::before { content: ""; grid-row: 1 / span 2; width: 14px; height: 14px; border-radius: 50%; background: #a08a4b; }
+    &::after { content: attr(data-more); grid-column: 2; color: var(--nv-sub); font-size: 14px; font-weight: 500; }
+  }
+  .lease-state-choices-v283 button[data-state-v283="확인"] { order: -1; &::before { background: #2f6fb5; } }
+}
+/* Before anything was saved for a visit */
+#aiVisitLauncherModal {
+  .aiv-backdrop { background: rgb(20 61 52 / .5); backdrop-filter: none; }
+  [data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 15px; line-height: 1.55; white-space: pre-line; } }
+  .aiv-modal-title[data-word]::after { font-size: 20px; }
+  .aiv-empty { justify-items: center; gap: 8px; padding: 26px 16px 30px; strong[data-word]::after { color: var(--nv-ink); font-size: 18px; } span[data-word]::after { color: var(--nv-sub); } }
+  .nv-visit-go { min-height: 46px; margin-top: 10px; padding: 0 24px; border: 0; border-radius: 23px; background: var(--nv-go); color: #fff; font-weight: 800; cursor: pointer; }
+}
+/* The prices an advertisement had */
+.sale-asking-history-v9[data-nv-plain] { margin: 12px 0 0; padding: 16px; border: 0; border-radius: 12px; background: var(--nv-paper); color: var(--nv-ink);
+  [data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 15px; line-height: 1.55; } }
+  > summary { list-style: none; &[data-word]::after { font-size: 17px; font-weight: 800; } &::-webkit-details-marker { display: none; } }
+  > p { margin: 4px 0 12px; color: var(--nv-sub); font-size: 15px; } > p[role="status"]:empty { display: none; }
+  > button { width: 100%; min-height: 46px; border: 0; border-radius: 23px; background: var(--nv-go); color: #fff; font-size: 15px; font-weight: 800; }
+  > [role="status"] { margin: 12px 0 0; }
+  ol { margin: 6px 0 0; padding: 0; list-style: none; &:empty { display: none; } }
+  li { border-color: var(--nv-line); span { color: var(--nv-sub); font-size: 14px; } strong { color: var(--nv-ink); font-size: 18px; } small { color: var(--nv-sub); font-size: 14px; } small[data-word] { font-size: 0; } }
+}
+.building-more-v183 :is(summary, .sale-tools-v1 button)[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 15px; } }
 .js-phone-app-v2 #operationsReviewsPanel .review-queue { max-height: 340px; }
 
 /* Restore window: the text and table keep clear of the edges, wide tables scroll inside the window. */

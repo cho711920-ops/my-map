@@ -664,7 +664,7 @@
     [['JSListingTradeV1', 'saleOverviewHtml', 0], ['JSListingTradeV1', 'saleDetailsHtml', 0], ['JSSaleWorkbenchV1', 'detailTools', 0], ['JSWideDetailV26', 'mount', 1]].forEach(function(one) {
       var owner = global[one[0]], original = owner && owner[one[1]];
       if (!original || original.nvManaged) return;
-      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail, detailMemo, lotContacts, addressOnce, photoAndFacts, shortWords, originalsShort].forEach(function(step) { step(args[0], args[1]); }); if (one[1] === 'mount' && phone() && global.JSPurchaseReviewV1) global.JSPurchaseReviewV1.watch(byId('unifiedDetailDrawerV8')); return result; };
+      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail, detailMemo, lotContacts, addressOnce, photoAndFacts, shortWords, originalsShort, function(body) { if (global.JSTidyV1) global.JSTidyV1.prices(body); }].forEach(function(step) { step(args[0], args[1]); }); if (one[1] === 'mount' && phone() && global.JSPurchaseReviewV1) global.JSPurchaseReviewV1.watch(byId('unifiedDetailDrawerV8')); return result; };
       owner[one[1]].nvManaged = true;
     });
   }
