@@ -167,8 +167,9 @@
   }, true);
   // The keyboard of a phone changes the window while a name is typed.
   function typing() { return phone() && panel && panel.hasAttribute('data-naming'); }
-  document.addEventListener('scroll', function(event) { if (row && !typing() && !panel.contains(event.target) && event.target.contains && event.target.contains(heart)) close(); }, true);
-  global.addEventListener('resize', function() { if (!typing()) close(); });
+  // A press that still waits for the folders is not lost when the list moves.
+  document.addEventListener('scroll', function(event) { if (row && !waiting && !typing() && !panel.contains(event.target) && event.target.contains && event.target.contains(heart)) close(); }, true);
+  global.addEventListener('resize', function() { if (!waiting && !typing()) close(); });
   global.addEventListener('js-v6-list-store-change', function(event) { if (event.detail && event.detail.type === 'favorite') sync(); });
 
   global.JSFavoriteHeartV1 = {mark: mark, close: close};

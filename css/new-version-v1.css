@@ -364,13 +364,32 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 .sort-dropdown-menu button { color: var(--nv-ink); font: 600 14px var(--js-app-font); }
 .sort-dropdown-menu button:hover { background: var(--nv-paper); }
 .sort-dropdown-menu button.selected { background: var(--nv-pale); color: #0a4f3f; }
+/* One choice, so one tick and no boxes. */
+.sort-menu-check { display: flex; align-items: center; justify-content: space-between;
+  .sort-choice-check { display: none; }
+  &.selected::after { content: "✓"; color: var(--nv-go); font-size: 17px; font-weight: 800; }
+}
+.sort-menu-check:is([data-sort-value="latest"], [data-sort-value="floorLow"], [data-sort-value="floorHigh"]) > span:last-child { font-size: 0; }
+.sort-menu-check[data-sort-value="latest"] > span:last-child::after { content: "최근 등록순"; font-size: 14px; }
+.sort-menu-check[data-sort-value="floorLow"] > span:last-child::after { content: "낮은 층부터"; font-size: 14px; }
+.sort-menu-check[data-sort-value="floorHigh"] > span:last-child::after { content: "높은 층부터"; font-size: 14px; }
+.v6-mobile-menu-item.sort-menu-check > span:last-child, .v6-mobile-menu-item.sort-menu-check[data-sort-value] > span:last-child::after { font-size: 16px; }
+.v6-mobile-menu-item.sort-menu-check:is([data-sort-value="latest"], [data-sort-value="floorLow"], [data-sort-value="floorHigh"]) > span:last-child { font-size: 0; }
+.v6-mobile-menu-close { display: grid; place-items: center; padding: 0; line-height: 1; }
 #activeFilterChipsV844:not([hidden]) { min-height: 0; padding-block: 0; border: 0; background: #fff; }
 /* The tab above already names the market. */
 #activeFilterChipsV844 button:is([aria-label="건물매매 필터 해제"], [aria-label="토지매매 필터 해제"]) { display: none; }
 #activeFilterChipsV844 button { margin-block: 6px; border: 0; border-radius: 16px; background: var(--nv-pale); color: #0a4f3f; font: 600 13px var(--js-app-font); }
-#selectionActionBar:not([hidden]) { border: 0; background: var(--nv-sunwash); color: var(--nv-ink); box-shadow: none; }
-#selectionActionBar button { border: 1.5px solid var(--nv-edge); border-radius: 18px; background: #fff; color: var(--nv-ink); box-shadow: none; font: 700 13px var(--js-app-font); }
-#selectionActionBar button:not(:disabled):hover { border-color: var(--nv-go); }
+#selectionActionBar:not([hidden]) { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 8px 14px 12px; border: 0; background: var(--nv-frame); color: #fff; box-shadow: none; }
+#selectionActionBar > :is(strong, button) { order: 1; width: 100%; min-width: 0; margin: 0; }
+#selectionActionBar > strong { order: 0; grid-column: 1 / 5; align-self: center; color: #fff; font-size: 0; text-align: left; &::after { content: attr(data-word); font-size: 16px; font-weight: 800; } }
+#selectionActionBar button { height: 40px; padding: 0 2px; border: 0; border-radius: 10px; background: #fff; color: var(--nv-ink); box-shadow: none; font: 700 13px var(--js-app-font); }
+#selectionActionBar button:not(:disabled):hover { background: var(--nv-pale); }
+#selectionActionBar > .selection-print-btn-v283 { font-size: 0; &::after { content: "인쇄"; font-size: 13px; } }
+#selectionActionBar > #mergeSelectedListingsBtnV99 { font-size: 0; &::after { content: "매물 합치기"; font-size: 13px; } }
+#selectionActionBar > .selection-bulk-btn { font-size: 0; &::after { content: "상태 변경"; font-size: 13px; } }
+#selectionActionBar > .nv-chosen-clear { display: inline-flex; order: 0; justify-content: flex-end; height: 36px; background: none; color: var(--nv-sun); &::before { content: "선택 해제"; font-size: 14px; white-space: nowrap; } }
+#selectionActionBar > .nv-chosen-clear:hover { background: none; text-decoration: underline; }
 #list .item-elevator-v650[hidden] { display: none; }
 /* As tall as its place: the line cuts what stands out. */
 #list .item-elevator-v650 > svg { flex: none; width: 16px; min-width: 0; height: 16px; }
@@ -531,6 +550,10 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 .lease-filter-panel-v308 button { border: 1.5px solid var(--nv-line); border-radius: 20px; background: #fff; color: var(--nv-ink); }
 .lease-filter-panel-v308 button:hover { border-color: var(--nv-go); }
 .lease-filter-panel-v308 button:is([aria-pressed="true"], [data-finish]) { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
+.lease-filter-panel-v308 > footer { display: flex; gap: 10px; }
+.lease-filter-panel-v308 > footer > button { flex: none; height: 46px; padding: 0 18px; border-radius: 23px; font-size: 15px; font-weight: 700; }
+.lease-filter-panel-v308 > footer > [data-finish] { flex: 1; width: auto; min-width: 0; margin: 0; }
+.lease-filter-panel-v308 > footer > [data-finish][data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 15px; } }
 .lease-filter-heading-v308 > button { border: 0; background: none; }
   .nv-kind-field > header > select, .nv-kind-field > .lease-filter-presets-v308 { display: none; }
   #leaseMapFilterPanelV308[data-view="saleCategoryFilter"] .nv-kind-field > header { display: none; }
@@ -554,12 +577,18 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   .jsm-bottom-nav-v1 button.active { background: none; color: var(--nv-sun); font-weight: 800; }
   .jsm-bottom-nav-v1 button.active span { color: inherit; }
   .jsm-more-sheet-v1 { border: 0; border-radius: 20px 20px 0 0; color: var(--nv-ink); }
-  .jsm-more-grid-v1 button { border: 0; border-radius: 12px; background: var(--nv-paper); color: var(--nv-ink); }
+  .jsm-more-grid-v1 { display: block; }
+  .jsm-more-grid-v1 > button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 58px; margin: 0; padding: 6px; border: 0; border-bottom: 1px solid var(--nv-line); border-radius: 0; background: none; color: var(--nv-ink); text-align: left; }
+  .jsm-more-grid-v1 > button:last-child { border-bottom: 0; }
+  .jsm-more-grid-v1 strong { font-size: 16px; font-weight: 700; }
   .jsm-more-grid-v1 svg { color: var(--nv-go); stroke: var(--nv-go); }
   .jsm-more-sheet-v1 > header button { background: var(--nv-paper); color: var(--nv-ink); }
-  .jsm-more-grid-v1 small { color: var(--nv-sub); }
+  .jsm-more-grid-v1 small { color: var(--nv-sub); font-size: 13px; font-weight: 500; }
 }
 .js-phone-app-v2 {
+  .jsm-more-grid-v1 small[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 13px; } }
+  /* The heart of the bar below opens the same folders. */
+  .jsm-more-grid-v1 > [data-mobile-action="favorites"] { display: none; }
   .nv-around { display: contents; }
   .nv-around-btn { display: none; }
   .map-quick-tool-btn { border-color: var(--nv-line); background: #fff; color: var(--nv-ink); }

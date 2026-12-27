@@ -177,14 +177,77 @@
     if (now) now.setAttribute('aria-current', 'true');
   }
 
+  // ---- What the conditions leave, on the button that closes their window ----
+  function finishing() {
+    var panel = byId('leaseMapFilterPanelV308'), count = byId('mapListingCountV825'); if (!panel || !count) return false;
+    var word = function() {
+      var button = panel.querySelector('[data-finish]'); if (!button || panel.dataset.view === 'direct') return;
+      var left = Number(count.dataset.listingCount), text = count.dataset.pending === 'true' || !Number.isFinite(left) ? '매물 보기' : left ? '매물 ' + left.toLocaleString('ko-KR') + '개 보기' : '맞는 매물이 없습니다';
+      if (button.dataset.word !== text) { button.dataset.word = text; button.setAttribute('aria-label', text); }
+    };
+    new MutationObserver(word).observe(panel, {childList: true}); new MutationObserver(word).observe(count, {attributes: true, attributeFilter: ['data-listing-count', 'data-pending']}); word(); return true;
+  }
+
+  // ---- The line above the list while listings are ticked ----
+  function chosen() {
+    var bar = byId('selectionActionBar'), count = byId('selectionActionCount'); if (!bar || !count) return false;
+    var clear = document.createElement('button'); clear.type = 'button'; clear.className = 'nv-chosen-clear'; clear.setAttribute('aria-label', '선택 해제');
+    clear.addEventListener('click', function() { global.clearSelectedPrintItems(); }); bar.append(clear);
+    var word = function() { count.dataset.word = (parseInt(count.textContent.replace(/,/g, ''), 10) || 0).toLocaleString('ko-KR') + '개 선택함'; };
+    new MutationObserver(word).observe(count, {childList: true}); word(); return true;
+  }
+
+  // ---- The menu of a phone ----
+  function moreMenu() {
+    var grid = document.querySelector('.jsm-more-grid-v1'); if (!grid) return false;
+    var draw = {'site-notes': '<path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z"/><circle cx="12" cy="11" r="2.2"/>', reset: '<path d="M5 12a7 7 0 1 0 2.3-5.2"/><path d="M5 4v4h4"/>'};
+    Object.keys(draw).forEach(function(name) { var icon = grid.querySelector('[data-mobile-action="' + name + '"] svg'); if (icon) icon.innerHTML = draw[name]; });
+    // The conditions that the buttons above the list do not have.
+    var more = grid.querySelector('[data-mobile-action="filter"] small'); if (more) more.dataset.word = '권리금 · 업종 · 중개보수';
+    return true;
+  }
+
+  // The list of orders for sales is drawn without its present choice.
+  document.addEventListener('click', function(event) {
+    if (!(event.target.closest && event.target.closest('#sortDropdownBtn'))) return;
+    var menu = byId('sortDropdownMenu'), now = byId('sortFilter'); if (!menu || !now || menu.querySelector('.selected')) return;
+    menu.querySelectorAll('[data-sort-value]').forEach(function(one) { if (one.dataset.sortValue === now.value) { one.classList.add('selected'); one.setAttribute('aria-selected', 'true'); } });
+  }, true);
+
+  // ---- The first page of the operations center ----
+  var WORDS = {'활성 통합매물': ['지도에 보이는 매물', '지금 웹에서 볼 수 있는 매물'], '검증 대기': ['같은 매물인지 볼 것', '사람이 직접 골라야 합니다', '확인하러 가기'], '수집 원본': ['모아온 광고', '네이버 · 당근 · 공실박스'],
+    '거래확인 후보': ['거래된 것 같은 매물', '광고가 내려가 확인이 필요합니다', '목록 보기'], '변경 이력': ['고친 기록', '수정 · 합치기 · 상태 변경'], '최근 자동정리': ['자동으로 정리한 중복', '']};
+  function dashboard() {
+    var panel = byId('operationsDashboardPanel'); if (!panel) return false;
+    var word = function() {
+      panel.querySelectorAll('.operations-stat-card').forEach(function(card) {
+        var name = card.querySelector('span'), hint = card.querySelector('small'), go = card.querySelector('em'), said = name && WORDS[name.textContent]; if (!said) return;
+        var done = /직접 계약완료 ([\d,]+)건/.exec(hint.textContent);
+        name.dataset.word = said[0]; if (said[1]) hint.dataset.word = said[1] + (done ? ' · 직접 계약완료한 ' + done[1] + '건은 따로 셉니다' : ''); if (go && said[2]) go.dataset.word = said[2];
+        card.toggleAttribute('data-nv-todo', !!said[2]);
+      });
+    };
+    new MutationObserver(word).observe(panel, {childList: true}); word(); return true;
+  }
+
+  // ---- The window that edits a lease ----
+  function editing(modal) {
+    var unit = {peDepositV630: '만원', peRentV630: '만원', peFeeV630: '만원', pePremiumV630: '만원', peAreaV630: '평'};
+    Object.keys(unit).forEach(function(id) { var input = modal.querySelector('#' + id); if (input && input.parentElement.tagName === 'LABEL') input.parentElement.dataset.unit = unit[id]; });
+    ['peNameV630', 'peAddressV630'].forEach(function(id) {
+      var input = modal.querySelector('#' + id), text = input && input.closest('label').firstChild, at = text && text.nodeType === 3 ? text.data.search(/\s*\(변경/) : -1; if (at < 0) return;
+      var rest = text.splitText(at), hidden = document.createElement('span'); hidden.hidden = true; rest.replaceWith(hidden); hidden.append(rest);
+    });
+  }
+
   var watched = null;
   function look(nodes) {
-    nodes.forEach(function(node) { if (node.nodeType === 1 && node.matches('dialog.lease-popup-v283')) stateChoice(node); });
+    nodes.forEach(function(node) { if (node.nodeType === 1 && node.matches('dialog.lease-popup-v283')) stateChoice(node); if (node.id === 'propertyEditModalV630') editing(node); });
     var body = byId('unifiedFavoriteBodyV7');
     if (body && body !== watched) { watched = body; new MutationObserver(function() { folders(body); }).observe(body, {childList: true}); folders(body); }
   }
   new MutationObserver(function(records) { records.forEach(function(one) { look(Array.from(one.addedNodes)); }); }).observe(document.body, {childList: true});
-  (function start(tried) { if (!quickAdd() && tried < 100) global.setTimeout(function() { start(tried + 1); }, 100); })(0);
+  [quickAdd, finishing, chosen, moreMenu, dashboard].forEach(function(one) { (function start(tried) { if (!one() && tried < 150) global.setTimeout(function() { start(tried + 1); }, 100); })(0); });
 
   global.JSTidyV1 = {table: table, plain: plain, pairs: pairs};
 })(window);

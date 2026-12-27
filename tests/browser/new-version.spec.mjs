@@ -1590,11 +1590,11 @@ test.describe('phones', () => {
   const root = (page, name) => page.evaluate(one => document.documentElement.hasAttribute(one), name);
   const box = (page, selector) => page.locator(selector).boundingBox();
   const press = async (page, lowest) => {
-    const place = await page.evaluate(low => {
+    let place; await expect.poll(async () => { place = await page.evaluate(low => {
       const all = [...document.querySelectorAll('#map .admin-region-cluster-v655')].map(node => { const area = node.getBoundingClientRect(); return {x: area.x + area.width / 2, y: area.y + area.height / 2, name: node.querySelector('strong').textContent, node}; })
         .filter(one => document.elementFromPoint(one.x, one.y)?.closest('button') === one.node).sort((a, b) => a.y - b.y).map(({node, ...one}) => one);
       return low ? all.at(-1) : all[0];
-    }, lowest);
+    }, lowest); return !!place; }).toBe(true);
     await page.touchscreen.tap(place.x, place.y);
     await expect.poll(() => cards(page).evaluateAll((nodes, dong) => nodes.length > 0 && nodes.every(node => node.textContent.includes(dong)), place.name)).toBe(true);
     return place.name;
@@ -1933,6 +1933,8 @@ test('a heart pressed before the folders are there is kept as soon as they are',
   await page.waitForFunction(() => window.JSV6ListStore);
   await page.evaluate(one => { JSV6ListStore.save('favorite', [one]); window.__store = JSV6ListStore; window.JSV6ListStore = undefined; }, folder);
   await heart.click(); await expect(panel.locator('p')).toHaveText('찜 폴더를 불러오는 중입니다'); await expect(heart).toHaveAttribute('aria-pressed', 'false');
+  // The rows still settle at this moment: that does not lose the press.
+  await page.evaluate(() => { document.getElementById('list').dispatchEvent(new Event('scroll')); window.dispatchEvent(new Event('resize')); });
   await page.evaluate(() => { window.JSV6ListStore = window.__store; });
   await expect(panel.locator('p')).toHaveText('‘손님’ 폴더에 찜했습니다'); await expect(heart).toHaveAttribute('aria-pressed', 'true');
   // A new device: the window asks for a first folder, then the folders of the account arrive.
@@ -1986,7 +1988,10 @@ test('a description keeps its lines, and the other advertisements say price, siz
   await open(page, info);
   for (const market of ['lease', 'building_sale']) {
     await toMarket(page, info, market);
-    await page.locator(market === 'lease' ? '#list .item.lease-actions-card-v283[data-nv-several] .unified-thumb-v8' : '#list .listing-building-card-v5[data-nv-several] .unified-thumb-v8').first().click();
+    // Which rows are drawn first depends on the part of the map in sight: look further down for one.
+    const several = page.locator(market === 'lease' ? '#list .item.lease-actions-card-v283[data-nv-several] .unified-thumb-v8' : '#list .listing-building-card-v5[data-nv-several] .unified-thumb-v8').first();
+    await expect.poll(async () => { if (await several.count()) return true; await cards(page).last().evaluate(node => node.scrollIntoView()).catch(() => {}); return false; }).toBe(true);
+    await several.click();
     const drawer = page.locator('#unifiedDetailDrawerV8'), rows = drawer.locator('.unified-detail-originals-v8 .unified-original-row-v8');
     await expect(rows.first()).toHaveAttribute('data-nv-short', '');
     await expect(drawer.locator('.unified-detail-memo-v8').first()).toHaveCSS('white-space', /pre-line|preserve-breaks/);
@@ -2108,4 +2113,75 @@ test('the arrows on a large photo are light, and as easy to press as before', as
   await expect(arrow).toBeVisible();
   const [width, pressed] = await arrow.evaluate(node => [parseFloat(getComputedStyle(node, '::before').width), Math.min(node.offsetWidth, node.offsetHeight)]);
   expect(width).toBeLessThanOrEqual(38); expect(pressed).toBeGreaterThanOrEqual(44);
+});
+
+test('the button that closes the conditions says how many listings are left', async ({page}, info) => {
+  await open(page, info); await showList(page, info);
+  const panel = page.locator('#leaseMapFilterPanelV308'), done = panel.locator('[data-finish]'), painted = () => done.evaluate(node => getComputedStyle(node, '::after').content);
+  for (const market of ['lease', 'building_sale', 'land_sale']) {
+    await toMarket(page, info, market); await page.locator('[data-lease-open=all]').click();
+    await expect.poll(async () => await painted() === '"매물 ' + (await count(page)).toLocaleString('ko-KR') + '개 보기"').toBe(true);
+    expect((await done.boundingBox()).width).toBeGreaterThan(150);
+    if (market === 'lease') {
+      const before = await count(page); await panel.locator('[data-preset]').first().click();
+      await expect.poll(() => count(page)).toBeLessThan(before);
+      await expect.poll(async () => await painted() === '"매물 ' + (await count(page)).toLocaleString('ko-KR') + '개 보기"').toBe(true);
+      await panel.locator('[data-clear]').click();
+    }
+    await done.click(); await expect(panel).toBeHidden();
+  }
+});
+
+test('ticked listings show their number, even buttons and a way to let them go', async ({page}, info) => {
+  await open(page, info); await showList(page, info);
+  for (const n of [0, 1]) { const box = page.locator('#list .action-select-check').nth(n); await expect(async () => { await box.check({force: true, timeout: 800}); await expect(box).toBeChecked({timeout: 500}); }).toPass(); }
+  const bar = page.locator('#selectionActionBar'); await expect(page.locator('#selectionActionCount')).toHaveAttribute('data-word', '2개 선택함');
+  const sizes = await bar.locator('button:visible:not(.nv-chosen-clear)').evaluateAll(all => all.map(one => { const box = one.getBoundingClientRect(); return [Math.round(box.width), Math.round(box.height), Math.round(box.top), one.scrollWidth <= one.clientWidth + 1]; }));
+  expect(sizes).toHaveLength(5); expect(new Set(sizes.map(one => one[2])).size).toBe(1); for (const one of sizes) { expect(Math.abs(one[0] - sizes[0][0])).toBeLessThanOrEqual(1); expect(one[1]).toBe(40); expect(one[3]).toBe(true); }
+  await bar.getByRole('button', {name: '선택 해제'}).click();
+  await expect(bar).toBeHidden(); await expect(page.locator('#list .action-select-check:checked')).toHaveCount(0);
+});
+
+test('an order is one choice with one tick, in plain words, for sales too', async ({page}, info) => {
+  await open(page, info); await showList(page, info);
+  const options = page.locator('.sort-menu-check:visible'), painted = (node, side) => node.evaluate((one, name) => getComputedStyle(one, name).content, side);
+  for (const market of ['lease', 'building_sale']) {
+    await toMarket(page, info, market); await page.locator('#sortDropdownBtn').click();
+    await expect(options.first()).toBeVisible(); await expect(page.locator('.sort-choice-check:visible')).toHaveCount(0);
+    expect((await options.evaluateAll(all => all.map(one => getComputedStyle(one, '::after').content))).filter(one => one === '"✓"')).toHaveLength(1);
+    await expect(options.first()).toHaveClass(/selected/); expect(await painted(options.first().locator('span').last(), '::after')).toBe('"최근 등록순"');
+    if (market === 'lease') { expect(await painted(options.nth(1).locator('span').last(), '::after')).toBe('"낮은 층부터"'); await options.nth(1).click(); await expect(page.locator('#sortFilter')).toHaveValue('floorLow'); await page.evaluate(() => selectSortOption('latest')); }
+    else await page.keyboard.press('Escape');
+  }
+});
+
+test('the menu of a phone keeps the conditions found nowhere else and drops the second way to the folders', async ({page}, info) => {
+  test.skip(!isPhone(info), 'the menu belongs to a phone');
+  await open(page, info); await page.locator('[data-mobile-view=more]').click();
+  const items = page.locator('.jsm-more-grid-v1 > button:visible'); await expect(items).toHaveCount(6);
+  await expect(page.locator('.jsm-more-grid-v1 [data-mobile-action=favorites]')).toBeHidden(); await expect(page.locator('.jsm-bottom-nav-v1 [data-mobile-view=favorites]')).toBeVisible();
+  expect(new Set(await items.locator('svg').evaluateAll(all => all.map(one => one.innerHTML))).size).toBe(6);
+  await page.locator('.jsm-more-grid-v1 [data-mobile-action=filter]').click(); await expect(page.locator('.v6-detail-sheet')).toBeVisible();
+});
+
+test('the operations center begins with what waits for a person, with the same numbers', async ({page}, info) => {
+  await open(page, info); await page.waitForFunction(() => window.openOperationsCenter); await page.evaluate(() => openOperationsCenter('dashboard'));
+  const cards = page.locator('.operations-stat-card'); await expect(cards).toHaveCount(6);
+  const read = await cards.evaluateAll(all => all.map(card => ({top: card.getBoundingClientRect().top, left: card.getBoundingClientRect().left, was: card.querySelector('span').textContent, now: getComputedStyle(card.querySelector('span'), '::after').content, size: getComputedStyle(card.querySelector('em') || card.querySelector('span')).fontSize, value: card.querySelector('strong').offsetWidth})).sort((a, b) => a.top - b.top || a.left - b.left));
+  expect(read.map(one => one.was)).toEqual(['검증 대기', '거래확인 후보', '활성 통합매물', '수집 원본', '변경 이력', '최근 자동정리']);
+  expect(read.map(one => one.now)).toEqual(['"같은 매물인지 볼 것"', '"거래된 것 같은 매물"', '"지도에 보이는 매물"', '"모아온 광고"', '"고친 기록"', '"자동으로 정리한 중복"']);
+  for (const one of read) { expect(one.size).toBe('0px'); expect(one.value).toBeGreaterThan(0); }
+  await cards.filter({hasText: '검증 대기'}).click(); await expect(page.locator('#operationsReviewsPanel')).toBeVisible();
+});
+
+test('the edit window of a phone names its units and shows a whole phone number', async ({page}, info) => {
+  await open(page, info); await showList(page, info);
+  await page.locator('#list [onclick*="openPropertyEdit"]').first().click();
+  const modal = page.locator('#propertyEditModalV630'); await expect(modal.locator('#peDepositV630')).toBeVisible();
+  expect(await modal.locator('label').first().innerText()).not.toContain('변경가능');
+  if (!isPhone(info)) return;
+  const unit = id => modal.locator('#' + id).evaluate(node => { const mark = getComputedStyle(node.parentElement, '::after'); return [mark.content, parseFloat(getComputedStyle(node).paddingRight) >= 44]; });
+  for (const id of ['peDepositV630', 'peRentV630', 'peFeeV630', 'pePremiumV630']) expect(await unit(id)).toEqual(['"만원"', true]);
+  expect(await unit('peAreaV630')).toEqual(['"평"', true]);
+  expect((await modal.locator('#peTenantPhoneV630').boundingBox()).width).toBeGreaterThan(220);
 });

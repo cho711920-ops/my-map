@@ -271,7 +271,25 @@
   .operations-center-header { border: 0; background: none; h2 { margin: 0; color: var(--nv-ink); font-size: 24px; font-weight: 800; } }
   .operations-center-message { min-height: 20px; border: 0; background: none; font-size: 13px; }
   .operations-stat-card { border: 0; border-radius: 12px; background: #fff; box-shadow: none; span { color: var(--nv-sub); font-size: 14px; font-weight: 600; } strong { color: var(--nv-ink); font-size: 30px; font-weight: 800; } small { color: var(--nv-sub); font-size: 13px; } }
-  .operations-stat-card.primary { background: var(--nv-go); :is(span, small, strong) { color: #fff; } }
+  /* What waits for a person first, then the numbers. */
+  .operations-stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+    &::before, &::after { grid-column: 1 / -1; color: var(--nv-ink); font-size: 17px; font-weight: 800; }
+    &::before { content: "확인할 일"; order: 0; }
+    &::after { content: "현황"; order: 2; margin-top: 10px; }
+  }
+  .operations-stat-card { order: 3; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: center; gap: 2px 14px; min-height: 88px; padding: 16px 20px; text-align: left;
+    span { grid-column: 1; color: var(--nv-ink); font-size: 16px; font-weight: 700; }
+    strong { grid-row: 1 / 3; grid-column: 2; margin: 0; font-size: 32px; line-height: 1; }
+    small { grid-column: 1; margin: 0; font-size: 14px; line-height: 1.5; }
+    em { grid-column: 1 / -1; margin: 6px 0 0; }
+    span[data-word], small[data-word], em[data-word] { font-size: 0; }
+    span[data-word]::after { content: attr(data-word); font-size: 16px; }
+    small[data-word]::after { content: attr(data-word); font-size: 14px; line-height: 1.5; }
+    em[data-word]::after { content: attr(data-word); font-size: 14px; }
+    &.actionable em[data-word] { font-size: 0; }
+  }
+  .operations-stat-card[data-nv-todo] { order: 1; }
+  #operationsDashboardPanel > :is(.operations-workflow-card, div.operations-guidance) { display: none; }
   .operations-stat-card.warning { background: var(--nv-sunwash); strong { color: var(--nv-ink); } }
   .operations-stat-card.actionable:hover { box-shadow: inset 0 0 0 2px var(--nv-sun); }
   .operations-stat-card.actionable em { color: var(--nv-go); font-size: 13px; font-weight: 700; }
@@ -337,6 +355,9 @@
     .nv-add-close { display: grid; place-items: center; position: absolute; top: 50%; right: 12px; width: 44px; height: 44px; margin: -22px 0 0; padding: 0; border: 0; border-radius: 50%; background: var(--nv-paper); color: var(--nv-ink); &::before { content: "×"; font: 400 24px/1 Arial, sans-serif; } }
     .nv-add-rest { display: flex; gap: 8px; margin: 0 0 12px; button { flex: 1; height: 44px; border: 1.5px solid var(--nv-edge); border-radius: 22px; background: #fff; color: var(--nv-ink); font-size: 15px; font-weight: 600; } }
   }
+  .operations-stat-grid { grid-template-columns: minmax(0, 1fr); }
+  .property-edit-fields-v237 > :is(.property-edit-contact-v136, .property-edit-state-v136) { grid-column: 1 / -1; }
+  .property-edit-fields-v237 > label[data-unit] { position: relative; input { padding-right: 48px; } &::after { content: attr(data-unit); position: absolute; right: 14px; bottom: 0; height: 44px; color: var(--nv-sub); font-size: 14px; font-weight: 600; line-height: 44px; pointer-events: none; } }
   .property-edit-dialog-v630 { .property-edit-header-v630 { padding-left: 16px; } .property-edit-body-v135 { padding: 16px; } .property-edit-actions-v630 { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); } }
   .sale-workbench-dialog > header { padding: 12px 12px 12px 16px; }
   .sale-workbench-dialog .sale-edit-actions-v1 { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
