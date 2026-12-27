@@ -138,9 +138,12 @@
   .unified-original-row-v8 { width: 100%; margin: 0; padding: 8px; border: 0; border-radius: 10px; background: none; box-shadow: none; text-align: left; }
   .unified-original-row-v8.selected { background: var(--nv-pale); }
   .unified-original-thumb-v8 { border: 0; border-radius: 8px; background: var(--nv-paper); }
-  .unified-original-head-v8 :is(b, em) { color: var(--nv-sub); font: 600 13px/1.4 var(--js-app-font); }
-  .unified-original-body-v8 > span:nth-child(2) { color: var(--nv-ink); font: 700 15px/1.4 var(--js-app-font); }
-  .unified-original-body-v8 small { color: var(--nv-sub); font: 500 13px/1.4 var(--js-app-font); }
+  /* "길찾기" at the bottom does the same. */
+  .unified-detail-utility-actions-v8 > [data-wide-action-v26="navigation"] { display: none; }
+  /* Small signs, so that the photo is seen; the place to press stays large. */
+  .unified-detail-photo-nav-v8 { width: 56px; min-width: 56px; font-size: 24px; &::before { width: 36px; height: 36px; border: 0; background: rgb(20 61 52 / .55); } }
+  .unified-detail-photo-nav-v8.prev { left: 0; }
+  .unified-detail-photo-nav-v8.next { right: 0; }
 }
 
 /* ---------- Edit windows: the same head, and room to write ---------- */

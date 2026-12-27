@@ -323,7 +323,10 @@ export const compareBothPages = group => groups[group].forEach(name => test('sam
     const {server, errors, dialogs} = await open(page, info, path), t = tools(page);
     try {
       const [first] = await t.ids(), value = await run(t, first);
-      results.push({value, writes: server.writes.map(body), errors, dialogs});
+      let writes = server.writes.map(body);
+      // Two listings are saved side by side here, so which comes first is chance: every save is compared, in its order within its listing.
+      if (name === 'counter of saves') { const listing = write => JSON.parse(write).key?.propertyId || ''; writes = [...writes].sort((one, two) => listing(one).localeCompare(listing(two))); }
+      results.push({value, writes, errors, dialogs});
     } finally { await context.close(); server.closeAllConnections(); await new Promise(done => server.close(done)); }
   }
   if (process.env.PARITY_LOG) console.log('VALUE ' + name + ' ' + JSON.stringify({value: results[1].value, writes: results[1].writes.map(one => one.slice(0, 160)), dialogs: results[1].dialogs}).slice(0, 700));

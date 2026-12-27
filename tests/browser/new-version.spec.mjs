@@ -1869,3 +1869,136 @@ test('nothing on record is no return of 0%, and the title and conditions say onl
   });
   expect(said).toEqual(['현재 지도 매물', '선택한 매물']);
 });
+
+const toMarket = async (page, info, market) => {
+  await showMap(page, info);
+  if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption(market); else await page.locator('[data-market-v249=' + market + ']').click();
+  await showList(page, info);
+};
+
+test('one press of the heart keeps a listing, and the window beside it changes the folder', async ({page}, info) => {
+  const errors = await open(page, info);
+  if (isPhone(info)) { await expect(page.locator('.nv-heart')).toHaveCount(0); return; }
+  const heart = n => page.locator('#list .item > .nv-heart').nth(n), panel = page.locator('#nvFavorite');
+  const ids = await cards(page).evaluateAll(nodes => nodes.slice(0, 2).map(node => 'property:' + node.dataset.propertyId));
+  const kept = () => page.evaluate(() => JSV6ListStore.load('favorite').map(folder => [folder.name, folder.itemKeys]));
+  // No folder yet: its name comes first.
+  await heart(0).click();
+  await expect(panel.locator('input')).toBeFocused();
+  await expect(heart(0)).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.type('카페 손님'); await page.keyboard.press('Enter');
+  await expect(heart(0)).toHaveAttribute('aria-pressed', 'true');
+  expect(await kept()).toEqual([['카페 손님', [ids[0]]]]);
+  // The next heart works with one press while the window of the first is still open, and opens no detail.
+  await heart(1).click();
+  await expect(heart(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.locator('p')).toHaveText('‘카페 손님’ 폴더에 찜했습니다');
+  await expect(page.locator('#unifiedDetailDrawerV8.open')).toHaveCount(0);
+  expect((await kept())[0][1].slice().sort()).toEqual(ids.slice().sort());
+  // Just kept: another folder takes it over. The same name twice is refused.
+  await panel.locator('[data-fav=new]').click(); await panel.locator('input').fill('카페 손님'); await page.keyboard.press('Enter');
+  await expect(panel.locator('p')).toHaveText('같은 이름의 폴더가 있습니다');
+  await panel.locator('input').fill('공장 자리'); await page.keyboard.press('Enter');
+  await expect(panel.locator('[aria-pressed=true]')).toHaveText('공장 자리');
+  expect(await kept()).toEqual([['카페 손님', [ids[0]]], ['공장 자리', [ids[1]]]]);
+  await page.keyboard.press('Escape'); await expect(panel).toBeHidden(); await expect(heart(1)).toBeFocused();
+  // Kept before: opening changes nothing, and it can be in two folders.
+  await heart(0).click(); await expect(panel.locator('p')).toHaveText('찜한 매물');
+  await panel.locator('[data-folder]', {hasText: '공장 자리'}).click();
+  await expect(panel.locator('[aria-pressed=true]')).toHaveCount(2);
+  await panel.locator('[data-fav=off]').click();
+  await expect(panel).toBeHidden(); await expect(heart(0)).toHaveAttribute('aria-pressed', 'false');
+  expect(await kept()).toEqual([['카페 손님', []], ['공장 자리', [ids[1]]]]);
+  await page.reload(); await expect(badge(page)).toHaveAttribute('data-pending', 'false');
+  await expect(page.locator('#list .item[data-property-id="' + ids[1].slice(9) + '"] > .nv-heart')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#list .item[data-property-id="' + ids[0].slice(9) + '"] > .nv-heart')).toHaveAttribute('aria-pressed', 'false');
+  expect(errors).toEqual([]);
+});
+
+test('a heart that could not be saved stays empty and says so', async ({page}, info) => {
+  test.skip(isPhone(info), 'phones have their own heart');
+  await open(page, info);
+  const heart = page.locator('#list .item > .nv-heart').first(), panel = page.locator('#nvFavorite');
+  await page.waitForFunction(() => window.JSV6ListStore);
+  await page.evaluate(() => { JSV6ListStore.save('favorite', [{id: 'fav_a', name: '손님', itemKeys: [], createdAt: '2026-01-01', updatedAt: '2026-01-01'}]); JSV6ListStore.save = () => false; });
+  await heart.click();
+  await expect(panel.locator('p')).toContainText('저장하지 못했습니다');
+  await expect(heart).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a heart pressed before the folders are there is kept as soon as they are', async ({page}, info) => {
+  test.skip(isPhone(info), 'phones have their own heart');
+  await open(page, info);
+  const heart = page.locator('#list .item > .nv-heart').first(), panel = page.locator('#nvFavorite'), folder = {id: 'fav_a', name: '손님', itemKeys: [], createdAt: '2026-01-01', updatedAt: '2026-01-01'};
+  await page.waitForFunction(() => window.JSV6ListStore);
+  await page.evaluate(one => { JSV6ListStore.save('favorite', [one]); window.__store = JSV6ListStore; window.JSV6ListStore = undefined; }, folder);
+  await heart.click(); await expect(panel.locator('p')).toHaveText('찜 폴더를 불러오는 중입니다'); await expect(heart).toHaveAttribute('aria-pressed', 'false');
+  await page.evaluate(() => { window.JSV6ListStore = window.__store; });
+  await expect(panel.locator('p')).toHaveText('‘손님’ 폴더에 찜했습니다'); await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  // A new device: the window asks for a first folder, then the folders of the account arrive.
+  await page.keyboard.press('Escape'); await page.evaluate(() => JSV6ListStore.save('favorite', []));
+  await heart.click(); await expect(panel.locator('input')).toBeVisible();
+  await page.evaluate(one => { JSV6ListStore.save('favorite', [one]); }, folder);
+  await expect(panel.locator('input')).toBeHidden(); await expect(panel.locator('p')).toHaveText('담을 폴더를 골라 주세요');
+  await panel.locator('[data-folder]').click(); await expect(heart).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the heart on a computer covers no text in any market, wide or narrow', async ({page}, info) => {
+  test.skip(isPhone(info), 'phones have their own heart');
+  for (const width of [1400, 1000]) {
+    await page.setViewportSize({width, height: 860});
+    await open(page, info);
+    for (const market of ['lease', 'building_sale', 'land_sale']) {
+      await toMarket(page, info, market);
+      const read = () => page.locator('#list .item').evaluateAll(all => all.slice(0, 10).flatMap(card => {
+        const heart = card.querySelector(':scope > .nv-heart'); if (!heart) return ['no heart'];
+        const frame = card.getBoundingClientRect(), sign = heart.querySelector('svg').getBoundingClientRect(), style = getComputedStyle(card, '::after'), out = [];
+        const hit = (one, two) => one.left < two.right - .5 && one.right > two.left + .5 && one.top < two.bottom - .5 && one.bottom > two.top + .5;
+        if (card.dataset.nvFloor) { const right = frame.right - parseFloat(style.right), top = frame.top + parseFloat(style.top); if (hit(sign, {right, left: right - parseFloat(style.width), top, bottom: top + parseFloat(style.height)})) out.push('floor'); }
+        card.querySelectorAll('.item-address-text, .item-building-name, .price-main, .sale-headline-v356 > *, .price-area, .nv-lift').forEach(node => { if (node.offsetWidth && hit(node.getBoundingClientRect(), sign)) out.push(node.className); });
+        return out;
+      }));
+      await expect.poll(read, {message: width + ' ' + market}).toEqual([]);
+    }
+  }
+});
+
+test('large amounts of a sale read in 억, and its phone detail has one way button and small photo signs', async ({page}, info) => {
+  for (const item of server.listings) if (item.tradeType === 'sale' && item.saleDetails) { item.saleDetails.totalDeposit = 80000; item.saleDetails.monthlyIncome = 300; }
+  await open(page, info);
+  await toMarket(page, info, 'building_sale');
+  await page.locator('#list .listing-building-card-v5[data-nv-floor="3층 301호"] .unified-thumb-v8').first().click();
+  const drawer = page.locator('#unifiedDetailDrawerV8'), shown = selector => drawer.locator(selector).first().evaluate(node => getComputedStyle(node, '::after').content);
+  await expect(drawer.locator('.building-money-grid-v183 dd').first()).toHaveAttribute('data-nv-word', '8억원');
+  expect(await shown('.building-money-grid-v183 dd')).toBe('"8억원"');
+  await expect(drawer.locator('.building-money-grid-v183 dd').nth(1)).toHaveText('300만원');
+  expect(await shown('.building-floor-v183')).toBe('"3층 301호"');
+  await expect(drawer.locator('.building-floor-v183')).toHaveCSS('font-size', '0px');
+  await expect(drawer.locator('[data-wide-action-v26=navigation]:visible')).toHaveCount(isPhone(info) ? 0 : 1);
+  if (isPhone(info)) {
+    await expect(drawer.locator('.phone-detail-actions-v2 button', {hasText: '길찾기'})).toBeVisible();
+    const arrow = drawer.locator('.unified-detail-photo-nav-v8.next'), size = await arrow.evaluate(node => [getComputedStyle(node, '::before').width, node.offsetWidth >= 44 && node.offsetHeight >= 44]);
+    expect(size).toEqual(['36px', true]);
+  }
+});
+
+test('a description keeps its lines, and the other advertisements say price, size and rent', async ({page}, info) => {
+  await open(page, info);
+  for (const market of ['lease', 'building_sale']) {
+    await toMarket(page, info, market);
+    await page.locator(market === 'lease' ? '#list .item.lease-actions-card-v283[data-nv-several] .unified-thumb-v8' : '#list .listing-building-card-v5[data-nv-several] .unified-thumb-v8').first().click();
+    const drawer = page.locator('#unifiedDetailDrawerV8'), rows = drawer.locator('.unified-detail-originals-v8 .unified-original-row-v8');
+    await expect(rows.first()).toHaveAttribute('data-nv-short', '');
+    await expect(drawer.locator('.unified-detail-memo-v8').first()).toHaveCSS('white-space', /pre-line|preserve-breaks/);
+    const inner = drawer.locator('.unified-detail-memo-v8 > .source-description-clean-v140').first(); if (await inner.count()) await expect(inner).toHaveCSS('white-space', /pre-line|preserve-breaks/);
+    const read = await rows.evaluateAll(nodes => nodes.map(node => { const words = node.querySelector('.unified-original-body-v8 > span:not(.unified-original-head-v8)'); return {price: words.dataset.nvPrice, facts: words.dataset.nvFacts, painted: getComputedStyle(words, '::before').content.slice(1, -1), address: !!node.querySelector('small:last-child').offsetWidth, chosen: node.classList.contains('selected')}; }));
+    expect(read.length).toBeGreaterThan(1);
+    expect(read.filter(one => one.chosen)).toHaveLength(1);
+    for (const one of read) {
+      expect(one.price).toMatch(market === 'lease' ? /^보증금 [\d,.-]+ \/ 월세 [\d,.-]+$/ : /^[\d,억 ]+만?원$/);
+      expect(one.painted).toBe(one.price); expect(one.facts).toMatch(/평/); expect(one.address).toBe(false);
+    }
+    await page.keyboard.press('Escape'); await expect(page.locator('#unifiedDetailDrawerV8.open')).toHaveCount(0);
+    if (isPhone(info)) await expect(page.locator('[data-mobile-view=map]')).toBeVisible();
+  }
+});

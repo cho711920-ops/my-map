@@ -393,6 +393,7 @@
   // and copied into the instant preview, so no elements are added to them.
   function markFloor(card, row) {
     var lots = global.JSNewVersionLotsV1; if (lots) lots.mark(card, row);
+    if (global.JSFavoriteHeartV1) global.JSFavoriteHeartV1.mark(card, row);
     watchMemo(); watchTenant(); markMemo(card, row);
     card.toggleAttribute('data-nv-several', !!card.querySelector('.unified-expand-btn-v8'));
     delete card.dataset.nvFloor; card.removeAttribute('data-nv-same');
@@ -604,6 +605,43 @@
     if (under && title.textContent.trim() && (under.textContent.trim() + ' ').indexOf(title.textContent.trim() + ' ') === 0) under.remove();
   }
   function photoAndFacts(body, item) { if (global.JSNoPhotoV1) { global.JSNoPhotoV1.photo(body, item); global.JSNoPhotoV1.facts(body); } }
+  // "80,000만원" is read as 8억원, and the floor on offer is all that is said of
+  // floors beside one unit. The text itself stays, CSS shows the short form.
+  function eok(value) { var amount = Number(String(value).replace(/,/g, '')); return amount >= 10000 ? global.JSSaleWorkbenchV1.price(amount) : amount.toLocaleString('ko-KR') + '만원'; }
+  function shortWords(body) {
+    body.querySelectorAll('.building-money-grid-v183 dd:not([data-nv-word])').forEach(function(value) {
+      var amount = /^([\d,]+)만원$/.exec(value.textContent.trim()); if (amount && Number(amount[1].replace(/,/g, '')) >= 10000) value.dataset.nvWord = eok(amount[1]);
+    });
+    var floor = body.querySelector('.building-floor-v183'), said = floor && /^해당\s?(.+?)(?: \/ 총 \d+층)?$/.exec(floor.textContent.trim());
+    if (said) floor.dataset.nvWord = said[1].replace(' · ', ' ').replace(/^층 /, '층수 ');
+  }
+  // The other advertisements of this place: price, size and rent of each. What
+  // is the same for all of them, the address, is said at the top already.
+  function originalsShort(body, item) {
+    var drawer = body && body.closest('#unifiedDetailDrawerV8'), shown = drawer && drawer.__detailPresentationV2, trade = global.JSListingTradeV1;
+    if (!shown || !item) return;
+    function known(value) { return value != null && String(value).trim() !== '' && Number.isFinite(Number(value)); }
+    function plain(value) { return Number(value).toLocaleString('ko-KR', {maximumFractionDigits: 1}); }
+    body.querySelectorAll('.unified-detail-originals-v8 .unified-original-row-v8').forEach(function(line) {
+      var ad = (shown.originals || []).find(function(one) { return String(one.originalId) === line.dataset.originalId; });
+      var words = line.querySelector('.unified-original-body-v8 > span:not(.unified-original-head-v8)'), room = line.querySelector('.unified-original-head-v8 em'), smalls = line.querySelectorAll('.unified-original-body-v8 > small:not(.source-unavailable)'), place = smalls[smalls.length - 1];
+      if (!ad || !words || !place) return;
+      var price, facts = [], rent = [];
+      if (trade.isSale(ad)) {
+        var land = trade.normalizedSaleCategory(ad) === 'land', sale = trade.saleSummary(ad) || {};
+        price = global.JSSaleWorkbenchV1.price(ad.salePrice);
+        [[land ? '토지' : '대지', sale.landAreaM2], ['연면적', land ? 0 : sale.grossAreaM2], ['전용', land || Number(sale.grossAreaM2) > 0 ? 0 : sale.exclusiveAreaM2]].forEach(function(one) { if (Number(one[1]) > 0) facts.push(one[0] + ' ' + plain(one[1] / 3.305785) + '평'); });
+        if (!land) { if (known(sale.totalDeposit)) rent.push('보증금 ' + eok(sale.totalDeposit)); if (known(sale.monthlyIncome)) rent.push('월수입 ' + eok(sale.monthlyIncome)); }
+      } else {
+        price = '보증금 ' + (known(ad.deposit) ? plain(ad.deposit) : '-') + ' / 월세 ' + (known(ad.rent) ? plain(ad.rent) : '-');
+        if (room && !/-$/.test(room.textContent.trim())) facts.push(room.textContent.trim());
+        if (Number(ad.area) > 0) facts.push(plain(ad.area) + '평');
+        [['관리비', ad.fee], ['권리금', ad.premium]].forEach(function(one) { if (known(one[1])) rent.push(one[0] + (Number(one[1]) ? ' ' + eok(one[1]) : ' 없음')); });
+      }
+      line.dataset.nvShort = ''; words.dataset.nvPrice = price; words.dataset.nvFacts = facts.join(', '); words.dataset.nvRent = rent.join(', ');
+      place.toggleAttribute('data-nv-same', [item.address, item.buildingName, byId('unifiedDetailTitleV8').textContent].some(function(one) { return String(one || '').trim() === place.textContent.trim(); }));
+    });
+  }
   function lotContacts(body, item) { if (global.JSLotContactsV1) global.JSLotContactsV1.show(body, item); }
   function watchSaleDetail() {
     var wide = global.JSWideDetailV26, refer = wide && wide.referenceArea;
@@ -611,7 +649,7 @@
     [['JSListingTradeV1', 'saleOverviewHtml', 0], ['JSListingTradeV1', 'saleDetailsHtml', 0], ['JSSaleWorkbenchV1', 'detailTools', 0], ['JSWideDetailV26', 'mount', 1]].forEach(function(one) {
       var owner = global[one[0]], original = owner && owner[one[1]];
       if (!original || original.nvManaged) return;
-      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail, detailMemo, lotContacts, addressOnce, photoAndFacts].forEach(function(step) { step(args[0], args[1]); }); return result; };
+      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail, detailMemo, lotContacts, addressOnce, photoAndFacts, shortWords, originalsShort].forEach(function(step) { step(args[0], args[1]); }); return result; };
       owner[one[1]].nvManaged = true;
     });
   }
