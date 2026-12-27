@@ -6,9 +6,12 @@ const CACHE_REVALIDATE_MS = 7 * 24 * 60 * 60 * 1000;
 const CACHE_RETRY_MS = 15 * 60 * 1000;
 const registerRefreshStates = new WeakMap();
 const ENDPOINT_RETRY_MS = [500, 1500];
-// The public service now and then never answers a request, while the same one
-// sent again is answered at once.
-const PAGE_AGAIN_MS = [1500, 4000];
+// The public service now and then never answers a request, for some seconds long.
+// A worker may hold six connections, so a silent one is given up before the next
+// is sent. Every request carries a mark of its own that the service does not
+// read: the same address asked again only waited behind the silent one.
+const PAGE_TRIES_MS = [0, 1500, 3000, 5000, 7500, 10_500];
+const PAGE_LIMIT_MS = 20_000;
 const PARTS_KEEP_MS = 2 * 60 * 1000;
 const registerParts = new WeakMap();
 const ENDPOINTS = {
@@ -171,7 +174,7 @@ function xmlValue(xml, tag) {
   return clean(matched?.[1]).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 }
 
-async function requestPage(env, endpoint, label, parcel, pageNo, controller) {
+async function requestPage(env, endpoint, label, parcel, pageNo, controller, limit) {
   // This credential is exclusively for the Ministry of Land Building-HUB
   // APIs. The Korea Elevator Safety Agency credential is never used here.
   const key = normalizeBuildingRegisterServiceKey(env.DATA_GO_KR_SERVICE_KEY);
@@ -182,7 +185,8 @@ async function requestPage(env, endpoint, label, parcel, pageNo, controller) {
   url.searchParams.set("pageNo", String(pageNo));
   url.searchParams.set("numOfRows", "100");
   url.searchParams.set("_type", "xml");
-  const timer = setTimeout(() => controller.abort(), 20_000);
+  url.searchParams.set("ask", crypto.randomUUID().slice(0, 8));
+  const timer = setTimeout(() => controller.abort(), limit);
   let response, xml;
   try {
     response = await fetch(url, { signal: controller.signal, cache: "no-store", headers: { Accept: "application/xml,text/xml" } });
@@ -198,31 +202,18 @@ async function requestPage(env, endpoint, label, parcel, pageNo, controller) {
   return { items: parseXmlRows(xml), totalCount: Number(xmlValue(xml, "totalCount")) || 0 };
 }
 
-// Asks again when no answer has come after a moment, twice at most, and takes the first
-// good one. A request that is refused is left to the retries of the caller.
-function fetchPage(env, endpoint, label, parcel, pageNo) {
-  return new Promise((resolve, reject) => {
-    const controllers = [];
-    let running = 0;
-    const again = [], done = () => again.forEach(clearTimeout);
-    const send = () => {
-      const controller = new AbortController();
-      controllers.push(controller);
-      running += 1;
-      requestPage(env, endpoint, label, parcel, pageNo, controller).then((page) => {
-        done();
-        resolve(page);
-        controllers.filter((one) => one !== controller).forEach((one) => one.abort());
-      }, (error) => {
-        running -= 1;
-        if (running) return;
-        done();
-        reject(error);
-      });
-    };
-    PAGE_AGAIN_MS.forEach((wait) => again.push(setTimeout(send, wait)));
-    send();
-  });
+// A request that is refused, rather than silent, is left to the retries of the caller.
+async function fetchPage(env, endpoint, label, parcel, pageNo) {
+  for (let index = 0; ; index += 1) {
+    const last = index === PAGE_TRIES_MS.length - 1;
+    const controller = new AbortController();
+    const limit = (last ? PAGE_LIMIT_MS : PAGE_TRIES_MS[index + 1]) - PAGE_TRIES_MS[index];
+    try {
+      return await requestPage(env, endpoint, label, parcel, pageNo, controller, limit);
+    } catch (error) {
+      if (last || !controller.signal.aborted) throw error;
+    }
+  }
 }
 
 async function fetchEndpoint(env, key, parcel) {
