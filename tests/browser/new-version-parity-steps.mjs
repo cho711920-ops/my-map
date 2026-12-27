@@ -300,7 +300,9 @@ const steps = {
   'counter of saves': async t => {
     const sample = async () => { const seen = new Set(); for (let n = 0; n < 60; n++) { const one = await t.page.locator('#asyncMutationStatusV1').evaluate(node => node.hidden ? '' : node.className.replace(/.*v1 /, '') + ' ' + node.textContent.replace(/\s+/g, '')); if (one) seen.add(one); await t.page.waitForTimeout(100); } return [...seen]; };
     await t.page.evaluate(() => fetch('/__preview/control?delay=700')); await boxes(t.page, 2); await t.press('.selection-review-btn-v160'); const fine = await sample();
-    await t.page.evaluate(() => fetch('/__preview/control?delay=0&fail=1')); await boxes(t.page, 2); await t.press('.selection-review-btn-v160'); return [fine, await sample()];
+    await t.page.evaluate(() => fetch('/__preview/control?delay=0&fail=1')); await boxes(t.page, 2);
+    // The page tries again several times before it says so: the comparison waits for that message instead of stopping somewhere between the tries.
+    const told = t.page.waitForEvent('dialog', {timeout: 30000}); await t.press('.selection-review-btn-v160'); const failed = await sample(); await told; return [fine, failed];
   },
   'back closes the detail first': async (t, first) => { await t.detail(first); await t.page.goBack({timeout: 3000}).catch(() => {}); await t.page.waitForTimeout(700); return [new URL(t.page.url()).pathname.replace('/new', '/'), await t.page.evaluate(() => document.querySelector('#unifiedDetailDrawerV8')?.classList.contains('open') ?? 'no page')]; },
   'selection print': async t => { await boxes(t.page, 2); const [popup] = await Promise.all([t.page.waitForEvent('popup'), t.call('printSelectedList')]); await popup.waitForTimeout(900); return [plain(await popup.locator('body').evaluate(node => { node.querySelectorAll('script,style').forEach(one => one.remove()); return node.textContent; })), await popup.locator('table').first().evaluate(node => [node.offsetWidth, node.rows.length])]; }

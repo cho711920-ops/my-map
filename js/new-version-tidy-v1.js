@@ -228,6 +228,7 @@
   // ---- The first page of the operations center ----
   var WORDS = {'활성 통합매물': ['전체 매물', '거래된 것 같은 매물도 들어 있습니다'], '검증 대기': ['같은 매물인지 볼 것', '사람이 직접 골라야 합니다', '확인하러 가기'], '수집 원본': ['모아온 광고', '네이버 · 당근 · 공실박스'],
     '거래확인 후보': ['거래된 것 같은 매물', '광고가 내려가 확인이 필요합니다', '목록 보기'], '변경 이력': ['고친 기록', '수정 · 합치기 · 상태 변경'], '최근 자동정리': ['자동으로 정리한 중복', '']};
+  var SHORT = {'활성 통합매물': ['전체 매물', '거래된 듯한 것 포함'], '수집 원본': ['모아온 광고', '세 곳 합계'], '변경 이력': ['고친 기록', '수정 · 합치기'], '최근 자동정리': ['정리한 중복', '']};
   function dashboard() {
     var panel = byId('operationsDashboardPanel'); if (!panel) return false;
     var word = function() {
@@ -235,6 +236,10 @@
         var name = card.querySelector('span'), hint = card.querySelector('small'), go = card.querySelector('em'), said = name && WORDS[name.textContent]; if (!said) return;
         var done = /직접 계약완료 ([\d,]+)건/.exec(hint.textContent);
         name.dataset.word = said[0]; if (said[1]) hint.dataset.word = said[1] + (done ? ' · 직접 계약완료한 ' + done[1] + '건은 따로 셉니다' : ''); if (go && said[2]) go.dataset.word = said[2];
+        // Two beside each other on a phone leave room for fewer words.
+        var short = SHORT[name.textContent], swept = /^(\d{4}-\d{2}-\d{2}) (\d{1,2}:\d{2})/.exec(hint.textContent), at = swept && swept[1].split('-').map(Number);
+        if (swept) hint.dataset.word = (swept[1] === new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10) ? '오늘 ' : at[1] + '월 ' + at[2] + '일 ') + swept[2] + '에 정리'; else if (/^매일 새벽 4시/.test(hint.textContent)) hint.dataset.word = '매일 새벽 4시에 정리';
+        if (short) { name.dataset.short = short[0]; hint.dataset.short = short[1] || hint.dataset.word || hint.textContent; }
         card.toggleAttribute('data-nv-todo', !!said[2]);
       });
     };

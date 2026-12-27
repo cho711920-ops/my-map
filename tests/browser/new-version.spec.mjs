@@ -2181,7 +2181,7 @@ test('the operations center begins with what waits for a person, with the same n
   const cards = page.locator('.operations-stat-card'); await expect(cards).toHaveCount(6);
   const read = await cards.evaluateAll(all => all.map(card => ({top: card.getBoundingClientRect().top, left: card.getBoundingClientRect().left, was: card.querySelector('span').textContent, now: getComputedStyle(card.querySelector('span'), '::after').content, size: getComputedStyle(card.querySelector('em') || card.querySelector('span')).fontSize, value: card.querySelector('strong').offsetWidth})).sort((a, b) => a.top - b.top || a.left - b.left));
   expect(read.map(one => one.was)).toEqual(['검증 대기', '거래확인 후보', '활성 통합매물', '수집 원본', '변경 이력', '최근 자동정리']);
-  expect(read.map(one => one.now)).toEqual(['"같은 매물인지 볼 것"', '"거래된 것 같은 매물"', '"전체 매물"', '"모아온 광고"', '"고친 기록"', '"자동으로 정리한 중복"']);
+  expect(read.map(one => one.now)).toEqual(['"같은 매물인지 볼 것"', '"거래된 것 같은 매물"', '"전체 매물"', '"모아온 광고"', '"고친 기록"', isPhone(info) ? '"정리한 중복"' : '"자동으로 정리한 중복"']);
   for (const one of read) { expect(one.size).toBe('0px'); expect(one.value).toBeGreaterThan(0); }
   // The live numbers have six digits: the name beside them stays on one line.
   await cards.locator('strong').evaluateAll(all => all.forEach(one => { one.textContent = '350,832'; }));
@@ -2429,8 +2429,8 @@ test('the open map tools stand under two headings', async ({page}, info) => {
 
 test('what is kept off the map and the old records are told in plain words', async ({page}, info) => {
   let late = false; await page.route(/action=operationsRetentionStatus/, async route => { const got = await route.fetch(), data = await got.json(); if (late) Object.assign(data.lastReport, {ok: false, error: '최근 자동 정리에 실패했습니다.'}); await route.fulfill({response: got, json: data}); });
-  const errors = await manage(page, info, 'collections'), panel = page.locator('#operationsCollectionsPanel'), box = panel.locator('.operations-quality-box'), card = box.locator('.operations-quality-item'), old = panel.locator('.operations-retention-box');
-  await expect(box.locator('strong').first()).toHaveAttribute('data-word', '확인할 때까지 지도에서 뺀 매물'); await expect(box.locator(':scope > p').first()).toHaveAttribute('data-word', '확인할 것 1건 · 확인을 마친 것 5건');
+  const errors = await manage(page, info, 'collections'), panel = page.locator('#operationsCollectionsPanel'), box = panel.locator('.operations-quality-box'), card = box.locator('.operations-quality-item:visible'), old = panel.locator('.operations-retention-box');
+  await expect(box.locator('strong').first()).toHaveAttribute('data-word', '한 번 확인할 매물');
   expect(await told(card.locator(':scope > p'))).toEqual([expect.stringMatching(/ · 보증금 3,000만원 \/ 월세 90만원$/), '공실박스 광고에서 월세가 0원으로 들어왔습니다']); await expect(card.locator(':scope > button')).toHaveAttribute('data-word', '광고 보고 확인하기');
   await expect(old.locator('.nv-kept')).toHaveAttribute('data-word', /^잘 돌고 있습니다/); await expect(old.locator('p:not(.nv-kept):visible')).toHaveCount(0); await box.scrollIntoViewIfNeeded(); await page.screenshot({path: info.outputPath('kept.png')});
   await old.locator('.nv-kept-more').click(); expect(await old.locator('p:not(.nv-kept):visible').count()).toBeGreaterThan(3); await old.scrollIntoViewIfNeeded(); await page.screenshot({path: info.outputPath('kept-open.png')});
@@ -2447,4 +2447,65 @@ test('an error of the collectors goes once their numbers came, and no other erro
   fail = false; expect(await ask()).toBe(1); await quiet(); await expect(said).toHaveText(words);
   // Failing again it is told again, and what another page says stays.
   fail = true; await again.click(); await expect(said).not.toHaveAttribute('data-nv-quiet'); await said.evaluate(node => { node.textContent = '저장하지 못했습니다.'; }); fail = false; await ask(); await expect(said).not.toHaveAttribute('data-nv-quiet');
+});
+
+test('listings to look at once more stand in three lists', async ({page}, info) => {
+  const errors = await manage(page, info, 'collections'), box = page.locator('#operationsCollectionsPanel .operations-quality-box'), cards = box.locator('.operations-quality-item:visible'), list = name => box.locator('.nv-holds [data-list=' + name + ']');
+  await expect(box.locator('.nv-holds button')).toHaveCount(3); expect(await told(box.locator('.nv-holds button'))).toEqual(['지도에서 뺀 매물 1', '지도에 보이는 매물 1', '확인을 마친 것 5']); await expect(box.locator('select')).toBeHidden();
+  await expect(list('off')).toHaveAttribute('aria-pressed', 'true'); await expect(cards).toHaveCount(1); const first = await told(cards.locator(':scope > b'));
+  await list('shown').click(); await expect(list('shown')).toHaveAttribute('aria-pressed', 'true'); await expect(cards).toHaveCount(1); expect(await told(cards.locator(':scope > b'))).not.toEqual(first);
+  await list('done').click(); await expect(cards).toHaveCount(5); await expect(list('done')).toHaveAttribute('aria-pressed', 'true'); await expect(list('done')).toBeFocused(); await expect(cards.locator(':scope > button')).toHaveCount(0);
+  await expect(cards.first().locator('p[data-word$="확인을 마쳤습니다"]')).toBeVisible(); await expect(cards.last().locator('p[data-word$="확인에서 뺐습니다"]')).toBeVisible(); await page.screenshot({path: info.outputPath('holds-done.png')});
+  await list('off').click(); await expect(cards).toHaveCount(1); expect(await told(cards.locator(':scope > b'))).toEqual(first); for (const button of await box.locator('.nv-holds button').all()) expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect(errors).toEqual([]);
+});
+
+test('a longer queue never says that a list is empty while the next page may hold some', async ({page}, info) => {
+  await page.route(/action=operationsQualityHolds/, async route => { const got = await route.fetch(), data = await got.json(); if (data.state === 'open') { data.rows = data.rows.filter(row => row.blocksPublication); data.total = 53; Object.assign(data.summary, {openBlocking: 50, openNonBlocking: 3}); } await route.fulfill({response: got, json: data}); });
+  await manage(page, info, 'collections'); const box = page.locator('#operationsCollectionsPanel .operations-quality-box'); await box.locator('[data-list=shown]').click();
+  await expect(box.locator('.nv-holds-none')).toHaveAttribute('data-word', /이 쪽에는 없습니다/); await expect(box.locator('.nv-holds-none')).toBeVisible(); await expect(box.getByRole('button', {name: '다음', exact: true})).toBeVisible();
+});
+
+test('looking at the advertisement goes in three steps and sends what was seen', async ({page}, info) => {
+  const errors = await manage(page, info, 'collections'), card = page.locator('#operationsCollectionsPanel .operations-quality-item:visible'); await card.locator(':scope > button').click();
+  const dialog = page.locator('#operationsQualityDialog'), form = dialog.locator('form'), submit = form.locator('button[type=submit]'); await expect(dialog).toBeVisible(); await expect(form.locator('.nv-hold-now')).toHaveAttribute('data-price', '지금 적힌 값: 보증금 3,000만원 / 월세 90만원'); await expect(submit).toHaveAttribute('data-word', '지도에 다시 보이기');
+  expect(await form.locator('select').inputValue()).toMatch(/original$/); await page.screenshot({path: info.outputPath('hold.png')});
+  await page.evaluate(() => { window.open = (...given) => { window.openedAd = given; }; }); await form.getByRole('button', {name: '고른 광고 새 창으로 열기'}).click(); expect(await page.evaluate(() => window.openedAd)).toEqual([expect.stringMatching(/original$/), '_blank', 'noopener,noreferrer']);
+  // Nothing goes out before the person has said everything.
+  let sent = null; await page.route('**/api/data*', async route => { const body = route.request().method() === 'POST' ? route.request().postData() || '' : ''; if (/resolveOperationsQualityHold/.test(body)) sent = body; await route.fallback(); });
+  await submit.click(); await expect(dialog).toBeVisible(); expect(sent).toBeNull();
+  await form.locator('[name=deposit]').fill('3000'); await form.locator('[name=monthlyRent]').fill('90'); await form.locator('textarea').fill('광고를 열어 보니 월세 90만원이 맞습니다'); await form.locator('[name=confirmed]').check();
+  const box = await dialog.boundingBox(); expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width); expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await submit.click(); await expect.poll(() => sent).not.toBeNull(); expect(sent).toContain('3000'); expect(errors).toEqual([]);
+});
+
+test('without an advertisement to open the window says why it cannot be finished', async ({page}, info) => {
+  await page.route(/action=operationsQualityHolds/, async route => { const got = await route.fetch(), data = await got.json(); data.rows.forEach(row => row.sources.forEach(source => { source.active = false; })); await route.fulfill({response: got, json: data}); });
+  await manage(page, info, 'collections'); await page.locator('#operationsCollectionsPanel .operations-quality-item:visible > button').click(); const form = page.locator('#operationsQualityReviewForm');
+  await expect(form.locator('.nv-hold-now + p')).toHaveAttribute('data-word', /확인을 마칠 수 없습니다/); await expect(form.locator('.nv-hold-open')).toBeDisabled();
+});
+
+test('listings whose advertisement went away tell place and price first', async ({page}, info) => {
+  const errors = await manage(page, info, 'dashboard'); await page.evaluate(() => openTransactionCandidates()); const box = page.locator('#operationsTransactionCandidatesV1'), card = box.locator('article').first(), button = card.locator('.operations-transaction-summary-v2 > button'), line = card.locator('.operations-transaction-summary-text-v2 small');
+  await expect(box.locator('header strong')).toHaveAttribute('data-word', '거래된 것 같은 매물 2'); await expect(box.locator(':scope > p:visible')).toHaveCount(0); await expect(line).toHaveAttribute('data-price', /^보증금 [\d,억 ]+만원 \/ 월세 [\d,]+만원$/); await expect(line).toHaveAttribute('data-word', /평 · .+ · 내려간 광고 1개, 아직 있는 광고 1개$/);
+  const gap = await card.locator('.operations-transaction-summary-text-v2').evaluate(node => { const top = part => node.querySelector(':scope > ' + part).getBoundingClientRect().top; return top('small') - top('span'); }); expect(gap).toBeGreaterThan(0); await expect(button).toHaveAttribute('data-word', '매물 보기'); await box.scrollIntoViewIfNeeded(); await page.screenshot({path: info.outputPath('gone.png')});
+  await button.click(); await expect(card).toHaveClass(/expanded/); await expect(card.locator('.operations-transaction-original-v3 button')).toHaveAttribute('data-word', '광고 열기'); await expect(card.locator('.operations-transaction-original-v3 > p').last()).toHaveAttribute('data-word', /계약됐는지는 확인해야 합니다$/); await expect(card.locator('.operations-transaction-terms-v2:visible')).toHaveCount(1); await page.screenshot({path: info.outputPath('gone-open.png')});
+  expect(errors).toEqual([]);
+});
+
+test('the history of one listing tells its address and what changed', async ({page}, info) => {
+  const errors = await manage(page, info, 'reviews'), place = await page.evaluate(() => { const item = allItems[0]; openPropertyTimeline(item.propertyId); return item.address; }), modal = page.locator('#propertyTimelineModal'), cards = modal.locator('.property-timeline-item');
+  await expect(cards).toHaveCount(2); await expect(modal.locator('h3')).toHaveAttribute('data-word', place + ' 바뀐 기록'); expect(await told(cards.locator(':scope > b'))).toEqual(['매물을 고쳤습니다', '처음 들어온 날']);
+  const change = cards.first().locator(':scope > div'); await expect(change).toHaveAttribute('data-before', '90만원'); await expect(change).toHaveAttribute('data-after', '80만원'); await expect(cards.last().locator(':scope > small')).toHaveAttribute('data-word', /^\d+월 \d+일 \d\d:\d\d · 네이버 광고$/);
+  await page.waitForTimeout(300); await page.screenshot({path: info.outputPath('time.png')});
+  // A listing that is not among those on the map is told by the card it was opened from, or by no address at all.
+  await page.evaluate(() => openPropertyTimeline('NOT-HERE')); await expect(modal.locator('h3')).toHaveAttribute('data-word', '바뀐 기록'); expect(errors).toEqual([]);
+});
+
+test('on a phone the four numbers stand two by two', async ({page}, info) => {
+  await manage(page, info, 'dashboard'); if (!isPhone(info)) return; const cards = page.locator('.operations-stat-card:not([data-nv-todo])'); await expect(cards).toHaveCount(4);
+  const at = await cards.evaluateAll(all => all.map(one => { const box = one.getBoundingClientRect(); return {x: Math.round(box.x), y: Math.round(box.y), right: box.right, bottom: box.bottom, wide: one.scrollWidth <= one.clientWidth}; }));
+  expect(new Set(at.map(one => one.x)).size).toBe(2); expect(new Set(at.map(one => one.y)).size).toBe(2); expect(at.every(one => one.wide && one.right <= page.viewportSize().width)).toBe(true); await page.screenshot({path: info.outputPath('numbers.png')});
+  // Six digits fit as well.
+  await cards.first().locator('strong').evaluate(node => { node.textContent = '215,014'; }); expect(await cards.first().evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
 });
