@@ -1,0 +1,114 @@
+/* Five places of /new that say plainly what to do: an empty search in the list,
+ * several places chosen on the map, the view menu, the edit window of a sale on
+ * a phone and the window that looks a lot up. What the app does stays the same;
+ * its own words stay in the page and the css shows the plain ones. */
+(function(global) {
+  'use strict';
+  if (document.documentElement.dataset.ui !== 'new' || global.JSEaseV1) return;
+  function byId(id) { return document.getElementById(id); }
+  function phone() { return !!(global.JSNewVersionV1 && global.JSNewVersionV1.isPhone()); }
+  function word(node, text) { if (node && node.dataset.word !== text) node.dataset.word = text; }
+  function head(text) { var one = document.createElement('div'); one.className = 'nv-group'; one.dataset.word = text; one.setAttribute('role', 'heading'); one.setAttribute('aria-level', '3'); one.setAttribute('aria-label', text); return one; }
+
+  // ---- Nothing in the list has the words that were typed ----
+  function emptyList() {
+    var list = byId('list'), search = byId('listSearchV313'); if (!list || !search) return false;
+    function button(text, press) { var one = document.createElement('button'); one.type = 'button'; one.textContent = text; one.addEventListener('click', press); return one; }
+    var tell = function() {
+      var box = list.querySelector(':scope > .jsm-list-empty-v1[role="status"]:not([data-nv-told])'), typed = search.value.trim(); if (!box || !typed) return;
+      var said = box.textContent, title = document.createElement('b'), hint = document.createElement('span'), buttons = document.createElement('div');
+      box.dataset.nvTold = '';
+      // The memos are still being read: nothing is known to be missing yet.
+      if (/메모 검색 중/.test(said)) { title.textContent = '‘' + typed + '’ 찾는 중입니다'; hint.textContent = '건물명에는 없습니다. 메모를 찾고 있습니다'; box.replaceChildren(title, hint); return; }
+      var chosen = global.selectedGroupKey || (global.selectedGroupKeys || []).length, partly = / · (.+)$/.exec(said);
+      title.textContent = '‘' + typed + '’ 매물이 없습니다';
+      hint.textContent = partly ? partly[1] : chosen ? '지도에서 고른 곳에서만 찾았습니다' : '지금 지도에 보이는 곳에서만 찾았습니다';
+      buttons.className = 'nv-empty-ways';
+      buttons.append(button('검색어 지우기', function() { search.value = ''; search.dispatchEvent(new Event('input', {bubbles: true})); }));
+      var reset = document.querySelector('#leaseMapFiltersV308 [data-lease-reset]');
+      if (reset && (document.querySelector('#leaseMapFiltersV308 [data-lease-open].is-applied') || byId('keyword').value.trim())) buttons.append(button('조건 모두 풀기', function() { reset.click(); }));
+      box.replaceChildren(title, hint, buttons);
+    };
+    new MutationObserver(tell).observe(list, {childList: true}); tell(); return true;
+  }
+
+  // ---- Several places on the map, on a computer ----
+  function several() {
+    var switched = byId('multiClusterBtn'), status = byId('multiClusterStatus'), count = byId('mapListingCountV825'), map = byId('map');
+    if (!switched || !status || !count || !map || !global.map || !global.map.getLevel) return false;
+    var bar = document.createElement('div'), text = document.createElement('p'), end = document.createElement('button');
+    bar.id = 'nvSeveral'; bar.hidden = true; text.setAttribute('role', 'status'); end.type = 'button'; end.textContent = '끝내기';
+    end.addEventListener('click', function() { if (global.multiClusterMode) global.toggleMultiClusterMode(); switched.focus({preventScroll: true}); });
+    bar.append(text, end); map.after(bar);
+    var tell = function() {
+      var on = !!global.multiClusterMode && !phone(); bar.hidden = !on; if (!on) return;
+      var regions = (global.overlays || []).some(function(one) { return one.__cluster && one.__cluster.regionMode; }), chosen = (global.selectedGroupKeys || []).length;
+      var said = regions ? ['지도를 확대하면 여러 묶음을 고를 수 있습니다', ''] : chosen ? ['묶음 ' + chosen + '개', '매물 ' + global.selectedClusterItemsV166().length.toLocaleString('ko-KR') + '개'] : ['지도에서 묶음을 눌러 고르세요', ''];
+      if (text.dataset.said === said.join()) return;
+      text.dataset.said = said.join(); text.textContent = said[0]; if (said[1]) { var sum = document.createElement('b'); sum.textContent = said[1]; text.append(' ', sum); }
+    };
+    var later = function() { global.requestAnimationFrame(tell); };
+    new MutationObserver(later).observe(switched, {attributes: true, attributeFilter: ['class']}); new MutationObserver(later).observe(status, {childList: true});
+    new MutationObserver(later).observe(count, {attributes: true, attributeFilter: ['data-pending', 'data-listing-count']});
+    // The places are drawn anew a moment after the map has come to rest.
+    global.kakao.maps.event.addListener(global.map, 'idle', function() { if (global.multiClusterMode) { later(); global.setTimeout(tell, 400); } });
+    tell(); return true;
+  }
+
+  // ---- The view menu, on a computer ----
+  function viewMenu() {
+    var menu = byId('mapQuickPopoverView'), measure = menu && menu.querySelector('[data-nv="measure"]'); if (!measure) return false;
+    var words = {mapQuickAllBtnV261: '모든 매물', mapQuickHideDoneBtn: '거래중인 매물만', mapQuickDoneOnlyBtn: '계약완료만', mapQuickTodayBtn: '오늘 새로 들어온 매물'};
+    Object.keys(words).forEach(function(id) { var one = byId(id); if (one) word(one.querySelector('span'), words[id]); });
+    word(measure.querySelector('span'), '거리 재기');
+    return true;
+  }
+
+  // ---- The edit window of a sale, on a phone ----
+  function saleEdit(dialog) {
+    var grid = dialog.querySelector('.sale-edit-grid-v1'); if (!grid || !phone() || grid.querySelector('.nv-group')) return;
+    var land = !dialog.classList.contains('sale-edit-building-v186');
+    [['name', '기본'], ['landAreaM2', land ? '토지' : '면적'], ['totalDeposit', '임대'], ['loanAmount', '대출 · 수익'], [land ? 'landlordPhone' : 'buildingUse', land ? '연락처 · 상태' : '용도 · 연락처 · 상태']].forEach(function(one) {
+      var field = grid.querySelector('[data-sale-edit="' + one[0] + '"]'), label = field && field.closest('label'); if (label) label.before(head(one[1]));
+    });
+    ['name', 'salePrice'].forEach(function(name) { grid.querySelector('[data-sale-edit="' + name + '"]').closest('label').classList.add('nv-full'); });
+    // A size such as 603.966919 is shown short. The field keeps every digit, so
+    // that looking at it changes nothing; pressing it shows all of them.
+    grid.querySelectorAll('[data-sale-edit$="AreaM2"]').forEach(function(input) {
+      var place = document.createElement('span'); place.className = 'nv-short'; input.before(place); place.append(input);
+      var draw = function() { if (/^\d+\.\d{3,}$/.test(input.value)) place.dataset.word = String(Math.round(Number(input.value) * 100) / 100); else delete place.dataset.word; };
+      input.addEventListener('input', draw); draw();
+    });
+  }
+
+  // ---- The window that looks a lot up ----
+  function parcel(dialog) {
+    var check = dialog.querySelector('[data-check-parcel]'), status = dialog.querySelector('[data-lookup-status]'), input = dialog.querySelector('input'); if (!check || !status || !input) return;
+    var service = global.JSParcelExternalLinksV1, wait = 0;
+    dialog.setAttribute('data-nv-parcel', ''); word(dialog.querySelector('h2'), '토지 · 시세 조회'); dialog.setAttribute('aria-label', '토지 · 시세 조회');
+    check.parentElement.classList.add('nv-copy'); dialog.querySelector('[data-parcel-link]').parentElement.classList.add('nv-ways');
+    var tell = function() {
+      var said = status.textContent, found = /^확인된 지번: (.+)$/.exec(said);
+      var state = found ? 'ok' : /확인 중…|확인하고 있습니다/.test(said) ? 'wait' : /^(주소를 변경했습니다|지번 주소를 입력한)/.test(said) ? 'typing' : 'failed';
+      dialog.dataset.nvParcel = state; dialog.querySelector('details').open = state === 'failed'; word(status, found ? found[1] + ' 확인됨' : state === 'wait' ? '지번을 확인하는 중입니다' : state === 'typing' ? '동과 번지를 넣으면 바로 확인합니다' : said);
+    };
+    new MutationObserver(tell).observe(status, {childList: true, characterData: true, subtree: true}); tell();
+    // A whole lot number is checked once the typing rests.
+    input.addEventListener('input', function() {
+      global.clearTimeout(wait);
+      wait = global.setTimeout(function() { if (dialog.open && service && /\d\s*$/.test(input.value) && service.parseAddress(input.value)) check.click(); }, 700);
+    });
+    input.addEventListener('keydown', function(event) { if (event.key === 'Enter') global.clearTimeout(wait); });
+  }
+
+  new MutationObserver(function(records) {
+    records.forEach(function(record) { record.addedNodes.forEach(function(node) {
+      if (node.id !== 'saleWorkbenchDialogV1') return;
+      parcel(node);
+      if (node.classList.contains('sale-property-edit-v1')) { new MutationObserver(function() { saleEdit(node); }).observe(node.querySelector('.sale-workbench-body'), {childList: true}); saleEdit(node); }
+    }); });
+  }).observe(document.body, {childList: true});
+  [emptyList, several, viewMenu].forEach(function(one) { (function start(tried) { if (!one() && tried < 150) global.setTimeout(function() { start(tried + 1); }, 100); })(0); });
+
+  global.JSEaseV1 = {};
+})(window);

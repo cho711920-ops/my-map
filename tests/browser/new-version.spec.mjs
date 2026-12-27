@@ -2193,3 +2193,84 @@ test('the edit window of a phone names its units and shows a whole phone number'
   expect(await unit('peAreaV630')).toEqual(['"평"', true]);
   expect((await modal.locator('#peTenantPhoneV630').boundingBox()).width).toBeGreaterThan(220);
 });
+
+test('a phone reviews a purchase over the whole screen, the back button closes only that, and what was typed stays', async ({page}, info) => {
+  test.skip(!isPhone(info), 'computers have it beside the building');
+  const sent = []; page.on('request', request => { if (request.method() === 'POST' && /updateProperty"/.test(request.postData() || '')) sent.push(JSON.parse(request.postData())); });
+  const errors = await open(page, info), asked = []; page.on('dialog', one => { asked.push(one.message()); return one.accept(); });
+  await toMarket(page, info, 'building_sale'); await showList(page, info);
+  const id = await idOf(cards(page).first()); await page.evaluate(one => JSUnifiedListingsV8.toggleCardDetail(one), id);
+  const opener = page.locator('#unifiedDetailDrawerV8 .nv-buy-open'), panel = page.locator('#nvPurchase'), drawer = page.locator('#unifiedDetailDrawerV8');
+  await expect(drawer.locator('.building-calculator-entry-v199 > [data-sale-action]')).toBeHidden(); await opener.click();
+  await expect(panel).toBeVisible(); const area = await panel.boundingBox(), size = page.viewportSize(); expect([area.x, area.y, Math.round(area.width), Math.round(area.height)]).toEqual([0, 0, size.width, size.height]);
+  expect(await panel.locator('button:visible').evaluateAll(all => all.filter(one => one.offsetHeight < 40).map(one => one.textContent))).toEqual([]);
+  await panel.locator('[data-buy=deposit]').fill('7000'); await panel.locator('[data-buy=rent]').fill('333'); await panel.locator('[data-buy=rate]').fill('4.5'); await panel.locator('[data-share="40"]').click();
+  await expect(panel.locator('[data-buy-out=yield]')).toHaveText(/%$/);
+  await page.goBack(); await expect(panel).toBeHidden(); await expect(drawer).toBeVisible(); expect(asked).toEqual([]);
+  await opener.click(); await expect(panel.locator('[data-buy=rent]')).toHaveValue('333');
+  // Its amounts go into this one listing after they are confirmed; the loan of the customer does not.
+  await panel.locator('[data-buy-act=apply]').click(); await page.locator('#nvPurchaseApply button[value=ok]').click(); await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].key).toEqual({propertyId: id}); expect(sent[0].saleEdit.patch).toMatchObject({totalDeposit: 7000, monthlyIncome: 333}); expect(sent[0].saleEdit.patch.loanAmount ?? null).toBeNull();
+  await expect(panel.locator('[data-buy-status]')).toContainText('내 계정에 저장됨');
+  await panel.locator('[data-buy-act=close]').click(); await expect(panel).toBeHidden(); await expect(drawer).toBeVisible(); await page.goBack(); await expect(drawer).toBeHidden(); expect(errors).toEqual([]);
+});
+
+test('the edit window of a sale on a phone has headings, and a size shown short is not changed by looking at it', async ({page}, info) => {
+  const sent = []; page.on('request', request => { if (request.method() === 'POST' && /updateProperty"/.test(request.postData() || '')) sent.push(JSON.parse(request.postData())); });
+  await open(page, info); await toMarket(page, info, 'building_sale'); await showList(page, info);
+  await page.locator('#list [onclick*="openPropertyEdit"]').first().click();
+  const dialog = page.locator('dialog.sale-property-edit-v1'), size = dialog.locator('[data-sale-edit=grossAreaM2]'); await expect(size).toBeVisible();
+  if (!isPhone(info)) { await expect(dialog.locator('.nv-group')).toHaveCount(0); return; }
+  expect(await dialog.locator('.nv-group').evaluateAll(all => all.map(one => one.dataset.word))).toEqual(['기본', '면적', '임대', '대출 · 수익', '용도 · 연락처 · 상태']);
+  await expect(dialog.locator('.sale-edit-notice-v1')).toBeHidden(); expect(await dialog.locator('[data-sale-money-preview][data-empty=true]:visible').count()).toBe(0);
+  const whole = await size.inputValue(), shown = () => size.evaluate(node => [node.parentElement.dataset.word, getComputedStyle(node).color]);
+  expect(whole).toMatch(/\.\d{3,}$/); expect(await shown()).toEqual([String(Math.round(whole * 100) / 100), 'rgba(0, 0, 0, 0)']);
+  await size.focus(); expect((await shown())[1]).not.toBe('rgba(0, 0, 0, 0)'); await size.blur();
+  await dialog.locator('[data-sale-edit=memo]').fill('메모만 고침'); await dialog.locator('[data-sale-edit-save]').click();
+  await expect.poll(() => sent.length).toBe(1); expect(sent[0].saleEdit.patch).toEqual({}); expect(sent[0].updated).toEqual({memo: '메모만 고침'});
+});
+
+test('an empty search says what was looked for and where, and offers the way back', async ({page}, info) => {
+  await open(page, info); await showList(page, info);
+  const search = page.locator('#listSearchV313'), told = page.locator('#list > .jsm-list-empty-v1');
+  await search.fill('없는건물'); await expect(told.locator('b')).toHaveText('‘없는건물’ 매물이 없습니다'); await expect(told.locator('span')).toHaveText('지금 지도에 보이는 곳에서만 찾았습니다');
+  await expect(told.getByRole('button')).toHaveText(['검색어 지우기']);
+  expect(await told.evaluate(node => { const box = node.getBoundingClientRect(), title = node.querySelector('b').getBoundingClientRect(); return Math.abs((box.left + box.right) / 2 - (title.left + title.right) / 2); })).toBeLessThan(2);
+  await told.getByRole('button', {name: '검색어 지우기'}).click(); await expect(search).toHaveValue(''); await expect(cards(page).first()).toBeVisible();
+  // With a condition set there is a second way, which keeps the words.
+  await page.evaluate(() => { document.getElementById('maxRent').value = '100'; applyFilter(); }); await expect(page.locator('#leaseMapFiltersV308 [data-lease-open].is-applied').first()).toBeAttached();
+  await search.fill('없는건물'); await told.getByRole('button', {name: '조건 모두 풀기'}).click();
+  await expect.poll(() => page.evaluate(() => document.getElementById('maxRent').value)).toBe(''); await expect(search).toHaveValue('없는건물');
+});
+
+test('choosing several places tells what to do, how many there are and how to stop', async ({page}, info) => {
+  await open(page, info); const bar = page.locator('#nvSeveral');
+  if (isPhone(info)) { await expect(bar).toBeHidden(); return; }
+  await page.locator('#multiClusterBtn').click(); await expect(bar).toContainText('지도를 확대하면 여러 묶음을 고를 수 있습니다');
+  await page.evaluate(() => map.setLevel(3)); await expect(bar).toContainText('지도에서 묶음을 눌러 고르세요');
+  for (const chosen of [1, 2]) {
+    const place = await page.evaluate(() => { const one = [...document.querySelectorAll('#map .circle-marker:not(.selected)')].map(node => { const box = node.getBoundingClientRect(); return {x: box.x + box.width / 2, y: box.y + box.height / 2, node}; }).find(at => document.elementFromPoint(at.x, at.y)?.closest('.circle-marker') === at.node); return {x: one.x, y: one.y}; });
+    await page.mouse.click(place.x, place.y); await expect(bar).toContainText('묶음 ' + chosen + '개'); await page.waitForTimeout(600);
+  }
+  await expect(bar.locator('b')).toHaveText('매물 ' + await page.evaluate(() => selectedClusterItemsV166().length) + '개');
+  await expect(page.locator('#multiClusterStatus')).toBeHidden(); await expect(page.locator('[data-building-create]').first()).toBeVisible();
+  await bar.getByRole('button', {name: '끝내기'}).click(); await expect(bar).toBeHidden(); expect(await page.evaluate(() => [multiClusterMode, selectedGroupKeys.length])).toEqual([false, 0]);
+});
+
+test('the view menu marks one choice of three in plain words and does what it did', async ({page}, info) => {
+  test.skip(isPhone(info), 'the menu of a computer'); await open(page, info); await page.locator('#mapQuickViewBtn').click();
+  const words = () => page.locator('#mapQuickPopoverView button').evaluateAll(all => all.map(one => { const text = one.querySelector('span'); return (one.getAttribute('aria-checked') === 'true' ? '✓' : '') + (text.dataset.word || text.textContent.trim()); }));
+  expect(await words()).toEqual(['모든 매물', '✓거래중인 매물만', '계약완료만', '오늘 새로 들어온 매물', '거리 재기', '지도 종류']);
+  const tick = id => page.locator(id).evaluate(node => getComputedStyle(node, '::after').content); expect([await tick('#mapQuickHideDoneBtn'), await tick('#mapQuickAllBtnV261')]).toEqual(['""', 'none']);
+  await page.locator('#mapQuickDoneOnlyBtn').click(); await expect.poll(() => page.evaluate(() => [doneOnly, hideDone])).toEqual([true, false]);
+});
+
+test('the window for a lot checks what is typed by itself, and says so when it cannot', async ({page}, info) => {
+  await open(page, info); await page.evaluate(() => JSSaleWorkbenchV1.openTopLookup());
+  const dialog = page.locator('#saleWorkbenchDialogV1'), link = dialog.locator('[data-parcel-link=eum]'), input = dialog.locator('input'); await expect(link).toHaveAttribute('aria-disabled', 'true');
+  await input.pressSequentially('도마동 34-42'); await expect(link).toHaveAttribute('href', /pnu=/); await expect(dialog.locator('[data-lookup-status]')).toHaveAttribute('data-word', /도마동 34-42 확인됨$/);
+  await expect(dialog.locator('[data-check-parcel]')).toBeHidden(); expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(48);
+  await input.fill('도마동'); await expect(link).not.toHaveAttribute('href'); await page.waitForTimeout(900); await expect(dialog).toHaveAttribute('data-nv-parcel', 'typing');
+  await page.evaluate(() => { JSParcelExternalLinksV1.resolve = async () => { throw Error('지번을 찾지 못했습니다.'); }; }); await input.fill('도마동 1-1');
+  await expect(dialog).toHaveAttribute('data-nv-parcel', 'failed'); await expect(dialog.locator('[data-check-parcel]')).toBeVisible(); await expect(dialog.getByRole('link', {name: '토지이음 홈'})).toBeVisible(); await expect(link).toBeHidden();
+});

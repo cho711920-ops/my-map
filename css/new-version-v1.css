@@ -88,6 +88,19 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     #mapQuickPopoverView > [data-nv] { display: flex; }
     #mapQuickPopoverView > [data-nv="measure"] { margin-top: 7px; box-shadow: 0 -4px 0 #fff, 0 -5px 0 var(--nv-line); }
     #mapQuickPopoverView > [data-nv] svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    #mapQuickPopoverView { width: 226px;
+      &::before { content: "어떤 매물을 볼까요"; display: block; position: static; width: auto; height: auto; padding: 6px 12px 4px; border: 0; background: none; box-shadow: none; color: var(--nv-sub); font: 700 13px/1.4 var(--js-app-font); transform: none; }
+      &::after { content: "지도 도구"; order: 1; margin-top: 7px; padding: 10px 12px 4px; border-top: 1px solid var(--nv-line); color: var(--nv-sub); font: 700 13px/1.4 var(--js-app-font); }
+      > [data-nv] { order: 2; }
+      > [data-nv="measure"] { margin-top: 0; box-shadow: none; }
+      > [data-nv] svg { display: none; }
+      > #mapQuickTodayBtn { margin-top: 15px; overflow: visible; }
+      > #mapQuickTodayBtn::before { content: ""; position: absolute; inset: -8px 0 auto; width: auto; height: 1px; border: 0; border-radius: 0; background: var(--nv-line); transform: none; }
+      > [role="switch"] { position: relative; justify-content: space-between; padding: 0 12px; }
+      > [role="switch"]:not(#mapQuickTodayBtn)::before, > [role="switch"]::after { content: none; }
+      > [role="switch"][aria-checked="true"] { font-weight: 800; &::after { content: ""; position: static; flex: none; width: 11px; height: 6px; margin: 0 3px 4px 0; border: solid currentColor; border-width: 0 0 2.5px 2.5px; border-radius: 0; background: none; box-shadow: none; transform: rotate(-45deg); } }
+      span[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 14px; } }
+    }
     .nv-around[data-open] > .map-quick-layer-tools { display: grid; }
     :is(.map-quick-popover, .map-quick-layer-tools) button { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; height: auto; min-height: 42px; margin: 0; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--nv-ink); box-shadow: none; font: 600 14px/1.3 var(--js-app-font); text-align: left; transform: none;
       svg { flex: none; display: block; width: 18px; height: 18px; color: var(--nv-sub); }
@@ -112,6 +125,14 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
       small { margin: 6px 12px 4px; color: var(--nv-sub); font-size: 12px; line-height: 1.45; }
     }
     #mapMeasureStatusV657:not([hidden]) { position: fixed; top: calc(var(--nv-top) + var(--nv-work) + 14px); left: calc(var(--nv-rail) + var(--nv-list) + 14px); right: auto; bottom: auto; width: 420px; max-width: calc(100vw - var(--nv-rail) - var(--nv-list) - 28px); padding: 12px 14px; transform: none; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 6px 20px rgb(20 61 52 / .24); pointer-events: auto; }
+    /* Choosing several places: what to do, how many there are, and the way out. */
+    #multiClusterStatus { display: none; }
+    #nvSeveral:not([hidden]) { position: fixed; z-index: 8850; top: calc(var(--nv-top) + var(--nv-work) + 14px); left: calc(var(--nv-rail) + var(--nv-list) + 14px); display: flex; align-items: center; gap: 16px; min-height: 52px; box-sizing: border-box; max-width: calc(100vw - var(--nv-rail) - var(--nv-list) - 28px); padding: 8px 8px 8px 20px; border-radius: 26px; background: var(--nv-frame); color: #fff; box-shadow: 0 6px 20px rgb(20 61 52 / .3); font: 700 15px/1.4 var(--js-app-font);
+      p { margin: 0; }
+      b { margin-left: 6px; color: var(--nv-sun); font-weight: 800; }
+      button { flex: none; height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: #fff; color: var(--nv-frame); font: 800 14px var(--js-app-font); cursor: pointer; }
+      button:hover { background: var(--nv-pale); }
+    }
     #nvZoom { position: absolute; z-index: 8800; left: calc(var(--nv-list) + 14px); bottom: 16px; display: grid; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px rgb(20 61 52 / .18); overflow: hidden;
       button { width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--nv-ink); font: 500 22px/1 var(--js-app-font); cursor: pointer; }
       button:hover { background: var(--nv-paper); }
@@ -393,6 +414,14 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #list .item-elevator-v650[hidden] { display: none; }
 /* As tall as its place: the line cuts what stands out. */
 #list .item-elevator-v650 > svg { flex: none; width: 16px; min-width: 0; height: 16px; }
+/* Nothing has the words that were typed */
+#list > .jsm-list-empty-v1[data-nv-told] { display: grid; justify-items: center; align-content: center; gap: 6px; box-sizing: border-box; min-height: 0; padding: 56px 24px; color: var(--nv-ink); font-family: var(--js-app-font); text-align: center;
+  > b { display: block; margin: 0; color: var(--nv-ink); font-size: 18px; font-weight: 800; line-height: 1.45; overflow-wrap: anywhere; }
+  > span { display: block; margin: 0; color: var(--nv-sub); font-size: 14px; line-height: 1.5; }
+  > .nv-empty-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+  button { height: 44px; padding: 0 18px; border: 1.5px solid var(--nv-edge); border-radius: 22px; background: #fff; color: var(--nv-ink); font: 700 15px var(--js-app-font); cursor: pointer; }
+  button:first-child { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
+}
 #list[data-nv-empty]::before { content: "이 지도 범위에 맞는 매물이 없습니다. 지도를 옮기거나 조건을 줄여 보세요."; display: block; padding: 56px 40px; color: var(--nv-sub); font: 500 15px/1.6 var(--js-app-font); text-align: center; }
 /* Building and land sales */
 #list .sale-photo-card-v356 .sale-photo-v356 { width: 96px; }
@@ -889,6 +918,30 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #nvPurchase input[aria-invalid] { color: var(--nv-red); }
 #nvPurchase > footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 18px; border-top: 1px solid var(--nv-line); color: var(--nv-sub); font-size: 12.5px; }
 #nvPurchase [data-buy-act="apply"] { flex: none; border-color: var(--nv-go); color: #0a4f3f; }
+/* ---------- Phone: the same review over the whole screen ---------- */
+#nvPurchaseFull { position: fixed; inset: 0; box-sizing: border-box; width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: #fff; overflow: hidden;
+  > #nvPurchase { position: static; --nv-side: max(16px, calc(50vw - 320px)); width: 100%; height: 100%; max-height: none; border-radius: 0; box-shadow: none; }
+  #nvPurchase > header { padding-inline: var(--nv-side) calc(var(--nv-side) - 10px); }
+  #nvPurchase h2 { font-size: 18px; }
+  #nvPurchase .nv-buy-answer { padding: 14px var(--nv-side); }
+  #nvPurchase .nv-buy-body { flex: 1 1 auto; padding: 16px var(--nv-side) 24px; overscroll-behavior: contain; }
+  #nvPurchase h3 { font-size: 16px; }
+  #nvPurchase button { min-height: 44px; border-radius: 22px; font-size: 15px; }
+  #nvPurchase [data-buy-act="close"] { border-radius: 50%; font-size: 26px; }
+  #nvPurchase [data-buy-act="taxOpen"] { min-height: 60px; border-radius: 8px; }
+  #nvPurchase .nv-buy-choice button { padding: 0 2px; font-size: 14px; }
+  #nvPurchase [data-buy-act="borrow"] { min-height: 40px; padding: 0 12px; font-size: 13px; }
+  #nvPurchase .nv-buy-input { height: 46px; }
+  #nvPurchase .nv-buy-input input { font-size: 16px; }
+  #nvPurchase .nv-buy-checks label { min-height: 44px; font-size: 15px; }
+  #nvPurchase > footer { padding: 9px var(--nv-side) calc(9px + env(safe-area-inset-bottom)); }
+}
+#nvPurchaseFull:not([open]) { display: none; }
+:is(.js-phone-app-v2, .js-mobile-app-v1) #unifiedDetailDrawerV8 .building-calculator-entry-v199 {
+  > [data-sale-action] { display: none; }
+  > .nv-buy-open { display: flex; align-items: center; justify-content: center; width: 100%; height: 48px; padding: 0 16px; border: 1.5px solid var(--nv-edge); border-radius: 24px; background: #fff; color: var(--nv-ink); font: 700 15px var(--js-app-font); cursor: pointer; &::before { content: "매입검토"; } }
+}
+:root:not(.js-phone-app-v2):not(.js-mobile-app-v1) .nv-buy-open { display: none; }
 #nvPurchaseApply { width: 400px; max-width: calc(100vw - 32px); margin: auto; padding: 22px 24px; border: 0; border-radius: 16px; background: #fff; color: var(--nv-ink); box-shadow: 0 18px 50px rgb(20 61 52 / .35);
   &::backdrop { background: rgb(20 61 52 / .5); }
   h3 { margin: 0; font-size: 18px; }

@@ -1,4 +1,4 @@
-/* Purchase review beside an open building for sale (/new, computers). It works
+/* Purchase review of an open building for sale (/new): beside it on a computer, over the whole screen on a phone. It works
  * out what is really left of the rent after interest, empty rooms and costs, on
  * the cash a purchase needs. Amounts are in 만원. A review is kept in the account's
  * own cloud state, one per listing. The listing changes only through
@@ -101,7 +101,7 @@
   global.JSPurchaseReviewV1 = {amount: amount, won: won, totals: totals, regionOf: regionOf, acquisitionTax: acquisitionTax, homeShare: homeShare, registerKind: registerKind, adKind: adKind, review: review};
   if (!global.document || document.documentElement.dataset.ui !== 'new') return;
 
-  var root = document.documentElement, panel = null, tab = null, item = null, key = '', drafts = new Map(), watched = null, queued = false, placed = '', shown = '';
+  var root = document.documentElement, panel = null, tab = null, item = null, key = '', drafts = new Map(), watched = null, queued = false, placed = '', shown = '', full = null, small = false;
   function remembered(store, name, value) {
     try { if (value === undefined) return global[store].getItem(name); if (value === null) global[store].removeItem(name); else global[store].setItem(name, value); } catch (_) { return null; }
   }
@@ -164,6 +164,11 @@
       '<footer><span data-buy-status role="status"></span><button type="button" data-buy-act="apply">매물에 반영</button></footer><dialog id="nvPurchaseApply" aria-labelledby="nvPurchaseApplyTitle"></dialog>';
     tab = document.createElement('button'); tab.id = 'nvPurchaseTab'; tab.type = 'button'; tab.hidden = true; tab.dataset.buyAct = 'open'; tab.textContent = '매입검토';
     document.body.append(panel, tab);
+    // On a phone it is a dialog, which the back button already closes. What was
+    // typed stays with the building, so closing it does not ask first.
+    full = document.createElement('dialog'); full.id = 'nvPurchaseFull'; full.setAttribute('aria-label', '매입검토 계산기'); document.body.append(full);
+    ['input', 'change'].forEach(function(name) { full.addEventListener(name, function(event) { event.stopPropagation(); }); });
+    full.addEventListener('close', function(event) { if (event.target === full) { panel.hidden = true; document.body.append(panel); } });
     panel.addEventListener('input', edited);
     // "1억" becomes 10,000 once the field is left; what cannot be read stays to be corrected.
     panel.addEventListener('change', function(event) { if (event.target.dataset.buy && !event.target.hasAttribute('aria-invalid')) drawFields(); });
@@ -316,9 +321,9 @@
   function lend(loan) { var state = draft(); state.own.loan = loan; state.borrowed = true; changed(state); redraw(); }
   var acts = {
     findShare: function() { findShare(); drawResult(); },
-    open: function() { show(true); findShare(); drawResult(); },
+    open: function() { show(true); load(); findShare(); drawResult(); },
     // Closed for this building only: the next one opens with it again.
-    close: function() { show(false); tab.focus({preventScroll: true}); },
+    close: function() { show(false); if (!small) tab.focus({preventScroll: true}); },
     taxOpen: function(button) { var box = out('#nvPurchaseTax'); box.hidden = !box.hidden; button.setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) { findShare(); drawResult(); } },
     tax: function(button) { var value = button.dataset.value, name = button.dataset.tax, one = {}; one[name] = name === 'homes' ? Number(value) : name === 'company' ? !!value : value; chooseTax(one); },
     share: function(button) { lend(Math.round(values().price * button.dataset.share / 100)); },
@@ -369,6 +374,8 @@
 
   function place() {
     if (!item || !watched) return;
+    if (small !== phone()) { small = !small; show(false); return; }
+    if (small) { root.removeAttribute('data-nv-map-covered'); return false; }
     return beside(watched, panel, tab);
   }
   // A card of its own on the map, beside the detail and as tall as its content.
@@ -382,21 +389,28 @@
     return room >= NARROW + 2 * GAP;
   }
   global.JSPurchaseReviewV1.beside = beside;
-  function show(open) { panel.hidden = !open; tab.hidden = open; place(); }
+  function show(open) {
+    if (!small && !full.open) { panel.hidden = !open; tab.hidden = open; place(); return; }
+    tab.hidden = small || open;
+    if (!open) { if (full.open) full.close(); else panel.hidden = true; return; }
+    panel.removeAttribute('style'); panel.hidden = false; full.append(panel); if (!full.open) full.showModal(); out('.nv-buy-body').scrollTop = 0; out('[data-buy-act=close]').focus({preventScroll: true});
+  }
   function sync() {
     queued = false;
     // The listing as the detail hands it to its own calculator button.
-    var entry = watched.querySelector('.building-calculator-entry-v199'), visible = watched.getAttribute('aria-hidden') !== 'true', data = visible && !phone() && entry ? entry.dataset.saleItem : '';
+    var entry = watched.querySelector('.building-calculator-entry-v199'), visible = watched.getAttribute('aria-hidden') !== 'true', data = visible && entry ? entry.dataset.saleItem : '';
     var next = null; try { next = data ? JSON.parse(data) : null; } catch (_) { next = null; }
     var nextKey = next ? clean(next.originalId || next.propertyId) : '';
     if (!nextKey) {
-      if (item) { item = null; key = placed = shown = ''; panel.hidden = tab.hidden = true; root.removeAttribute('data-nv-map-covered'); }
+      if (item) { item = null; key = placed = shown = ''; if (full.open) full.close(); panel.hidden = tab.hidden = true; root.removeAttribute('data-nv-map-covered'); }
       return;
     }
     if (!panel) build();
+    small = phone();
+    if (small && !entry.querySelector('.nv-buy-open')) { var opener = document.createElement('button'); opener.type = 'button'; opener.className = 'nv-buy-open'; opener.dataset.buyAct = 'open'; opener.setAttribute('aria-label', '매입검토'); entry.append(opener); }
     var other = nextKey !== key || data !== shown; item = next; key = nextKey; shown = data;
-    if (other) { out('[data-buy-address]').textContent = clean(item.address); redraw(); load(); lookSoon(); }
-    if (placed !== key) { placed = key; show(place()); } else place();
+    if (other) { out('[data-buy-address]').textContent = clean(item.address); redraw(); if (!small) { load(); lookSoon(); } }
+    if (placed !== key) { placed = key; show(!!place()); } else place();
   }
   // Buildings that are only passed by are not looked up.
   function lookSoon() { var name = key; global.setTimeout(function() { if (name === key && !panel.hidden) { findShare(); drawResult(); } }, 1200); }
