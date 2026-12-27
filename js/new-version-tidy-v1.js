@@ -127,24 +127,35 @@
     // A listing of another market arrives a moment after it was asked for.
     if (urls.length < 2 && said.indexOf(null) >= 0 && tried < 8) global.setTimeout(function() { photos(box, refs, tried + 1); }, 300 + tried * 300);
   }
+  // The folders are drawn anew when the account answers: the menu someone has
+  // just opened, and the place of the keyboard, stay with their folder.
+  var held = null;
+  document.addEventListener('focusin', function(event) {
+    var section = event.target.closest('.nv-fav-more, .nv-fav-menu') && event.target.closest('[data-nv-set]');
+    held = section ? section.dataset.nvSet : null;
+  });
   function folders(body) {
     if (global.JSNewVersionV1 && global.JSNewVersionV1.isPhone()) return;
     var store = global.JSV6ListStore, lists = store && store.load('favorite') || [];
     body.querySelectorAll('.unified-favorite-folder-v7:not([data-nv-set])').forEach(function(section, index) {
       var list = lists[index], actions = section.querySelector('.unified-favorite-folder-actions-v7'), name = section.querySelector('.unified-favorite-folder-name-v7'); if (!list || !actions || !name) return;
       var refs = (list.itemKeys || []).map(String);
-      section.dataset.nvSet = ''; section.toggleAttribute('data-nv-none', !refs.length); section.toggleAttribute('data-nv-add', !!actions.querySelector('.add'));
+      section.dataset.nvSet = String(list.id); section.toggleAttribute('data-nv-none', !refs.length); section.toggleAttribute('data-nv-add', !!actions.querySelector('.add'));
       name.setAttribute('aria-expanded', String(section.classList.contains('open')));
       var box = document.createElement('span'); box.className = 'nv-fav-photos'; box.setAttribute('aria-hidden', 'true'); name.before(box); photos(box, refs, 0);
       var menu = document.createElement('div'), more = document.createElement('button'), adding = section.hasAttribute('data-nv-add');
       menu.className = 'nv-fav-menu'; menu.append.apply(menu, Array.from(actions.children).filter(function(one) { return !one.classList.contains('add') && (adding || /rename|delete/.test(one.getAttribute('onclick'))); }));
       more.type = 'button'; more.className = 'nv-fav-more'; more.setAttribute('aria-label', list.name + ' 폴더 관리'); more.setAttribute('aria-expanded', 'false');
-      more.addEventListener('click', function() { var open = !section.hasAttribute('data-nv-menu'); shut(); if (open) { section.setAttribute('data-nv-menu', ''); more.setAttribute('aria-expanded', 'true'); menu.scrollIntoView({block: 'nearest'}); menu.firstElementChild.focus({preventScroll: true}); } });
+      more.addEventListener('click', function() { var open = !section.hasAttribute('data-nv-menu'); shut(); if (open) { show(); menu.scrollIntoView({block: 'nearest'}); menu.firstElementChild.focus({preventScroll: true}); } });
+      var show = function() { section.setAttribute('data-nv-menu', ''); more.setAttribute('aria-expanded', 'true'); shown = String(list.id); };
       actions.append(more, menu);
+      var again = held === String(list.id) && (!document.activeElement || document.activeElement === document.body);
+      if (shown === String(list.id)) { show(); if (again) menu.firstElementChild.focus({preventScroll: true}); } else if (again) more.focus({preventScroll: true});
     });
   }
+  var shown = '';
   function shut() {
-    var open = document.querySelector('.unified-favorite-folder-v7[data-nv-menu]'); if (!open) return null;
+    shown = ''; var open = document.querySelector('.unified-favorite-folder-v7[data-nv-menu]'); if (!open) return null;
     open.removeAttribute('data-nv-menu'); var more = open.querySelector('.nv-fav-more'); more.setAttribute('aria-expanded', 'false'); return more;
   }
   document.addEventListener('click', function(event) { if (!(event.target.closest && event.target.closest('.nv-fav-more'))) shut(); });
@@ -215,7 +226,7 @@
   }, true);
 
   // ---- The first page of the operations center ----
-  var WORDS = {'활성 통합매물': ['지도에 보이는 매물', '지금 웹에서 볼 수 있는 매물'], '검증 대기': ['같은 매물인지 볼 것', '사람이 직접 골라야 합니다', '확인하러 가기'], '수집 원본': ['모아온 광고', '네이버 · 당근 · 공실박스'],
+  var WORDS = {'활성 통합매물': ['전체 매물', '거래된 것 같은 매물도 들어 있습니다'], '검증 대기': ['같은 매물인지 볼 것', '사람이 직접 골라야 합니다', '확인하러 가기'], '수집 원본': ['모아온 광고', '네이버 · 당근 · 공실박스'],
     '거래확인 후보': ['거래된 것 같은 매물', '광고가 내려가 확인이 필요합니다', '목록 보기'], '변경 이력': ['고친 기록', '수정 · 합치기 · 상태 변경'], '최근 자동정리': ['자동으로 정리한 중복', '']};
   function dashboard() {
     var panel = byId('operationsDashboardPanel'); if (!panel) return false;

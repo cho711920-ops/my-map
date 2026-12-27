@@ -2091,13 +2091,18 @@ test('the choice of a state shows the present one in the colours of the list', a
 test('folders of saved listings on a computer show their photos and keep renaming and deleting aside', async ({page}, info) => {
   test.skip(isPhone(info), 'a phone has its own list of folders');
   await open(page, info); await page.waitForFunction(() => window.JSV6ListStore);
+  await expect.poll(() => page.locator('#list .item .unified-thumb-v8 img').count()).toBeGreaterThan(1);
   const ids = await page.locator('#list .item').evaluateAll(all => all.filter(one => one.querySelector('.unified-thumb-v8 img')).slice(0, 2).map(one => 'property:' + one.dataset.propertyId));
   await page.evaluate(refs => { const at = '2026-12-20T00:00:00Z', one = (id, name, itemKeys) => ({id, name, itemKeys, createdAt: at, updatedAt: at}); JSV6ListStore.save('favorite', [one('fav_1', '카페 손님', refs), one('fav_2', '빈 폴더', [])]); openUnifiedFavoritesV7(); }, ids);
   const dialog = page.locator('.unified-favorite-dialog-v7'), folder = dialog.locator('.unified-favorite-folder-v7'), more = folder.first().getByRole('button', {name: '카페 손님 폴더 관리'}), rename = folder.first().getByRole('button', {name: '이름변경'});
   await expect(folder.first().locator('.nv-fav-photos img')).toHaveCount(2); await decoded(folder.first().locator('.nv-fav-photos img').first());
   await expect(folder.nth(1).locator('.nv-fav-photos img')).toHaveCount(0); await expect(folder.nth(1).locator('button[onclick^="showUnified"]')).toBeHidden();
   await expect(rename).toBeHidden(); await more.click(); await expect(rename).toBeVisible(); await expect(rename).toBeFocused();
+  // The answer of the account draws the folders anew: nothing someone has open goes away.
+  const redraw = () => page.evaluate(() => { document.querySelector('.unified-favorite-folder-v7').dataset.old = ''; dispatchEvent(new CustomEvent('js-v6-list-store-change', {detail: {type: 'favorite'}})); });
+  await redraw(); await expect(dialog.locator('[data-old]')).toHaveCount(0); await expect(rename).toBeVisible(); await expect(rename).toBeFocused();
   await page.keyboard.press('Escape'); await expect(rename).toBeHidden(); await expect(dialog).toBeVisible(); await expect(more).toBeFocused();
+  await redraw(); await expect(dialog.locator('[data-old]')).toHaveCount(0); await expect(rename).toBeHidden(); await expect(more).toBeFocused();
   for (const width of [1280, 760, 500]) {
     await page.setViewportSize({width, height: 800});
     expect(await dialog.evaluate(box => box.scrollWidth <= box.clientWidth + 1 && [...box.querySelectorAll('.unified-favorite-folder-v7')].every(one => { const name = one.querySelector('.unified-favorite-folder-name-v7').getBoundingClientRect(), side = one.querySelector('.unified-favorite-folder-actions-v7').getBoundingClientRect(); return (name.right <= side.left + 1 || name.bottom <= side.top + 1) && name.width > 80 && side.right <= box.getBoundingClientRect().right; })), String(width)).toBe(true);
@@ -2169,8 +2174,11 @@ test('the operations center begins with what waits for a person, with the same n
   const cards = page.locator('.operations-stat-card'); await expect(cards).toHaveCount(6);
   const read = await cards.evaluateAll(all => all.map(card => ({top: card.getBoundingClientRect().top, left: card.getBoundingClientRect().left, was: card.querySelector('span').textContent, now: getComputedStyle(card.querySelector('span'), '::after').content, size: getComputedStyle(card.querySelector('em') || card.querySelector('span')).fontSize, value: card.querySelector('strong').offsetWidth})).sort((a, b) => a.top - b.top || a.left - b.left));
   expect(read.map(one => one.was)).toEqual(['검증 대기', '거래확인 후보', '활성 통합매물', '수집 원본', '변경 이력', '최근 자동정리']);
-  expect(read.map(one => one.now)).toEqual(['"같은 매물인지 볼 것"', '"거래된 것 같은 매물"', '"지도에 보이는 매물"', '"모아온 광고"', '"고친 기록"', '"자동으로 정리한 중복"']);
+  expect(read.map(one => one.now)).toEqual(['"같은 매물인지 볼 것"', '"거래된 것 같은 매물"', '"전체 매물"', '"모아온 광고"', '"고친 기록"', '"자동으로 정리한 중복"']);
   for (const one of read) { expect(one.size).toBe('0px'); expect(one.value).toBeGreaterThan(0); }
+  // The live numbers have six digits: the name beside them stays on one line.
+  await cards.locator('strong').evaluateAll(all => all.forEach(one => { one.textContent = '350,832'; }));
+  expect((await cards.locator('span').evaluateAll(all => all.map(one => one.offsetHeight))).filter(one => one > 34)).toEqual([]);
   await cards.filter({hasText: '검증 대기'}).click(); await expect(page.locator('#operationsReviewsPanel')).toBeVisible();
 });
 
