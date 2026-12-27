@@ -5,7 +5,9 @@ import {expect, test} from '@playwright/test';
 import {createPreviewServer} from '../preview/server.mjs';
 
 const isPhone = info => info.project.name === 'mobile';
-const plain = text => text.replace(/\d{4}[-.]\s?\d{1,2}[-.]\s?\d{1,2}[ T]*|(?:오전|오후)?\s*\d{1,2}:\d{2}(?::\d{2}(?:\.\d+Z)?)?/g, '').replace(/127\.0\.0\.1:\d+/g, 'host').replace(/(?:평균|최근|최대|최소)\s*[\d,.]+\s*ms|\d+회/g, '').replace(/\s+/g, ' ').trim();
+const plain = text => text.replace(/\d{4}[-.]\s?\d{1,2}[-.]\s?\d{1,2}[ T]*|(?:오전|오후)?\s*\d{1,2}:\d{2}(?::\d{2}(?:\.\d+Z)?)?/g, '').replace(/127\.0\.0\.1:\d+/g, 'host').replace(/(?:평균|최근|최대|최소)\s*[\d,.]+\s*ms|\d+회/g, '').replace(/\s+/g, ' ')
+  // /new writes "12억 4,000만원", "/" writes "12억4,000만원": the amounts themselves are compared.
+  .replace(/억 (?=\d)/g, '억').trim();
 // A chart draws as many axis labels as its width allows, so pictures are left out.
 const read = locator => locator.evaluate(node => { const copy = node.cloneNode(true); copy.querySelectorAll('svg,script,style').forEach(one => one.remove()); return copy.textContent; }).then(plain);
 // Writes without the values that differ in every run.

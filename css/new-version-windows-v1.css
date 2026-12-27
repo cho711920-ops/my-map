@@ -219,7 +219,17 @@
   .sale-edit-control-v186 { border: 1.5px solid var(--nv-edge); border-radius: 8px; background: #fff; overflow: hidden; small { font-size: 13px; color: var(--nv-go); } }
   .sale-edit-control-v186:focus-within { border-color: var(--nv-go); box-shadow: 0 0 0 3px var(--nv-pale); }
   .sale-workbench-body .sale-edit-control-v186 input:not([type="checkbox"], [type="radio"]) { height: 41px; border: 0; background: none; box-shadow: none; outline: 0; }
-  .sale-edit-notice-v1 { border: 0; border-radius: 10px; background: var(--nv-paper); color: var(--nv-sub); }
+}
+.sale-workbench-dialog > header > [data-sale-close] { flex: none; display: grid; place-items: center; width: 44px; min-width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 0; position: relative; &::before { content: "×"; position: absolute; inset: 0; font: 400 26px/43px Arial, sans-serif; text-align: center; } }
+/* The edit window of a sale: fields under headings, one short number for a size. */
+.sale-property-edit-v1 {
+  .sale-edit-notice-v1, [data-sale-money-preview][data-empty="true"] { display: none; }
+  .nv-group { grid-column: 1 / -1; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--nv-line); color: var(--nv-ink); font-size: 16px; font-weight: 800; line-height: 1.3; &::before { content: attr(data-word); } }
+  .nv-group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  .sale-edit-grid-v1 :is(input, select) { margin: 0; }
+  .building-name-controls-v247 button { height: 36px; min-height: 36px; margin: 0; }
+  .nv-short { position: relative; display: block; min-width: 0; > input { width: 100%; } }
+  .nv-short[data-word]:not(:focus-within) { > input { color: transparent; } &::before { content: attr(data-word); position: absolute; inset: 0 8px; display: flex; align-items: center; color: var(--nv-ink); font-size: 16px; font-weight: 600; pointer-events: none; } }
 }
 /* Looking a lot up: its number, what was found and two ways out. */
 .sale-workbench-dialog[data-nv-parcel] {
@@ -331,6 +341,83 @@
   .review-existing-badge { background: var(--nv-frame); color: #fff; }
   .review-existing-panel .review-compact-values span { background: var(--nv-paper); }
   .operations-center-tabs button::after { content: none; }
+  /* Plain words stand where the app wrote its own (new-version-manage-v1.js). */
+  :is(#operationsHistoryPanel, #operationsReviewsPanel, #operationsUsersPanel) [data-word] { font-size: 0; }
+  :is(#operationsHistoryPanel, #operationsReviewsPanel, #operationsUsersPanel) [data-word]::after { content: attr(data-word); font-size: 15px; }
+  :is(#operationsHistoryPanel, #operationsReviewsPanel, #operationsUsersPanel) [data-word=""] { display: none; }
+
+  /* What was changed */
+  .operations-history-search-v1 :is(label, button) { font-size: 14px; }
+  .operations-history-card-v1 { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 16px 18px; border: 0; border-radius: 12px; box-shadow: none;
+    > header, > ul, > p { grid-column: 1 / -1; }
+    header strong { color: var(--nv-ink); font-size: 16px; font-weight: 800; }
+    header span { color: var(--nv-sub); font-size: 14px; }
+    time { flex: none; color: var(--nv-sub); white-space: nowrap; }
+    time::after { font-size: 14px; }
+    ul { margin: 10px 0 0; gap: 6px; }
+    li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 0; background: none; }
+    li > * { overflow: visible; white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
+    li b { min-width: 52px; color: var(--nv-sub); font-weight: 600; }
+    li span { color: var(--nv-sub); font-size: 16px; text-decoration: line-through; }
+    li span[data-word] { text-decoration: none; &::after { font-size: 16px; text-decoration: line-through; } }
+    li i { color: var(--nv-sub); font-size: 15px; }
+    li em { color: var(--nv-go); font-size: 17px; font-weight: 800; }
+    li em::after { font-size: 17px; }
+    li[data-nv-first] span, li[data-nv-first] span::after { text-decoration: none; }
+    li[data-nv-change="added"] :is(span, i), li[data-nv-change="gone"] :is(em, i) { display: none; }
+    li[data-nv-change="added"] em::before { content: "추가 "; font-size: 14px; }
+    li[data-nv-change="gone"] span::before { content: "지움 "; font-size: 14px; }
+    .operations-history-meta-v1 { order: 1; grid-column: 1; margin: 10px 0 0; b[data-nv-plain] { display: none; } b { padding: 0; background: none; color: var(--nv-ink); font-size: 14px; } span { color: var(--nv-sub); } span::after { font-size: 14px; } }
+    footer { order: 1; grid-column: 2; margin: 10px 0 0; padding: 0; border: 0; button { min-height: 40px; padding: 0 16px; border: 1.5px solid var(--nv-edge); border-radius: 20px; background: #fff; color: var(--nv-ink); font-size: 14px; font-weight: 700; } }
+  }
+
+  /* Which advertisement is which listing */
+  #operationsReviewsPanel {
+    .review-toolbar { strong::after { font-size: 17px; } span { display: none; } button { min-height: 40px; padding: 0 16px; } button::after { font-size: 14px; } }
+    .review-address-search { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; > span { display: none; } input { flex: 1; width: 100%; min-width: 0; height: 42px; padding: 0 12px; font-size: 15px; } button { flex: none; min-height: 40px; font-size: 13px; } }
+    #reviewAddressSearchCount { font-size: 13px; }
+    .review-filter-buttons { gap: 4px; button { min-height: 36px; padding: 0 8px; font-size: 13px; white-space: nowrap; } button[data-word] { font-size: 0; } button::after { font-size: 13px; } [data-nv-none] { display: none; } }
+    .review-group-button { b, small { display: none; } strong { color: var(--nv-ink); font-size: 15px; } span { margin-top: 3px; color: var(--nv-sub); } span::after { font-size: 14px; } }
+    .review-summary { align-items: center; h3 { font-size: 19px; } p { display: none; } }
+    .review-risk { padding: 6px 12px; background: var(--nv-sunwash); color: var(--nv-ink); &[data-nv-same] { background: var(--nv-pale); color: var(--nv-go); } }
+    .review-risk::after { font-size: 14px; font-weight: 700; }
+    .review-section-heading { strong::after { font-size: 16px; } > small, .review-existing-badge, .review-new-badge { display: none; } }
+    .review-select-all { font-size: 14px; span { font-size: 14px; } input { width: 18px; height: 18px; } }
+    .review-existing-panel { border: 1px solid var(--nv-line); }
+    :is(.review-candidate-compact, .review-item-compact) { border-width: 1.5px; &:not(.selected-master, .selected) { border-color: var(--nv-line); } }
+    .review-rental-values { border-color: var(--nv-line); }
+    .review-candidate-compact { h4 { color: var(--nv-ink); .review-match-number { display: none; } } h4::after { font-size: 16px; } p { font-size: 14px; } header > span { color: var(--nv-sub); font-size: 14px; } }
+    .review-candidate-compact p[data-word] { font-size: 0; }
+    .review-candidate-compact p::after { font-size: 14px; }
+    .review-master-controls { input { width: 18px; height: 18px; } span::after { font-size: 14px; font-weight: 700; } }
+    .review-candidate-actions button { min-height: 38px; padding: 0 14px; font-size: 14px; }
+    .review-item-number, .review-compact-title em { display: none; }
+    .review-item-checkbox { width: 20px; height: 20px; }
+    .review-compact-title strong { white-space: normal; }
+    .review-compact-title strong::after { color: var(--nv-ink); font-size: 15px; }
+    .review-compact-address, .review-compact-note { font-size: 14px; }
+    .review-compact-values { span { padding: 6px 8px; font-size: 16px; b { color: var(--nv-sub); font-size: 13px; font-weight: 600; } } b[data-word] { font-size: 0; } b::after { font-size: 13px; } > span:not(.review-rental-values) { font-size: 14px; } [data-unit]::after { content: attr(data-unit); font-size: 14px; } }
+    .review-action-buttons { > strong { font-size: 14px; } button { min-height: 50px; } button:disabled { opacity: .4; } button::after { font-size: 16px; } }
+  }
+
+  /* Who may come in */
+  .operations-admin-toolbar { border: 0; border-radius: 12px; box-shadow: none; strong { font-size: 17px; } span { font-size: 14px; } }
+  .operations-admin-toolbar strong::after { font-size: 17px; }
+  .operations-admin-toolbar span::after { font-size: 14px; }
+  .operations-user-section-title-v1 { flex-wrap: wrap; strong::after { font-size: 17px; } span { color: var(--nv-sub); } span::after { font-size: 14px; } }
+  :is(.operations-user-form-v1, .operations-user-list-v1 article, .operations-local-user-list-v1 article) { border: 0; border-radius: 12px; }
+  :is(.operations-user-list-v1, .operations-local-user-list-v1) article {
+    strong { color: var(--nv-ink); font-size: 16px; }
+    :is(span, small) { color: var(--nv-sub); font-size: 14px; }
+    [data-word] { font-size: 0; }
+    :is(span, small)::after { font-size: 14px; }
+    > button { min-height: 42px; border: 0; border-radius: 21px; background: var(--nv-go); color: #fff; }
+    &:not([data-nv-changed]) > button { visibility: hidden; }
+    .operations-user-active-v1 input { appearance: none; flex: none; width: 46px; height: 26px; margin: 0; border: 0; border-radius: 13px; background: var(--nv-edge) radial-gradient(circle at 13px 13px, #fff 9px, transparent 10px); cursor: pointer; }
+    .operations-user-active-v1 input:checked { background: var(--nv-go) radial-gradient(circle at 33px 13px, #fff 9px, transparent 10px); }
+    .operations-user-active-v1 input:disabled { opacity: .55; cursor: default; }
+    .operations-user-active-v1 input:focus-visible { outline: 3px solid var(--nv-sun); outline-offset: 2px; }
+  }
   :is(input:not([type="checkbox"], [type="radio"]), select) { min-height: 40px; border: 1.5px solid var(--nv-edge); border-radius: 8px; background: #fff; color: var(--nv-ink); }
 }
 
@@ -394,15 +481,10 @@
   .sale-calculator-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
   /* The edit window of a sale: fields under headings, one short number for a size. */
   .sale-property-edit-v1 {
-    .sale-edit-notice-v1, [data-sale-money-preview][data-empty="true"] { display: none; }
     .sale-workbench-body > .sale-edit-grid-v1, .sale-edit-grid-v1 { grid-template-columns: 1fr 1fr; gap: 12px 10px; }
-    .nv-group { grid-column: 1 / -1; margin-top: 14px; padding-top: 18px; border-top: 1px solid var(--nv-line); color: var(--nv-ink); font-size: 17px; font-weight: 800; line-height: 1.3; &::before { content: attr(data-word); } }
+    .nv-group { margin-top: 14px; padding-top: 18px; font-size: 17px; }
     .nv-full { grid-column: 1 / -1; .sale-edit-control-v186 > small { max-width: none; font-size: 13px; } }
-    .sale-edit-grid-v1 :is(input, select) { margin: 0; }
-    .building-name-controls-v247 button { height: 36px; min-height: 36px; margin: 0; }
     .nv-group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-    .nv-short { position: relative; display: block; min-width: 0; > input { width: 100%; } }
-    .nv-short[data-word]:not(:focus-within) { > input { color: transparent; } &::before { content: attr(data-word); position: absolute; inset: 0 8px; display: flex; align-items: center; color: var(--nv-ink); font-size: 16px; font-weight: 600; pointer-events: none; } }
   }
   .operations-center-dialog { inset: 0; transform: none;
     > .operations-center-header { padding: 14px 12px 6px 16px; }
@@ -412,6 +494,11 @@
       #operationsTabDashboard.active ~ button.active { background: #fff; color: var(--nv-ink); font-weight: 600; }
     }
     > .operations-panel { padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); }
+    /* The words come first on a phone, the buttons after them. */
+    #operationsReviewsPanel .review-toolbar { gap: 10px; .review-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; button { flex: 1 1 auto; } } }
+    #operationsReviewsPanel .review-action-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px 10px; > strong { grid-column: 1 / -1; margin: 0; } button { width: 100%; min-height: 46px; margin: 0; padding: 0 2px; } button::after { font-size: 14px; } }
+    #operationsReviewsPanel .review-rental-values > span { padding: 6px 2px; font-size: 15px; }
+    :is(.operations-user-list-v1, .operations-local-user-list-v1) article:not([data-nv-changed]) > button { display: none; }
   }
   .collection-overview { grid-template-columns: minmax(0, 1fr); > * { min-width: 0; }
     .collection-toolbar { flex-wrap: wrap; > * { min-width: 0; flex: 1 1 auto; } }

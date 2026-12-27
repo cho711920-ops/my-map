@@ -437,7 +437,9 @@ test('markers on the map carry the color of the state shown on the list', async 
   // Checked listings are light blue on the map, as on the basic version, and on the list.
   const blue = color => { const [r, g, b] = color.match(/\d+/g).map(Number); return b > g && g > r; };
   expect(blue(seen.checked.fill)).toBe(true);
-  expect(blue(await page.locator('#list .lease-state-button-v283[data-state-v283="확인"]').first().evaluate(node => getComputedStyle(node).backgroundColor))).toBe(true);
+  // A card drawn anew at this very moment has no color yet.
+  const listed = () => page.locator('#list .lease-state-button-v283[data-state-v283="확인"]').first().evaluate(node => getComputedStyle(node).backgroundColor);
+  await expect.poll(listed).not.toBe(''); await expect.poll(async () => { const color = await listed(); return color !== '' && blue(color); }).toBe(true);
   expect(Object.values(seen).map(one => one.dot)).toEqual(Array(5).fill('none'));
 });
 
@@ -2014,7 +2016,7 @@ test('a sale in the list says 억 for large amounts and leaves out a line of zer
   const read = () => page.locator('#list .listing-building-card-v5').evaluateAll(all => all.map(card => { const line = card.querySelector('.sale-income-v357'), values = [...line.querySelectorAll('b')]; return [values.map(one => one.textContent.trim()).join(' '), !!line.offsetHeight, getComputedStyle(values[0], '::after').content, getComputedStyle(values[0]).fontSize]; }));
   await expect.poll(async () => [...new Set((await read()).map(one => one[0]))].sort()).toEqual(['0만원 0만원', '15,500만원 480만원']);
   for (const [words, seen, painted, size] of await read()) {
-    if (words.startsWith('0')) expect(seen).toBe(false); else expect([seen, painted, size]).toEqual([true, '"1억5,500만원"', '0px']);
+    if (words.startsWith('0')) expect(seen).toBe(false); else expect([seen, painted, size]).toEqual([true, '"1억 5,500만원"', '0px']);
   }
 });
 
@@ -2215,12 +2217,12 @@ test('a phone reviews a purchase over the whole screen, the back button closes o
   await panel.locator('[data-buy-act=close]').click(); await expect(panel).toBeHidden(); await expect(drawer).toBeVisible(); await page.goBack(); await expect(drawer).toBeHidden(); expect(errors).toEqual([]);
 });
 
-test('the edit window of a sale on a phone has headings, and a size shown short is not changed by looking at it', async ({page}, info) => {
+test('the edit window of a sale has headings, and a size shown short is not changed by looking at it', async ({page}, info) => {
   const sent = []; page.on('request', request => { if (request.method() === 'POST' && /updateProperty"/.test(request.postData() || '')) sent.push(JSON.parse(request.postData())); });
   await open(page, info); await toMarket(page, info, 'building_sale'); await showList(page, info);
   await page.locator('#list [onclick*="openPropertyEdit"]').first().click();
   const dialog = page.locator('dialog.sale-property-edit-v1'), size = dialog.locator('[data-sale-edit=grossAreaM2]'); await expect(size).toBeVisible();
-  if (!isPhone(info)) { await expect(dialog.locator('.nv-group')).toHaveCount(0); return; }
+  await expect(dialog.locator('[data-sale-close]')).toHaveCSS('font-size', '0px');
   expect(await dialog.locator('.nv-group').evaluateAll(all => all.map(one => one.dataset.word))).toEqual(['기본', '면적', '임대', '대출 · 수익', '용도 · 연락처 · 상태']);
   await expect(dialog.locator('.sale-edit-notice-v1')).toBeHidden(); expect(await dialog.locator('[data-sale-money-preview][data-empty=true]:visible').count()).toBe(0);
   const whole = await size.inputValue(), shown = () => size.evaluate(node => [node.parentElement.dataset.word, getComputedStyle(node).color]);
@@ -2258,9 +2260,10 @@ test('choosing several places tells what to do, how many there are and how to st
 });
 
 test('the view menu marks one choice of three in plain words and does what it did', async ({page}, info) => {
-  test.skip(isPhone(info), 'the menu of a computer'); await open(page, info); await page.locator('#mapQuickViewBtn').click();
-  const words = () => page.locator('#mapQuickPopoverView button').evaluateAll(all => all.map(one => { const text = one.querySelector('span'); return (one.getAttribute('aria-checked') === 'true' ? '✓' : '') + (text.dataset.word || text.textContent.trim()); }));
-  expect(await words()).toEqual(['모든 매물', '✓거래중인 매물만', '계약완료만', '오늘 새로 들어온 매물', '거리 재기', '지도 종류']);
+  await open(page, info); await showMap(page, info); if (isPhone(info)) await page.locator('.nv-tools-btn').click(); await page.locator('#mapQuickViewBtn').click();
+  const words = () => page.locator('#mapQuickPopoverView button:visible').evaluateAll(all => all.map(one => { const text = one.querySelector('span'); return (one.getAttribute('aria-checked') === 'true' ? '✓' : '') + (text.dataset.word || text.textContent.trim()); }));
+  expect(await words()).toEqual(['모든 매물', '✓거래중인 매물만', '계약완료만', '오늘 새로 들어온 매물', ...isPhone(info) ? [] : ['거리 재기', '지도 종류']]);
+  expect(await page.locator('#mapQuickAllBtnV261 span').evaluate(node => [getComputedStyle(node).fontSize, getComputedStyle(node, '::after').content])).toEqual(['0px', '"모든 매물"']);
   const tick = id => page.locator(id).evaluate(node => getComputedStyle(node, '::after').content); expect([await tick('#mapQuickHideDoneBtn'), await tick('#mapQuickAllBtnV261')]).toEqual(['""', 'none']);
   await page.locator('#mapQuickDoneOnlyBtn').click(); await expect.poll(() => page.evaluate(() => [doneOnly, hideDone])).toEqual([true, false]);
 });
@@ -2273,4 +2276,58 @@ test('the window for a lot checks what is typed by itself, and says so when it c
   await input.fill('도마동'); await expect(link).not.toHaveAttribute('href'); await page.waitForTimeout(900); await expect(dialog).toHaveAttribute('data-nv-parcel', 'typing');
   await page.evaluate(() => { JSParcelExternalLinksV1.resolve = async () => { throw Error('지번을 찾지 못했습니다.'); }; }); await input.fill('도마동 1-1');
   await expect(dialog).toHaveAttribute('data-nv-parcel', 'failed'); await expect(dialog.locator('[data-check-parcel]')).toBeVisible(); await expect(dialog.getByRole('link', {name: '토지이음 홈'})).toBeVisible(); await expect(link).toBeHidden();
+});
+
+const manage = async (page, info, tab, change) => {
+  await page.route(/action=(?:listingHistory|reviewWorkspace|userProfile)(?:&|$)/, async route => { const got = await route.fetch(), data = await got.json(); change?.(data); await route.fulfill({response: got, json: data}); });
+  await page.addInitScript(() => document.addEventListener('js-user-profile', () => { window.profileKnown = true; }));
+  const errors = await open(page, info); await page.waitForFunction(() => window.openOperationsCenter && window.profileKnown); await page.evaluate(one => openOperationsCenter(one), tab); return errors;
+};
+const told = locator => locator.evaluateAll(all => all.map(one => one.dataset.word));
+
+test('the history says who changed what in plain words, and of a long memo only what differs', async ({page}, info) => {
+  const memo = '(확인매물) 부가세별도. 식당과 배달은 안 됩니다. 주차 가능하고 화이트톤 인테리어, 무권리 점포, 열 평 정도 되는 깨끗한 자리입니다';
+  const errors = await manage(page, info, 'history', data => { if (data.action !== 'listingHistory') return;
+    const put = (n, actorEmail, ...changes) => Object.assign(data.items[n], {actorEmail, changes});
+    put(0, 'admin@example.invalid', {field: 'status', before: 'active', after: '확인'}, {field: 'deposit', before: 8000, after: 12500}); put(1, 'someone.new@example.invalid', {field: 'operating_memo', before: memo, after: memo + ' 12월 퇴거 예정'});
+    put(2, '', {field: 'operating_memo', before: memo, after: memo.replace('무권리 점포', '권리금 500')}, {field: 'sale_price', before: 65000, after: 124000}, {field: 'saleDetails.landAreaM2', before: 201.12345, after: null}); });
+  const card = page.locator('.operations-history-card-v1'), line = (n, at) => card.nth(n).locator('li').nth(at);
+  await expect(card.nth(0).locator('.operations-history-meta-v1 span')).toHaveAttribute('data-word', '고친 사람: 실장');
+  expect(await told(line(0, 0).locator('b, span, em'))).toEqual(['상태', '계약가능', undefined]); expect(await told(line(0, 1).locator('b, span, em'))).toEqual(['보증금', '8,000만원', '1억 2,500만원']);
+  expect(await told(card.nth(1).locator('.operations-history-meta-v1 span'))).toEqual(['고친 사람: someone.new']); await expect(line(1, 0)).toHaveAttribute('data-nv-change', 'added'); expect(await told(line(1, 0).locator('em'))).toEqual(['12월 퇴거 예정']); await expect(line(1, 0).locator('span')).toBeHidden();
+  expect(await told(card.nth(2).locator('.operations-history-meta-v1 span'))).toEqual(['고친 사람: 자동 처리']); expect(await told(line(2, 0).locator('span, em'))).toEqual(['무권리 점포', '권리금 500']);
+  expect(await told(line(2, 1).locator('b, span, em'))).toEqual(['매매가', '6억 5,000만원', '12억 4,000만원']); expect(await told(line(2, 2).locator('b, span, em'))).toEqual(['대지·토지면적', '201.12㎡', undefined]);
+  expect(await told(card.nth(0).locator('time'))).toEqual([expect.stringMatching(/^\d+월 \d+일 (오전|오후) [1-9]\d?:\d\d$/)]);
+  expect((await card.nth(0).locator('footer button').boundingBox()).height).toBeGreaterThanOrEqual(40); expect(errors).toEqual([]);
+});
+
+test('checking advertisements tells in plain words what the server thinks, and each button still does its own work', async ({page}, info) => {
+  const sent = []; page.on('request', request => { if (request.method() === 'POST' && /applyReviewBatch|decide/i.test(request.postData() || '')) sent.push(JSON.parse(request.postData())); });
+  const errors = await manage(page, info, 'reviews', data => { if (data.action !== 'reviewWorkspace') return; const [, two] = data.groups; Object.assign(two, {score: 90, risk: '낮음', recommendation: '별도 신규등록 가능'}); two.items.forEach(item => Object.assign(item, {autoDecision: 'create', matchReason: '층·호실이 다름'})); });
+  const panel = page.locator('#operationsReviewsPanel'), group = panel.locator('.review-group-button'); await expect(group).toHaveCount(3);
+  // "낮음" is said of the surely different ones too.
+  expect((await told(group.locator('span'))).map(text => text.split(' · ')[1])).toEqual(['같은 매물로 보임', '다른 매물로 보임', '직접 비교']);
+  await expect(panel.locator('.review-risk')).toHaveAttribute('data-word', '같은 매물로 보임'); await expect(panel.locator('.review-filter-buttons button:visible')).toHaveText(['전체', '높음', '낮음']);
+  await group.nth(1).click(); await expect(panel.locator('.review-risk')).toHaveAttribute('data-word', '다른 매물로 보임'); await expect(panel.locator('.review-compact-title strong')).toHaveAttribute('data-word', '달라 보임 · 층·호실이 다름');
+  await group.nth(0).click(); const actions = panel.locator('.review-action-buttons button'); expect(await told(actions)).toEqual(['같은 매물입니다', '다른 매물입니다', '나중에 볼게요']); await expect(actions.nth(0)).toBeDisabled();
+  expect(await panel.locator('.review-candidate-compact .review-rental-values > span').evaluateAll(all => all.map(one => one.querySelector('b').dataset.word + one.dataset.unit))).toEqual(['보증금만', '월세만', '면적평']);
+  await panel.locator('.review-item-checkbox').click(); await expect(actions.nth(0)).toBeEnabled(); expect(await told(actions)).toEqual(['같은 매물입니다', '다른 매물입니다', '나중에 볼게요']);
+  await actions.nth(1).click(); await page.locator('#reviewDecisionConfirm').click(); await expect.poll(() => sent.length).toBe(1); expect(JSON.stringify(sent[0])).toContain('create'); expect(errors).toEqual([]);
+});
+
+test('of the people who may come in only a changed line can be saved', async ({page}, info) => {
+  const sent = []; page.on('request', request => { if (request.method() === 'POST' && /saveAllowedUser|saveLocalAccount/.test(request.postData() || '')) sent.push(JSON.parse(request.postData())); });
+  const errors = await manage(page, info, 'users', data => { if (data.action === 'userProfile') data.canManageLocalAccounts = true; });
+  const row = page.locator('.operations-user-list-v1 article'), save = row.locator('button'); await expect(row).toHaveCount(4); await expect(row.locator('button:visible')).toHaveCount(0);
+  await row.nth(2).locator('input').click(); await expect(row.nth(2).locator('button')).toBeVisible(); await expect(save.locator('visible=true')).toHaveCount(1); expect(await told(row.nth(2).locator('.operations-user-active-v1 span'))).toEqual(['막아둠']);
+  await row.nth(2).locator('input').click(); await expect(row.locator('button:visible')).toHaveCount(0);
+  await row.nth(2).locator('select').selectOption('viewer'); await row.nth(2).locator('button').click(); await expect.poll(() => sent.length).toBe(1); expect(sent[0]).toMatchObject({action: 'saveAllowedUser', email: 'member@example.invalid', role: 'viewer', active: true});
+  const local = page.locator('.operations-local-user-list-v1 article'); await expect(local.locator('button')).toBeHidden(); await local.locator('[data-local-name]').fill('새 이름'); await expect(local.locator('button')).toBeVisible(); expect(errors).toEqual([]);
+});
+
+test('an amount of a sale has a space after 억 in the list, the detail and the comparison', async ({page}, info) => {
+  await open(page, info); await toMarket(page, info, 'building_sale'); await showList(page, info); await expect(cards(page).first()).toBeVisible();
+  const tight = () => page.locator('body').evaluate(body => (body.innerText.match(/억\d/g) || []).length); expect(await page.locator('#list').innerText()).toMatch(/\d억 \d/); expect(await tight()).toBe(0);
+  await page.evaluate(one => JSUnifiedListingsV8.toggleCardDetail(one), await idOf(cards(page).first())); await expect(page.locator('.sale-overview-price-v2 strong')).toHaveText(/^\d+억 \d/); expect(await tight()).toBe(0);
+  await page.evaluate(() => JSSaleWorkbenchV1.modal('비교', '<p>12억4,000만원</p>')); await expect(page.locator('#saleWorkbenchDialogV1 p')).toHaveText('12억 4,000만원');
 });

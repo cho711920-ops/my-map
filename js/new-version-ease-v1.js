@@ -1,6 +1,6 @@
 /* Five places of /new that say plainly what to do: an empty search in the list,
- * several places chosen on the map, the view menu, the edit window of a sale on
- * a phone and the window that looks a lot up. What the app does stays the same;
+ * several places chosen on the map, the view menu, the edit window of a sale
+ * and the window that looks a lot up. What the app does stays the same;
  * its own words stay in the page and the css shows the plain ones. */
 (function(global) {
   'use strict';
@@ -55,7 +55,7 @@
     tell(); return true;
   }
 
-  // ---- The view menu, on a computer ----
+  // ---- The view menu ----
   function viewMenu() {
     var menu = byId('mapQuickPopoverView'), measure = menu && menu.querySelector('[data-nv="measure"]'); if (!measure) return false;
     var words = {mapQuickAllBtnV261: '모든 매물', mapQuickHideDoneBtn: '거래중인 매물만', mapQuickDoneOnlyBtn: '계약완료만', mapQuickTodayBtn: '오늘 새로 들어온 매물'};
@@ -64,9 +64,9 @@
     return true;
   }
 
-  // ---- The edit window of a sale, on a phone ----
+  // ---- The edit window of a sale ----
   function saleEdit(dialog) {
-    var grid = dialog.querySelector('.sale-edit-grid-v1'); if (!grid || !phone() || grid.querySelector('.nv-group')) return;
+    var grid = dialog.querySelector('.sale-edit-grid-v1'); if (!grid || grid.querySelector('.nv-group')) return;
     var land = !dialog.classList.contains('sale-edit-building-v186');
     [['name', '기본'], ['landAreaM2', land ? '토지' : '면적'], ['totalDeposit', '임대'], ['loanAmount', '대출 · 수익'], [land ? 'landlordPhone' : 'buildingUse', land ? '연락처 · 상태' : '용도 · 연락처 · 상태']].forEach(function(one) {
       var field = grid.querySelector('[data-sale-edit="' + one[0] + '"]'), label = field && field.closest('label'); if (label) label.before(head(one[1]));
@@ -101,14 +101,26 @@
     input.addEventListener('keydown', function(event) { if (event.key === 'Enter') global.clearTimeout(wait); });
   }
 
+  // ---- "12억 4,000만원": a space after 억, like everywhere else ----
+  function spaced(text) { return text.replace(/억(?=\d)/g, '억 '); }
+  function spacedPrice(work) { var price = work && work.price; if (price && !price.nvSpaced) { work.price = function(value) { return spaced(price(value)); }; work.price.nvSpaced = true; } return work; }
+  // Taken as soon as it exists, so that the first list already has it.
+  if (global.JSSaleWorkbenchV1) spacedPrice(global.JSSaleWorkbenchV1);
+  else Object.defineProperty(global, 'JSSaleWorkbenchV1', {configurable: true, enumerable: true, get: function() { return undefined; }, set: function(work) { Object.defineProperty(global, 'JSSaleWorkbenchV1', {configurable: true, enumerable: true, writable: true, value: spacedPrice(work)}); }});
+  // The windows for comparing and calculating write their amounts themselves.
+  function spacedWindow(dialog) {
+    var tell = function() { var walk = document.createTreeWalker(dialog, NodeFilter.SHOW_TEXT), node; while ((node = walk.nextNode())) if (/억\d/.test(node.data)) node.data = spaced(node.data); };
+    new MutationObserver(tell).observe(dialog, {childList: true, characterData: true, subtree: true}); tell();
+  }
+
   new MutationObserver(function(records) {
     records.forEach(function(record) { record.addedNodes.forEach(function(node) {
       if (node.id !== 'saleWorkbenchDialogV1') return;
-      parcel(node);
+      parcel(node); spacedWindow(node);
       if (node.classList.contains('sale-property-edit-v1')) { new MutationObserver(function() { saleEdit(node); }).observe(node.querySelector('.sale-workbench-body'), {childList: true}); saleEdit(node); }
     }); });
   }).observe(document.body, {childList: true});
   [emptyList, several, viewMenu].forEach(function(one) { (function start(tried) { if (!one() && tried < 150) global.setTimeout(function() { start(tried + 1); }, 100); })(0); });
 
-  global.JSEaseV1 = {};
+  global.JSEaseV1 = {spaced: spaced};
 })(window);
