@@ -1,8 +1,8 @@
 /* Easier reading in several places of /new: the facts inside a description, the
  * folders of saved listings, the window for a new listing, the choice of a
  * state, attachments, the start of a visit, the prices an advertisement had,
- * the detail of a building on a phone, the sheet of a sale and the official
- * price of a lot.
+ * the detail of a sale, its sheet, the official price of a lot,
+ * the edit window of a lease and the joining of listings.
  * The words of the app stay in the page as they are, except on the
  * buttons for a new listing; the rest is shown differently by the css. */
 (function(global) {
@@ -255,12 +255,12 @@
     var watch = new MutationObserver(tell); watch.observe(ask, {childList: true}); watch.observe(said, {childList: true, characterData: true, subtree: true}); watch.observe(list, {childList: true}); tell();
   }
 
-  // ---- The detail of a building on a phone: facts in lines, all tools together ----
+  // ---- The detail of a sale: facts in lines, all tools together ----
   function fact(name, value) { var row = document.createElement('p'); row.className = 'nv-fact'; row.dataset.name = name; row.dataset.value = value; row.setAttribute('role', 'img'); row.setAttribute('aria-label', name + ' ' + value); return row; }
   function brief(body, item) {
     var drawer = body && body.closest('#unifiedDetailDrawerV8'); if (!drawer) return;
-    var areas = body.querySelector('.building-areas-v183'), more = body.querySelector('.building-more-v183'), summary = body.querySelector('.unified-detail-summary-v8'), on = !!(areas && more && summary && global.JSNewVersionV1 && global.JSNewVersionV1.isPhone());
-    drawer.toggleAttribute('data-nv-brief', on); if (!on) return;
+    var areas = body.querySelector('.building-areas-v183'), more = body.querySelector('.building-more-v183'), summary = body.querySelector('.unified-detail-summary-v8'), on = !!(areas && more && summary), phone = !!global.JSNewVersionV1 && global.JSNewVersionV1.isPhone(), land = phone && !!summary && drawer.hasAttribute('data-nv-land');
+    drawer.toggleAttribute('data-nv-brief', on || land); if (land) { landBrief(body, item, summary); return; } if (!on) return;
     word(areas.querySelector('h3'), '건물');
     var floor = areas.querySelector('.building-floor-v183'), said = floor ? (floor.dataset.nvWord || floor.textContent).trim() : '', rest = areas;
     if (said) { rest = fact('층수', said === '매매 대상 층·호실 미확인' ? '미확인' : said.replace(/ · 지하 미확인$/, '').replace(/^(?:원본 층 표기: |층수 )/, '')); floor.after(rest); }
@@ -273,11 +273,7 @@
     });
     if (zones.length) { var zone = fact('용도지역', zones.join(', ')); if (rest === areas) areas.append(zone); else rest.after(zone); }
 
-    var description = summary.querySelector('.wide-detail-description-v35'), lot = summary.querySelector('.nv-lot-contacts'), box = document.createElement('section'), head = document.createElement('div');
-    // What somebody of the office entered is no advertisement.
-    if (description && /^(네이버|당근|공실박스)/.test(String(item && item.source || ''))) word(description.querySelector('h3'), '광고에 적힌 설명');
-    box.className = 'nv-know'; box.setAttribute('aria-label', '더 알아보기'); head.className = 'nv-know-head'; head.dataset.word = '더 알아보기'; box.append(head);
-    var buy = body.querySelector('.building-calculator-entry-v199'), report = more.querySelector('[data-sale-action="report"]'), prices = more.querySelector('.sale-asking-history-v9'), links = body.querySelector('.building-parcel-links-v183'), from = body.querySelector('.unified-detail-source-address-v827');
+    var box = know(summary, item), buy = body.querySelector('.building-calculator-entry-v199'), report = more.querySelector('[data-sale-action="report"]'), prices = more.querySelector('.sale-asking-history-v9'), links = body.querySelector('.building-parcel-links-v183');
     if (buy) box.append(buy);
     if (report) { word(report, '검토서 인쇄'); report.setAttribute('aria-label', '검토서 인쇄'); report.parentElement.classList.add('nv-know-sheet'); box.append(report.parentElement); }
     if (prices) {
@@ -291,11 +287,31 @@
     }
     if (links) box.append(links); if (prices) box.append(prices);
     if (left) { word(more.querySelector(':scope > summary'), '광고에 적힌 그 밖의 정보'); box.append(more); } else more.hidden = true;
+    closing(body, summary, box, summary.querySelector('.wide-detail-description-v35'));
+  }
+  function know(summary, item) {
+    var description = summary.querySelector('.wide-detail-description-v35'), box = document.createElement('section'), head = document.createElement('div');
+    // What somebody of the office entered is no advertisement.
+    if (description && /^(네이버|당근|공실박스)/.test(String(item && item.source || ''))) word(description.querySelector('h3'), '광고에 적힌 설명');
+    box.className = 'nv-know'; box.setAttribute('aria-label', '더 알아보기'); head.className = 'nv-know-head'; head.dataset.word = '더 알아보기'; box.append(head); return box;
+  }
+  // Where it comes from, and whether anybody's number is known for the lot.
+  function closing(body, summary, box, after) {
+    var from = body.querySelector('.unified-detail-source-address-v827'), lot = summary.querySelector('.nv-lot-contacts');
     if (from) { var count = from.querySelector('.wide-detail-original-count-v35'), ads = count && /(\d+)개/.exec(count.textContent); if (ads) word(count, '광고 ' + ads[1] + '개를 모은 매물'); box.append(from); }
     if (lot) {
       var none = document.createElement('p'), tell = function() { word(none, {wait: '같은 지번 연락처를 확인하고 있습니다', none: '이 지번에서 모은 연락처는 아직 없습니다'}[lot.dataset.state] || ''); }; none.className = 'nv-know-lot'; none.setAttribute('role', 'status'); box.append(none);
-      new MutationObserver(tell).observe(lot, {attributes: true, attributeFilter: ['data-state']}); tell(); lot.after(box);
-    } else if (description) description.after(box); else summary.prepend(box);
+      new MutationObserver(tell).observe(lot, {attributes: true, attributeFilter: ['data-state']}); tell(); if (after === lot.previousElementSibling) after = lot;
+    }
+    if (after) after.after(box); else summary.prepend(box);
+  }
+  function landBrief(body, item, summary) {
+    var box = know(summary, item), tools = summary.querySelector('.nv-land-tools'), records = summary.querySelector('.sale-public-review-v6'), more = summary.querySelector('.nv-land-more'); if (!tools) return;
+    var after = summary.querySelector('.nv-land-price') || summary.querySelector('.nv-lot-contacts') || summary.querySelector('.wide-detail-description-v35');
+    box.append(tools);
+    if (records) { var ask = records.querySelector('[data-sale-section="publicland"] [data-public-load]'); if (ask) { word(ask, '땅 정보 조회'); ask.setAttribute('aria-label', '땅 정보 조회'); } box.append(records); }
+    if (more) { word(more.querySelector('summary'), '광고에 적힌 그 밖의 정보'); more.hidden = more.children.length < 2; box.append(more); }
+    closing(body, summary, box, after);
   }
 
   // ---- The sheet of one sale, to read and to print ----
@@ -327,6 +343,11 @@
           rest.dataset.word = one[1].text + (one[1].way ? one[1].way === 'up' ? last ? ' 올랐습니다' : ' 올랐고' : last ? ' 내렸습니다' : ' 내렸고' : last ? '입니다' : '이고') + (last ? '' : ', '); if (one[1].way) rest.dataset.way = one[1].way; line.append(first, rest);
         });
         if (steps.length) says.append(line); sum.before(says); says.setAttribute('role', 'img'); says.setAttribute('aria-label', Array.from(says.querySelectorAll('[data-word]')).map(function(one) { return one.dataset.word; }).join(' '));
+        // On a phone the sentence is enough until somebody wants the graph.
+        if (section.closest('[data-nv-brief]')) {
+          var open = document.createElement('button'), told2 = function() { var on = section.hasAttribute('data-nv-open'); word(open, on ? '그래프 접기' : '해마다 바뀐 그래프 보기'); open.setAttribute('aria-label', open.dataset.word); open.setAttribute('aria-expanded', String(on)); };
+          open.type = 'button'; open.className = 'nv-lot-more'; open.addEventListener('click', function() { section.toggleAttribute('data-nv-open'); told2(); }); told2(); says.after(open);
+        }
         word(box.querySelector('.land-history-table-v39 summary'), '해마다 얼마였는지 보기'); var from = box.querySelector('.land-history-source-v39'); word(from, (/^토지이음/.test(from.textContent) ? '토지이음' : from.textContent.split(' · ')[0]) + ' 자료 · 실제 거래된 값과는 다릅니다');
       }
       var chosen = box.querySelector('[data-history-selection]'), told = /^(\d{4}\.\d{2}) · (\S+)(?: · 전년 동월 대비 (\S+))?/.exec(chosen.textContent), step = told && told[3] && moved(told[3]);
@@ -401,11 +422,40 @@
       var input = modal.querySelector('#' + id), text = input && input.closest('label').firstChild, at = text && text.nodeType === 3 ? text.data.search(/\s*\(변경/) : -1; if (at < 0) return;
       var rest = text.splitText(at), hidden = document.createElement('span'); hidden.hidden = true; rest.replaceWith(hidden); hidden.append(rest);
     });
+    var title = modal.querySelector('#propertyEditTitleV630'), place = 0; word(title, '매물 고치기'); if (title) title.setAttribute('aria-label', '매물 고치기');
+    [['값', ['peDepositV630', 'peRentV630', 'peFeeV630', 'pePremiumV630']], ['연락처와 메모', ['peLandlordPhoneV630', 'peTenantPhoneV630', 'propertyEditMemoContactsV224', 'peMemoV630']], ['자리', ['peRoomV630', 'peAreaV630', 'peStateV630', 'peNameV630']]].forEach(function(group) {
+      var head = document.createElement('div'); head.className = 'nv-group'; head.dataset.word = group[0]; head.setAttribute('role', 'heading'); head.setAttribute('aria-level', '3'); head.setAttribute('aria-label', group[0]); head.style.order = ++place; if (place === 1) head.setAttribute('data-nv-first', '');
+      group[1].forEach(function(id, at) { var field = modal.querySelector('#' + id), box = field && (field.closest('label') || field); if (!box) return; if (!at) box.before(head); box.style.order = ++place; });
+    });
+    // The address cannot be changed here and stands under the title.
+    var fixed = modal.querySelector('#peAddressV630'), room = modal.querySelector('#peRoomV630'), under = modal.querySelector('#propertyEditIdentityV630'); if (!fixed || !under) return;
+    fixed.closest('label').classList.add('nv-fixed');
+    var where = function() { word(under, fixed.value ? (fixed.value + ' ' + (room ? room.value : '')).trim() : ''); if (!under.dataset.word) delete under.dataset.word; };
+    new MutationObserver(where).observe(under, {childList: true}); where();
+  }
+
+  // ---- Several listings become one ----
+  function amount(text) { var n = Number(String(text).replace(/[^\d.]/g, '')), high = Math.floor(n / 10000), low = n % 10000; return !(n > 0) ? text : high ? high.toLocaleString('ko-KR') + '억' + (low ? ' ' + low.toLocaleString('ko-KR') : '') + (low ? '만원' : '원') : n.toLocaleString('ko-KR') + '만원'; }
+  function merging(dialog) {
+    var title = dialog.querySelector('h2'), choices = dialog.querySelector('.merge-choices-v99'), submit = dialog.querySelector('[data-submit]');
+    word(dialog.querySelector('p'), '어느 매물로 남길지 골라 주세요. 나머지 광고와 메모는 고른 매물 안으로 들어가고, 나중에 다시 나눌 수 있습니다.');
+    function named() { word(submit, /저장 중/.test(submit.textContent) ? '합치는 중…' : '이 매물로 합치기'); submit.setAttribute('aria-label', submit.dataset.word); }
+    function draw() {
+      var rows = choices.querySelectorAll('label'); word(title, '같은 매물 ' + rows.length + '개를 하나로 합치기'); title.setAttribute('aria-label', title.dataset.word);
+      rows.forEach(function(row) {
+        var said = row.querySelector('.merge-condition-v102'), name = row.querySelector('.merge-title-v102'), from = row.querySelector('.merge-source-v102'), spot = row.querySelector('.merge-position-v102').textContent;
+        var facts = said.textContent.split(' · '), price = facts.pop(), names = name.textContent.split(' · '), address = names.pop(), lease = /^보 (.+) \/ 월 (.+)$/.exec(price);
+        word(said, lease ? lease[1] + ' / ' + lease[2] + (/\d$/.test(lease[2]) ? '만원' : '') : '매매 ' + amount(price.replace(/^매매 /, '')));
+        word(name, [(address.replace(/^대전(?:광역시)? /, '') + ' ' + (facts.shift() || '')).trim()].concat(facts).join(' · ')); word(from, names.concat(from.textContent || [], /^목록 \d/.test(spot) ? [] : spot).join(' · '));
+      });
+      var picked = choices.querySelector('input:checked'); if (dialog.open && picked) picked.focus({preventScroll: true});
+    }
+    new MutationObserver(named).observe(submit, {childList: true}); new MutationObserver(draw).observe(choices, {childList: true}); named(); draw();
   }
 
   var watched = null;
   function look(nodes) {
-    nodes.forEach(function(node) { if (node.nodeType === 1 && node.matches('dialog.lease-popup-v283')) stateChoice(node); if (node.id === 'propertyEditModalV630') editing(node); if (node.id === 'listingAttachmentsDialogV181') attachments(node); if (node.id === 'aiVisitLauncherModal') visiting(node); if (node.id === 'saleWorkbenchDialogV1') sheet(node); });
+    nodes.forEach(function(node) { if (node.nodeType === 1 && node.matches('dialog.lease-popup-v283')) stateChoice(node); if (node.id === 'propertyEditModalV630') editing(node); if (node.id === 'selectedMergeDialogV99') merging(node); if (node.id === 'listingAttachmentsDialogV181') attachments(node); if (node.id === 'aiVisitLauncherModal') visiting(node); if (node.id === 'saleWorkbenchDialogV1') sheet(node); });
     var body = byId('unifiedFavoriteBodyV7');
     if (body && body !== watched) { watched = body; new MutationObserver(function() { folders(body); }).observe(body, {childList: true}); folders(body); }
   }

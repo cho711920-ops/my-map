@@ -115,6 +115,7 @@
   #list .sale-income-v357 { display: flex; flex-wrap: wrap; gap: 0 8px; width: auto; margin: 0; padding: 0; > span { width: auto; margin: 0; padding: 0; white-space: nowrap; } > span > span { font-size: 12px; letter-spacing: -.04em; } > span > b:not([data-nv-word]) { font-size: 13px; } }
   #list .item .unified-thumb-v8 { height: 84px; }
   #list .lease-actions-card-v283 .lease-rent-line-v284 { height: auto; min-height: 0; padding-right: 64px; }
+  #list .lease-actions-card-v283[data-nv-nofloor] .lease-rent-line-v284 { padding-right: 74px; }
   #list .price-main { font-size: 19px; }
   #list .price-main .price-label-full-v650 { display: none; }
   #list .price-main .price-label-short-v650 { display: inline; }

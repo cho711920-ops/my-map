@@ -169,7 +169,7 @@
     function area(node) { var box = node.getBoundingClientRect(); return {left: box.left, top: box.top, right: box.right, bottom: box.bottom}; }
     function hits(one, two) { return one.left < two.right + 2 && one.right > two.left - 2 && one.top < two.bottom + 2 && one.bottom > two.top - 2; }
     function moved(box, by) { return {left: box.left + by[0], right: box.right + by[0], top: box.top + by[1], bottom: box.bottom + by[1]}; }
-    var taken = Array.prototype.filter.call(document.querySelectorAll('#mapQuickTools button, #jsPhoneMapListV2, #nvZoom, #mapListingCountV825'), function(node) {
+    var taken = Array.prototype.filter.call(document.querySelectorAll('#mapQuickTools button, #jsPhoneMapListV2, #nvZoom, #mapListingCountV825, .lease-filter-tools-v308 > button'), function(node) {
       if (!node.offsetWidth) return false;
       var style = global.getComputedStyle(node); return style.visibility !== 'hidden' && style.opacity !== '0';
     }).map(area);
@@ -408,7 +408,7 @@
     if (global.JSFavoriteHeartV1) global.JSFavoriteHeartV1.mark(card, row);
     watchMemo(); watchTenant(); markMemo(card, row);
     card.toggleAttribute('data-nv-several', !!card.querySelector('.unified-expand-btn-v8'));
-    delete card.dataset.nvFloor; card.removeAttribute('data-nv-same');
+    delete card.dataset.nvFloor; card.removeAttribute('data-nv-same'); card.removeAttribute('data-nv-nofloor');
     if (row.tradeType === 'sale') {
       watchUnits(); markUnit(card); markLand(card);
       var whole = card.querySelector('.building-sale-target-v203'), high = lots && whole && whole.textContent === '건물 전체 매매' ? lots.floors(row) : 0;
@@ -416,12 +416,19 @@
       return;
     }
     // Only the floor on offer: the height of the building is in its detail.
-    var floor = floorOf(row);
-    if (floor == null) return;
+    var floor = floorOf(row), room = card.querySelector('.item-room-badge');
+    if (floor == null) {
+      // The same place says that all of it is let, which room it is, or that nobody knows.
+      var told = room ? room.textContent.replace(/\s/g, '').replace(/[/／]\d+층?$/, '') : null; if (told == null) return;
+      var unknown = /^(?:|-|호실-|(?:해당)?층수?미확인|미확인)$/.test(told), entire = /^(?:건물)?(?:전체|통|전층)(?:층|건물|임대)?$/.test(told);
+      if (!unknown && !entire && told.length > 7) return;
+      card.dataset.nvFloor = unknown ? '층 미확인' : entire ? '전체' : told; card.toggleAttribute('data-nv-nofloor', unknown); card.toggleAttribute('data-nv-same', true);
+      return;
+    }
     var name = floor < 0 ? 'B' + Math.ceil(-floor) : String(Math.floor(floor));
     card.dataset.nvFloor = floor < 0 ? '지하' + name.slice(1) + '층' : name + '층';
     // A room that only repeats that floor is not written a second time.
-    var room = card.querySelector('.item-room-badge'), said = room && /^(지하)?(\d+)층$/.exec(room.textContent.replace(/\s/g, ''));
+    var said = room && /^(지하)?(\d+)층$/.exec(room.textContent.replace(/\s/g, ''));
     card.toggleAttribute('data-nv-same', !!said && (said[1] ? 'B' : '') + said[2] === name);
   }
 

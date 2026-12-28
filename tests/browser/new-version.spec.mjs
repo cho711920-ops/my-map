@@ -44,7 +44,7 @@ test('a filter narrows the count and reset restores it', async ({page}, info) =>
   await expect.poll(() => count(page)).toBe(before);
 });
 
-test('new listings of today are one switch away and the strip above the map holds only conditions', async ({page}, info) => {
+test('new listings of today are one switch away and nothing else lies above the map', async ({page}, info) => {
   test.skip(isPhone(info), 'the phone keeps these in its own menus');
   await open(page, info);
   await expect(page.locator('#nvWork button')).toHaveCount(0);
@@ -65,8 +65,11 @@ test('conditions sit in the middle and open their window under the pressed butto
   await open(page, info);
   for (const width of [1920, 1280, 900]) {
     await page.setViewportSize({width, height: 850});
-    const off = await page.evaluate(() => { const row = document.querySelector('#leaseMapFiltersV308').getBoundingClientRect(), rail = document.querySelector('#nvRail').getBoundingClientRect(); return Math.abs((row.left - rail.right) - (innerWidth - row.right)); });
+    const off = await page.evaluate(() => { const row = document.querySelector('#leaseMapFiltersV308').getBoundingClientRect(), map = document.querySelector('#map').getBoundingClientRect(); return Math.abs((row.left - map.left) - (map.right - row.right)); });
     expect(off).toBeLessThanOrEqual(2);
+    // The list and the map begin right under the head, and every button lies on the map without cutting its word.
+    expect(await page.evaluate(() => { const top = id => document.querySelector(id).getBoundingClientRect().top, head = document.querySelector('.filters').getBoundingClientRect().bottom; return ['#sidebar', '#map'].map(id => Math.round(top(id) - head)); })).toEqual([0, 0]);
+    expect(await page.evaluate(() => { const map = document.querySelector('#map').getBoundingClientRect(); return [...document.querySelectorAll('.lease-filter-tools-v308 > button')].filter(one => { const box = one.getBoundingClientRect(), word = one.firstElementChild.getBoundingClientRect(); return box.left < map.left || box.right > map.right || box.top < map.top || word.left < box.left || word.right > box.right; }).length; }), String(width)).toBe(0);
     const buttons = page.locator('#leaseMapFiltersV308 [data-lease-open]');
     for (let n = 0; n < await buttons.count(); n++) {
       await buttons.nth(n).click();
@@ -152,7 +155,7 @@ test('the edit window has even rows and deletes the tenant number inside its fie
   const field = page.locator('#peTenantPhoneV630'), button = page.locator('#nvTenantRemove'), old = page.locator('.tenant-contact-actions-v255 button:visible');
   await expect(field).toBeVisible(); await expect(button).toBeHidden();
   if (!isPhone(info)) {
-    const rows = await page.evaluate(() => [['peNameV630', 'peAddressV630'], ['peRoomV630', 'peDepositV630', 'peRentV630', 'peFeeV630', 'pePremiumV630', 'peAreaV630'], ['peLandlordPhoneV630', 'peTenantPhoneV630', 'peStateV630']].map(ids => {
+    const rows = await page.evaluate(() => [['peDepositV630', 'peRentV630', 'peFeeV630', 'pePremiumV630'], ['peLandlordPhoneV630', 'peTenantPhoneV630'], ['peRoomV630', 'peAreaV630', 'peStateV630'], ['peNameV630']].map(ids => {
       const boxes = ids.map(id => document.getElementById(id).getBoundingClientRect());
       return {top: Math.max(...boxes.map(box => Math.abs(box.top - boxes[0].top))), height: Math.max(...boxes.map(box => Math.abs(box.height - boxes[0].height))), left: Math.round(boxes[0].left), right: Math.round(boxes.at(-1).right)};
     }));
@@ -565,9 +568,9 @@ test('the floor is one short label, and a building for sale shows its unit inste
   const labels = await page.evaluate(() => {
     const card = document.querySelector('#list .lease-actions-card-v283'), style = () => getComputedStyle(card, '::after');
     const draw = row => { JSNewVersionV1.markFloor(card, {tradeType: 'lease', ...row}); return [card.dataset.nvFloor || '', style().height]; };
-    return [draw({floor: 3, totalFloors: 14}), draw({floor: 14, totalFloors: 45}), draw({floor: 2}), draw({floor: -1, totalFloors: 5}), draw({floor: -1}), draw({floor: null, sourceFloorVerifiedV1: true, totalFloors: 14})[0]];
+    return [draw({floor: 3, totalFloors: 14}), draw({floor: 14, totalFloors: 45}), draw({floor: 2}), draw({floor: -1, totalFloors: 5}), draw({floor: -1}), ...['층수 미확인', '-/2', '전체층/1', '전체', '101호', '1층 일부와 마당 전부'].map(said => { card.querySelector('.item-room-badge').textContent = said; const sign = draw({floor: null, sourceFloorVerifiedV1: true, totalFloors: 14}); return [sign[0], card.hasAttribute('data-nv-nofloor'), !!card.querySelector('.item-room-badge').offsetWidth]; })];
   });
-  expect(labels).toEqual([['3층', '26px'], ['14층', '26px'], ['2층', '26px'], ['지하1층', '26px'], ['지하1층', '26px'], '']);
+  expect(labels).toEqual([['3층', '26px'], ['14층', '26px'], ['2층', '26px'], ['지하1층', '26px'], ['지하1층', '26px'], ['층 미확인', true, false], ['층 미확인', true, false], ['전체', false, false], ['전체', false, false], ['101호', false, false], ['', false, true]]);
   await showMap(page, info);
   if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('building_sale');
   else await page.locator('[data-market-v249=building_sale]').click();
@@ -786,7 +789,7 @@ test('the lookups and the purchase review of a building come after its descripti
   await expect(drawer.locator('[data-building-parcel-v183]').first()).toBeVisible();
   // On a computer the review opens beside the detail by itself; a phone has no room for that and keeps the button.
   await expect(drawer.locator('.building-calculator-entry-v199')).toBeVisible({visible: isPhone(info)});
-  const tops = await drawer.evaluate((node, phone) => ['.building-areas-v183', '.wide-detail-description-v35', ...phone ? ['.building-calculator-entry-v199', '.nv-know [data-building-parcel-v183=eum]', '.nv-know .unified-detail-source-address-v827'] : ['.building-parcel-links-v183', '.building-more-v183']].map(name => { const part = node.querySelectorAll(name); return part.length === 1 ? part[0].getBoundingClientRect().top : -1; }), isPhone(info));
+  const tops = await drawer.evaluate((node, phone) => ['.building-areas-v183', '.wide-detail-description-v35', ...phone ? ['.building-calculator-entry-v199'] : [], '.nv-know [data-building-parcel-v183=eum]', '.nv-know .unified-detail-source-address-v827'].map(name => { const part = node.querySelectorAll(name); return part.length === 1 ? part[0].getBoundingClientRect().top : -1; }), isPhone(info));
   expect(tops).not.toContain(-1);
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
   await expect(drawer.locator('[data-building-parcel-v183]')).toHaveCount(2);
@@ -794,8 +797,7 @@ test('the lookups and the purchase review of a building come after its descripti
   await expect(drawer.locator('.attachment-entry-v181')).toHaveCount(1);
   await expect(drawer.locator('.unified-detail-utility-actions-v8 > .attachment-entry-v181')).toBeVisible();
   // What the top already says is not said again, and comparing is gone.
-  if (!isPhone(info)) await drawer.locator('.building-more-v183 > summary').click();
-  await expect(drawer.getByRole('button', {name: isPhone(info) ? '검토서 인쇄' : '검토서 만들어 인쇄하기'})).toBeVisible();
+  await expect(drawer.getByRole('button', {name: '검토서 인쇄'})).toBeVisible();
   await expect(drawer.getByRole('button', {name: '선택 매물 비교'})).toHaveCount(0);
   const facts = await drawer.locator('.building-more-v183 .listing-sale-details-v1 dl > div > dt').evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => node.textContent.trim()));
   for (const said of ['대지면적', '연면적', '기존 보증금 합계', '기존 월 임대수입', '단순 연 수익률']) expect(facts).not.toContain(said);
@@ -899,7 +901,7 @@ test('land is read like a building: photo, price, facts, description, tools and 
   await expect(drawer.locator('.nv-land-facts')).toBeVisible();
   await expect(page.locator('#unifiedDetailTitleV8')).toHaveText(known.address);
   for (const gone of ['.sale-detail-pager-v12', '.sale-dossier-nav-v3', '.sale-land-basics-v93', '.sale-evidence-calculation-v36']) await expect(drawer.locator(gone)).toBeHidden();
-  const tops = await drawer.evaluate(node => ['.wide-detail-media-v26', '.sale-overview-price-v2', '.nv-land-facts', '.wide-detail-description-v35', '.nv-land-price', '.nv-land-tools', '.sale-public-review-v6', '.nv-land-more'].map(part => node.querySelector(part).getBoundingClientRect().top));
+  const tops = await drawer.evaluate(node => ['.wide-detail-media-v26', '.sale-overview-price-v2', '.nv-land-facts', '.wide-detail-description-v35', '.nv-land-price', '.nv-land-tools button', '.sale-public-review-v6 [data-public-load]', '.nv-land-more'].map(part => node.querySelector(part).getBoundingClientRect().top));
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
   await decoded(drawer.locator('.unified-detail-gallery-v8 img').first());
   const unit = known.salePrice / (known.saleDetails.landAreaM2 / 3.305785);
@@ -909,6 +911,7 @@ test('land is read like a building: photo, price, facts, description, tools and 
   await expect(drawer.locator('.nv-land-facts .sale-unit-switch-v9')).toBeVisible();
 
   // The graph has asked for this lot by itself: count only the buttons.
+  if (isPhone(info)) { await expect(page.locator('.nv-lot-says')).toBeVisible(); await expect(page.locator('.nv-land-price .history-line')).toBeHidden(); await page.getByRole('button', {name: '해마다 바뀐 그래프 보기'}).click(); }
   await expect(page.locator('.nv-land-price .history-line')).toBeVisible();
   // Each button opens this very lot, never another one.
   await page.evaluate(() => { window.asked = []; window.openBuildCapacity = address => window.asked.push(address); window.open = () => ({closed: false, close() {}, location: {replace: url => window.asked.push(url)}}); JSParcelExternalLinksV1.resolve = async address => { window.asked.push(address); return {pnu: '3017010700104190037'}; }; });
@@ -1266,6 +1269,7 @@ test('the memo of a land is followed by a graph of its official price', async ({
   await expect(chart).toContainText('확인하지 못했습니다'); await expect(chart.locator('svg')).toHaveCount(0);
   fail = false;
   await chart.getByRole('button', {name: '다시 불러오기'}).click();
+  if (isPhone(info)) await chart.getByRole('button', {name: '해마다 바뀐 그래프 보기'}).click();
   await expect(chart.locator('.history-line')).toBeVisible();
   await expect(chart.locator('circle')).toHaveCount(10);
   await expect(chart.locator('.land-history-summary-v39')).toContainText('2017년보다+66.1%');
