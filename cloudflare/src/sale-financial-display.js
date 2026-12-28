@@ -27,10 +27,15 @@ export function withSaleFinancialDisplay(original, provider = {}) {
       if (previous != null && numeric(base[field]) === previous && detail.descriptionEvidence?.[label]) delete base[field];
     }
   }
+  // "월세 2천/100" was once stored as a rent of 2,000. Only a stored rent that
+  // is the deposit of such a pair is taken back; every other value stays.
+  const described = hasDescription ? saleDescriptionFields(description) : null;
+  const readRent = numeric(detail.descriptionFinancials?.monthlyIncome);
+  if (described && knownBasis && readRent != null && !manualFields.includes("monthlyIncome") && numeric(base.monthlyIncome) === readRent &&
+      described.rentPairDeposits.includes(readRent) && numeric(described.monthlyIncome) !== readRent) delete base.monthlyIncome;
   if (source === "네이버") for (const [field,value] of Object.entries(naverSaleFinancialFields(provider.naverPriceInfo))) {
     if (value != null && base[field] == null && !manualFields.includes(field)) base[field] = value;
   }
-  const described = hasDescription ? saleDescriptionFields(description) : null;
   const unitCorrection = naverSaleIncomeUnitCorrectionV256(base, provider.naverPriceInfo, numeric(original.salePrice), described);
   if (source === '네이버' && unitCorrection) {
     base.monthlyIncome = unitCorrection.displayManwon;

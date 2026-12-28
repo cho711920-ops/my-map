@@ -94,6 +94,13 @@ export function saleDescriptionFields(content, options = {}) {
   const labelledPairs = [...text.matchAll(new RegExp(boundary +
     "(?:(?:현재|현|총|기존|기)\\s*)?(?:임대\\s*)?(?:보\\s*증\\s*금(?:액|총액|합계)?|보증|보)" + pairSeparator + rentalMoney +
     "\\s*(?:[/／,·|]|및|\\s+)\\s*(?:총\\s*)?(?:월\\s*임대\\s*료|월\\s*차임|임대료|월\\s*세|월|세)" + pairSeparator + rentalMoney, "gu"))];
+  // "월세 2천/100" and "월세 2000만원/80만원" name a deposit and a rent: the
+  // first figure is never the rent. Two rents side by side ("월세 250/230") are
+  // no such pair: a deposit is at least three times its rent.
+  const pairFigure = raw => koreanMoneyManwon(raw) ?? koreanMoneyManwon(raw.replace(/\s/g, "") + "만원");
+  const rentPairs = [...text.matchAll(new RegExp(boundary + "(?:(?:현재|현|총|기존|기)\\s*)?월\\s*세" + pairSeparator + rentalMoney.replace(moneyEnd, "") + "\\s*/\\s*" + rentalMoney, "gu"))]
+    .filter(m => !/(?:보\s*증\s*금(?:액)?|보)\s*(?:\/|및)?\s*$/.test(text.slice(Math.max(0, m.index - 25), m.index + (m[0].match(/^[^\p{L}\p{N}]+/u)?.[0].length || 0))))
+    .filter(m => { const deposit = pairFigure(m[1]), rent = pairFigure(m[2]); return deposit != null && rent > 0 && deposit >= rent * 3; });
   const labelStart = m => m.index + (m[0].match(/^[^\p{L}\p{N}]+/u)?.[0].length || 0);
   function contextAt(start, end) {
     const before = text.slice(Math.max(0, start - 100), start).split(/[\r\n▶▷●■◆◇✅✔☑]/u).at(-1);
@@ -102,14 +109,14 @@ export function saleDescriptionFields(content, options = {}) {
   }
   function projected(start, end) {
     const { before, after } = contextAt(start, end);
-    return /만실\s*(?:시|기준)|예상\s*(?:임대|월세|수익)|시세|임대(?:를)?\s*원하실|전환\s*시/.test(before) ||
+    return /(?:수리|리모델링|인테리어)\s*(?:를\s*)?(?:하(?:셔서|시면|면|여|고)|해서?|후|시(?=\s))/.test(before) && /^.{0,14}가능/.test(after) || /만실\s*(?:시|기준)|예상\s*(?:임대|월세|수익)|시세|임대(?:를)?\s*원하실|전환\s*시/.test(before) ||
       /^(?:\s|[(),.;]){0,8}(?:예상|만실|시세)/.test(after) || /^.{0,30}(?:인상|증액)\s*(?:여지|가능|예정)?/.test(after);
   }
   function collectScenario(label, start, end, parsed) {
     if (!parsed || !["보증금", "월 임대수입"].includes(label)) return;
     const {before, after} = contextAt(start, end);
     const kind = /만실\s*(?:시|기준)/.test(before + after) ? "full_occupancy"
-      : /예상\s*(?:임대|월세|수익)/.test(before) || /^\s*\(?예상/.test(after) ? "expected" : "";
+      : /예상\s*(?:임대|월세|수익)/.test(before) || /^\s*\(?예상/.test(after) || /(?:수리|리모델링|인테리어)/.test(before) ? "expected" : "";
     if (kind) scenarioMatches.push({kind, field: label === "보증금" ? "totalDeposit" : "monthlyIncome",
       value: parsed.value, assumed: parsed.assumed});
   }
@@ -129,6 +136,7 @@ export function saleDescriptionFields(content, options = {}) {
       const prefix = text.slice(Math.max(0, m.index - 25), m.index);
       if (label === "월 임대수입" && (/(?:보\s*증\s*금(?:액)?|보)\s*(?:\/|및)\s*$/.test(prefix) || /(?:보\s*증\s*금(?:액)?|보)\s*$/.test(prefix) && /^\//.test(m[0]))) continue;
       if (label === "월 임대수입" && /(?:순|이자\s*(?:차감|공제|제외))\s*$/.test(prefix)) continue;
+      if (label === "월 임대수입" && rentPairs.some(pair => m.index >= pair.index && m.index < pair.index + pair[0].length)) continue;
       const afterMoney = text.slice(m.index + m[0].length, m.index + m[0].length + 45);
       if (label === "월 임대수입" && /^(?:\s|[(/,·]){0,8}(?:대출\s*)?이자\s*(?:차감|공제|제외)(?!\s*전)/.test(afterMoney)) continue;
       // A numbered next item / next line / floor is not a money suffix.
@@ -148,7 +156,7 @@ export function saleDescriptionFields(content, options = {}) {
       if (rental) markPartial(label, labelStart(m), m[0]);
       matches.push({ value, text: m[0].trim(), assumed: !!parsed?.assumed });
     }
-    if (label === "보증금" || label === "월 임대수입") for (const m of paired.concat(labelledPairs)) {
+    if (label === "보증금" || label === "월 임대수입") for (const m of paired.concat(labelledPairs, rentPairs)) {
       if (projected(labelStart(m), m.index + m[0].length)) {
         collectScenario(label, labelStart(m), m.index + m[0].length,
           rentalAmount(m[label === "보증금" ? 1 : 2], label, labelStart(m), m.index + m[0].length, true));
@@ -205,6 +213,7 @@ export function saleDescriptionFields(content, options = {}) {
     statedMonthlyIncome, investmentAmount, advertisedYield, landAreaM2, grossAreaM2,
     totalFloors, householdCount, wholeMultifamily, descriptionEvidence: evidence,
     descriptionUnitAssumptions: [...unitAssumptions],
+    rentPairDeposits: rentPairs.map(m => pairFigure(m[1])),
     descriptionWarnings: [...new Set(warnings)], descriptionPartialFields: [...partialFields], rentalScenarios,
     rentalBreakdown: options.skipBreakdown ? [] : saleRentalBreakdown(text) };
 }
