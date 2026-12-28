@@ -275,21 +275,27 @@ test('the window for a new listing speaks plainly, and on a phone keeps two larg
   await page.evaluate(() => openQuickAddModal());
   const modal = page.locator('#quickAddModal'), foot = modal.locator('.quick-add-actions button:visible');
   expect(await modal.locator('.quick-add-desc, .quick-add-actions button, .quick-add-tip').allInnerTexts().then(all => all.join(' '))).not.toMatch(/D1|AI 분석/);
-  await expect(foot).toHaveText(isPhone(info) ? ['내용 읽기', '등록하기'] : ['등록하기', '입력값 복사', '입력초기화']);
+  await expect(foot).toHaveText(isPhone(info) ? ['등록하기', '모두 지우기'] : ['등록하기', '모두 지우기']);
   await modal.locator('#qaRaw').fill('대전 서구 용문동 272-14 1층 상가 보증금 2000 월세 110 관리비 5 권리금 1000 30평 010-0000-0000');
-  await modal.getByRole('button', {name: '내용 읽기'}).click();
+  await modal.getByRole('button', {name: '글로 채우기'}).click();
   await expect(modal.locator('#qaDeposit')).toHaveValue('2000'); await expect(modal.locator('#quickAddPreview b').first()).toHaveAttribute('data-word', '읽은 내용');
   // Every field stands under its heading and says its unit; a sale's own fields come after the text that fills them.
-  expect(await modal.locator('.nv-group').evaluateAll(all => all.map(one => one.dataset.word))).toEqual(['기본', '금액', '면적 · 상태', '연락처 · 메모']);
-  expect(await modal.locator('label[data-unit]').evaluateAll(all => all.map(one => one.textContent.trim() + one.dataset.unit))).toEqual(['보증금만원', '월세만원', '관리비만원', '권리금만원', '평수평']);
+  expect(await modal.locator('.nv-group').evaluateAll(all => all.map(one => one.dataset.word))).toEqual(['자리', '값', '연락처와 메모']);
+  // Where it is comes first; what is seldom filled in waits under one line and nothing is gone.
+  const shown = () => modal.locator('.quick-add-grid [id^="qa"]:is(input, textarea, select):visible').evaluateAll(all => all.map(one => one.id).filter(id => id !== 'qaTradeMode'));
+  const often = ['qaRaw', 'qaAddress', 'qaRoom', 'qaArea', 'qaDeposit', 'qaRent', 'qaFee', 'qaPremium', 'qaLandlordPhone', 'qaMemo'], more = modal.locator('.nv-add-more');
+  expect(await shown()).toEqual(often); await more.click(); await expect(more).toHaveAttribute('aria-expanded', 'true'); expect(await shown()).toEqual([...often, 'qaName', 'qaType', 'qaSource', 'qaState', 'qaTenantPhone', 'qaRegDate']); await more.click(); expect(await shown()).toEqual(often);
+  await expect(modal.getByRole('button', {name: '입력값 복사'})).toHaveCount(1);
+  expect(await modal.locator('label[data-unit]').evaluateAll(all => all.map(one => one.textContent.trim() + one.dataset.unit))).toEqual(['평수평', '보증금만원', '월세만원', '관리비만원', '권리금만원']);
   expect(await modal.locator('#qaState option').first().evaluate(one => [one.label, one.value])).toEqual(['계약가능', '']);
-  await modal.locator('#qaTradeMode').selectOption('building_sale'); const [text, price] = await Promise.all(['#qaRaw', '#qaSalePrice'].map(one => modal.locator(one).boundingBox())); expect(price.y).toBeGreaterThan(text.y + text.height); await modal.locator('#qaTradeMode').selectOption('lease');
-  if (!isPhone(info)) { await expect(modal.locator('.nv-add-rest')).toBeHidden(); await modal.getByRole('button', {name: '매물 등록 닫기'}).click(); await expect(modal).toBeHidden(); return; }
+  const kinds = modal.locator('.nv-add-kinds button'), on = () => kinds.evaluateAll(all => all.map(one => one.getAttribute('aria-pressed')));
+  expect(await on()).toEqual(['true', 'false', 'false']); await modal.getByRole('button', {name: '건물매매'}).click(); await expect(modal.locator('#qaTradeMode')).toHaveValue('building_sale'); await expect.poll(on).toEqual(['false', 'true', 'false']); const [text, price] = await Promise.all(['#qaRaw', '#qaSalePrice'].map(one => modal.locator(one).boundingBox())); expect(price.y).toBeGreaterThan(text.y + text.height); await modal.getByRole('button', {name: '상가임대'}).click(); await expect(modal.locator('#qaSalePrice')).toBeHidden();
+  if (!isPhone(info)) { await modal.getByRole('button', {name: '매물 등록 닫기'}).click(); await expect(modal).toBeHidden(); return; }
   for (const button of await foot.all()) expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
   // The white sheet goes down to the last line.
   const rest = modal.locator('.nv-add-rest'); await rest.scrollIntoViewIfNeeded();
   expect(await modal.evaluate(node => node.querySelector('.quick-add-tip').getBoundingClientRect().bottom <= node.querySelector('.quick-add-box').getBoundingClientRect().bottom + 1)).toBe(true);
-  await rest.getByRole('button', {name: '입력초기화'}).click(); await expect(modal.locator('#qaDeposit')).toHaveValue('');
+  await modal.getByRole('button', {name: '모두 지우기'}).click(); await expect(modal.locator('#qaDeposit')).toHaveValue('');
   await modal.getByRole('button', {name: '매물 등록 닫기'}).click(); await expect(modal).toBeHidden();
 });
 
@@ -819,8 +825,40 @@ test('one day of the collectors is four numbers and a table with each district u
   await box.getByRole('button', {name: '수집 기록 접기'}).click(); await expect(runs).toBeHidden(); change = data => { data.daySummary.items[0].anomaly = '평소보다 광고가 크게 줄었습니다'; }; await page.locator('#operationsCollectionsPanel .collection-toolbar').first().getByRole('button', {name: '새로고침'}).click(); await expect(runs).toBeVisible(); await expect(runs).toContainText('평소보다'); expect(errors).toEqual([]);
 });
 
+test('the conditions on a phone say what to write, and their button how many listings are left', async ({page}, info) => {
+  if (!isPhone(info)) return;
+  // The preview sends no catalog of the figures; the real service does.
+  await page.route('**/api/data?*action=listingQuery*', async route => {
+    const answer = await route.fetch(), packet = await answer.json(), at = name => packet.fields ? packet.fields.indexOf(name) : -1;
+    if (packet.rows && packet.completeQuery && !packet.numericCatalogV177 && at('queryMatchedOriginalCountV152') >= 0) packet.numericCatalogV177 = {version: 177, format: 'row-deltas-v177', complete: true, revision: packet.revision, marketV215: JSON.parse(new URL(route.request().url()).searchParams.get('spec')).mode,
+      groups: packet.rows.filter(row => row[at('queryMatchedOriginalCountV152')] > 1).map(row => [row[at('propertyId')], Array.from({length: row[at('queryMatchedOriginalCountV152')]}, (_, one) => [[at('queryMatchedOriginalCountV152'), 1], ...(one ? [[at('querySelectedOriginalIdV152'), row[at('querySelectedOriginalIdV152')] + '-' + one]] : [])])])};
+    await route.fulfill({response: answer, json: packet});
+  });
+  const errors = await open(page, info), sheet = page.locator('#v6DetailSheetPortal'), finish = sheet.locator('.js-phone-filter-apply'), badge = page.locator('#mapListingCountV825'), left = async () => Number(await badge.getAttribute('data-listing-count'));
+  await expect.poll(() => page.evaluate(() => JSQueryListingsV152.canApplyLeaseRangesV308({maxRent: '100'}))).toBe(true);
+  await page.evaluate(() => toggleDetailFilter()); await expect(sheet).toHaveClass(/open/);
+  expect(await sheet.locator('.v6-detail-sheet-row input:visible').evaluateAll(all => all.map(one => one.placeholder))).toEqual(['얼마부터', '얼마까지', '얼마부터', '얼마까지', '얼마부터', '얼마까지', '몇 평부터', '몇 평까지', '몇 층부터', '몇 층까지', '예: 식당, 카페']);
+  const all = await left(); await expect(finish).toHaveAttribute('data-word', '매물 ' + all + '개 보기');
+  // The number of a draft is the number that is there once it is applied; the draft itself changes nothing.
+  await sheet.locator('#v6DetailSheet_maxRent').fill('100'); await expect(finish).not.toHaveAttribute('data-word', '매물 ' + all + '개 보기'); await expect(finish).toHaveAttribute('data-word', /^매물 [\d,]+개 보기$/); const said = Number((await finish.getAttribute('data-word')).replace(/\D/g, ''));
+  expect(said).toBeLessThan(all); expect(await left()).toBe(all); await expect(page.locator('#maxRent')).toHaveValue('');
+  // What cannot be counted gets no number.
+  await sheet.locator('#v6DetailSheet_minRent').fill('200'); await expect(finish).toHaveAttribute('data-word', '조건에 맞는 매물 보기'); await page.waitForTimeout(400); await expect(finish).toHaveAttribute('data-word', '조건에 맞는 매물 보기');
+  await sheet.locator('#v6DetailSheet_minRent').fill(''); await expect(finish).toHaveAttribute('data-word', '매물 ' + said + '개 보기'); await finish.click(); await expect(sheet).not.toHaveClass(/open/); await expect.poll(left).toBe(said);
+  await page.evaluate(() => toggleDetailFilter()); await sheet.getByRole('button', {name: '모두 지우기'}).click(); await expect(finish).toHaveAttribute('data-word', '매물 ' + all + '개 보기'); expect(await left()).toBe(said); await finish.click(); await expect.poll(left).toBe(all);
+  expect(errors).toEqual([]);
+});
+
+test('the window of one condition says its name once and the chosen range large', async ({page}, info) => {
+  const errors = await open(page, info); await page.locator('#leaseMapFiltersV308 button').filter({hasText: '보증금'}).first().click(); const panel = page.locator('#leaseMapFilterPanelV308');
+  await expect(panel.getByText('보증금', {exact: true})).toHaveCount(2); await expect(panel.locator('strong:visible')).toHaveCount(1);
+  expect(await panel.locator('[data-range-value]').evaluate(one => parseFloat(getComputedStyle(one).fontSize))).toBeGreaterThanOrEqual(20); expect(await panel.locator('.lease-filter-range-v308').evaluate(one => getComputedStyle(one).borderTopWidth)).toBe('0px');
+  // Larger letters of the scale do not run into each other.
+  expect(await panel.locator('.lease-filter-ticks-v308 span').evaluateAll(all => all.map(one => one.getBoundingClientRect()).every((box, at, boxes) => !at || box.left >= boxes[at - 1].right))).toBe(true); expect(errors).toEqual([]);
+});
+
 test('a new sale has short names with the unit inside each field, and a lot is asked for as a lot', async ({page}, info) => {
-  const errors = await open(page, info); await page.evaluate(() => openQuickAddModal()); const box = page.locator('#qaSaleFieldsV1'), mode = page.locator('#qaTradeMode'), told = () => box.locator(':scope > div:visible').evaluateAll(all => all.map(one => { const name = one.querySelector('label'); return (name.dataset.word || name.textContent) + '/' + (one.dataset.unit || ''); }));
+  const errors = await open(page, info); await page.evaluate(() => openQuickAddModal()); const box = page.locator('#qaSaleFieldsV1'), mode = {selectOption: async value => { await page.locator('.nv-add-kinds [data-kind="' + value + '"]').click(); await expect(page.locator('#qaTradeMode')).toHaveValue(value); }}, told = () => box.locator(':scope > div:visible').evaluateAll(all => all.map(one => { const name = one.querySelector('label'); return (name.dataset.word || name.textContent) + '/' + (one.dataset.unit || ''); }));
   await mode.selectOption('building_sale'); expect(await told()).toEqual(['매매가 · 꼭 적기/만원', '건물 종류/', '대지면적/㎡', '연면적/㎡', '보증금 합계/만원', '한 달 월세 합계/만원']);
   // The unit stands in the field and not over what is typed.
   for (const id of ['qaSalePrice', 'qaMonthlyIncome', 'qaFee']) expect(await page.locator('#' + id).evaluate(one => { const field = one.parentElement.getBoundingClientRect(), input = one.getBoundingClientRect(); return [Math.abs(field.bottom - input.bottom) <= 1, parseFloat(getComputedStyle(one).paddingRight) >= 40, getComputedStyle(one.parentElement, '::after').content]; })).toEqual([true, true, '"만원"']);
@@ -913,6 +951,20 @@ test('on a computer the detail is as high as the map, and no place name hides un
   await inside(page); expect(errors).toEqual([]);
 });
 
+test('a floor with its room leaves the price free on every phone', async ({page}, info) => {
+  const errors = await open(page, info); await showList(page, info);
+  for (const width of isPhone(info) ? [360, 390, 673] : [1400, 1000]) {
+    await page.setViewportSize({width, height: 860}); await expect(page.locator('#list .lease-actions-card-v283').first()).toBeVisible();
+    await expect(async () => {
+      const gaps = await page.locator('#list .lease-actions-card-v283').first().evaluate(card => [['1층 105호', 1, ['2,000', '110']], ['1층 105호', 1, ['10,000', '1,000']], ['12층 1205호', 12, ['5,000', '350']], ['12층 1205호', 12, ['10,000', '1,000']], ['지하1층 B102호', -1, ['2,000', '110']], ['지하1층 B102호', -1, ['10,000', '1,000']]].map(([said, floor, money]) => {
+        card.querySelector('.item-room-badge').textContent = said; const price = card.querySelector('.price-main'), walk = document.createTreeWalker(price, NodeFilter.SHOW_TEXT); let at = 0; for (let node = walk.nextNode(); node; node = walk.nextNode()) if (/\d/.test(node.data)) node.data = node.data.replace(/[\d,]+/g, () => money[at++] || '0');
+        JSNewVersionV1.markFloor(card, {tradeType: 'lease', floor, sourceFloorVerifiedV1: true}); const box = card.getBoundingClientRect(), style = getComputedStyle(card, '::after'), range = document.createRange(); range.selectNodeContents(price); return Math.round(box.right - parseFloat(style.right) - parseFloat(style.width) - range.getBoundingClientRect().right); }));
+      expect(Math.min(...gaps), width + ' ' + gaps).toBeGreaterThanOrEqual(6);
+    }).toPass({timeout: 8000});
+  }
+  expect(errors).toEqual([]);
+});
+
 test('the sign of an unknown floor leaves room for a long rent', async ({page}, info) => {
   const errors = await open(page, info); await showList(page, info);
   for (const width of isPhone(info) ? [360, 390, 673] : [1400, 1000]) {
@@ -930,4 +982,37 @@ test('the sign of an unknown floor leaves room for a long rent', async ({page}, 
     }).toPass({timeout: 8000});
   }
   expect(errors).toEqual([]);
+});
+
+test('the search stands in the middle of the window and leaves its neighbours whole', async ({page}, info) => {
+  test.skip(isPhone(info), 'the head of a computer');
+  await open(page, info);
+  for (const width of [1280, 1314, 1440, 1727, 1920]) {
+    await page.setViewportSize({width, height: 860});
+    const seen = await page.evaluate(() => { const box = one => document.querySelector(one).getBoundingClientRect(), tell = box('.search-tell-v8'), send = box('.search-row .search-btn'), field = document.querySelector('#keyword'), tabs = [...document.querySelectorAll('.market-tabs-v249 button')].at(-1).getBoundingClientRect(), next = box('.filters > .customer-shortcut-v287');
+      const pen = document.createElement('canvas').getContext('2d'); pen.font = getComputedStyle(field).font; return {off: Math.abs((tell.left + send.right) / 2 - innerWidth / 2), left: tell.left - tabs.right, right: next.left - send.right, word: field.clientWidth - 2 * parseFloat(getComputedStyle(field).paddingLeft) - pen.measureText(field.placeholder).width}; });
+    expect(seen.off, String(width)).toBeLessThan(1); expect(seen.left, String(width)).toBeGreaterThanOrEqual(8); expect(seen.right, String(width)).toBeGreaterThanOrEqual(8); expect(seen.word, String(width)).toBeGreaterThanOrEqual(0);
+  }
+});
+
+test('half of the map shows through a listing marker and its words stay dark enough to read', async ({page}, info) => {
+  await open(page, info); await page.evaluate(() => globalThis.map.setLevel(3)); await expect(page.locator('.nv-banner').first()).toBeAttached();
+  const worst = await page.evaluate(() => {
+    const light = rgb => { const [r, g, b] = rgb.map(one => one / 255).map(one => one <= .03928 ? one / 12.92 : ((one + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; }, numbers = text => text.match(/[\d.]+/g).map(Number);
+    const one = document.querySelector('.nv-banner').cloneNode(true); one.removeAttribute('onclick'); document.querySelector('#map').append(one);
+    // The usual grounds of the map: plain, a main road, a park, a school.
+    return ['', 'visit-confirmed-v89', 'verification-held-v160', 'done', 'active', 'visit-confirmed-v89 active'].map(state => { one.className = 'circle-marker nv-banner ' + state; const style = getComputedStyle(one), stops = style.backgroundImage.match(/rgba?\([^)]+\)/g).map(numbers), ink = light(numbers(getComputedStyle(one.querySelector('small')).color).slice(0, 3));
+      return {state, seen: stops.map(stop => stop[3]), least: Math.min(...stops.flatMap(stop => [[245, 243, 238], [251, 224, 138], [207, 230, 196], [207, 227, 234]].map(ground => { const mixed = light(ground.map((part, at) => part * (1 - stop[3]) + stop[at] * stop[3])); return (Math.max(mixed, ink) + .05) / (Math.min(mixed, ink) + .05); })))}; });
+  });
+  for (const one of worst) { expect(one.seen, one.state).toEqual([.5, .5]); expect(one.least, one.state).toBeGreaterThanOrEqual(4.5); }
+});
+
+test('a marker that lies on another one hides it, and only that one', async ({page}, info) => {
+  await open(page, info); await page.evaluate(() => globalThis.map.setLevel(3)); await expect(page.locator('.nv-banner').first()).toBeAttached();
+  const seen = await page.evaluate(() => {
+    const hosts = [0, 40, 400].map(left => { const host = document.createElement('div'); host.style.cssText = 'position:absolute;top:0;left:' + left + 'px'; host.innerHTML = '<div class="circle-marker nv-banner"><b>1,000/50</b><small>1층 10평</small></div>'; document.querySelector('#map').append(host); return host; }), drawn = hosts.map(host => ({__clusterMarkerV321: host}));
+    const state = () => hosts.map(host => [host.firstChild.hasAttribute('data-nv-over'), getComputedStyle(host.firstChild).backgroundImage.includes('rgb(244, 242, 237)')]);
+    JSNewVersionV1.arrangeRegions(drawn); const before = state(); hosts[1].style.left = '200px'; JSNewVersionV1.arrangeRegions(drawn); const after = state(); hosts.forEach(host => host.remove()); return {before, after};
+  });
+  expect(seen).toEqual({before: [[false, false], [true, true], [false, false]], after: [[false, false], [false, false], [false, false]]});
 });

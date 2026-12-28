@@ -600,6 +600,23 @@
     Object.assign(value.filters,values);
     return global.JSQueryNumericV177?.supported(value)===true;
   }
+  // Read only: how many listings the map would show with these conditions. It
+  // tells null whenever that is not known exactly. The shared predicate reads
+  // the fields themselves: they hold the draft for this one call, without an
+  // event, and are put back before anything else can run.
+  function draftCountV380(values){
+    if(confirmed.size||stateChangesV225.size||sourceChangesV225.size||!canApplyLeaseRangesV308(values))return null;
+    var held=Object.keys(values).map(function(id){var field=document.getElementById(id);return field&&[field,field.value,values[id]];}).filter(Boolean);
+    try{held.forEach(function(one){one[0].value=one[2];});return countCurrentV380();}
+    finally{held.forEach(function(one){one[0].value=one[1];});}
+  }
+  function countCurrentV380(){
+    var value=spec(),prepared=numericCatalogV177.prepared;
+    var packet=global.JSQueryNumericV177.filter(prepared,value);if(!packet)return null;
+    var rows=packet.rows===prepared.packet.rows?prepared.rows:global.JSQueryCollectionV152.decode(packet).rows;
+    rows.forEach(function(row){if(!row.latlng&&Number.isFinite(row.latitude)&&Number.isFinite(row.longitude)&&global.kakao?.maps?.LatLng)row.latlng=new global.kakao.maps.LatLng(row.latitude,row.longitude);});
+    return localRows({rows:rows,spec:value}).length;
+  }
   function numericPacketV177(value){
     var saved=numericCatalogV177,current=controller?.snapshot();
     var reason=numericBasisProblemV308(saved,current);
@@ -1769,7 +1786,7 @@
       sourceSnapshotKeys:keys,sourceSnapshotPropertyIds:ids,sourceSearchIds:search});
   }
   global.JSQueryListingsV152={enabled:enabled,active:active,needsQuery:needsQuery,hasCurrentData:hasCurrentData,load:load,filtered:filtered,materialize:materialize,prepareAvailabilityV259:prepareAvailabilityV259,
-    canApplyLeaseRangesV308:canApplyLeaseRangesV308,afterEditorPaintV345:afterEditorPaintV345,
+    canApplyLeaseRangesV308:canApplyLeaseRangesV308,draftCountV380:draftCountV380,afterEditorPaintV345:afterEditorPaintV345,
     pendingEditorPaintV345:function(){return editorPaintV345?.promise;},
     listingMemoScopeV315:listingMemoScopeV315,searchListingMemosV315:searchListingMemosV315,
     dataEpochV299:function(){return owner()+'|'+storageEpoch()+'|'+String(controller?.snapshot()?.revision||indexView?.revision||'');},

@@ -116,6 +116,8 @@
   #list .item .unified-thumb-v8 { height: 84px; }
   #list .lease-actions-card-v283 .lease-rent-line-v284 { height: auto; min-height: 0; padding-right: 64px; }
   #list .lease-actions-card-v283[data-nv-nofloor] .lease-rent-line-v284 { padding-right: 74px; }
+  #list .lease-actions-card-v283[data-nv-floor^="지하"]::after { padding: 0 6px; font-size: 13px; letter-spacing: -.03em; }
+  #list .lease-actions-card-v283[data-nv-unit] .lease-rent-line-v284 { padding-right: 0; }
   #list .price-main { font-size: 19px; }
   #list .price-main .price-label-full-v650 { display: none; }
   #list .price-main .price-label-short-v650 { display: inline; }

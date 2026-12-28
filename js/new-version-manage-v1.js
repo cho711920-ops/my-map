@@ -474,13 +474,26 @@
     var grid = document.querySelector('#quickAddModal .quick-add-grid'), raw = byId('qaRaw'), first = document.querySelector('#quickAddModal .parse-btn'); if (!grid || !raw || !first) return false;
     function box(id) { return byId(id).closest('#quickAddModal .quick-add-box > .quick-add-grid > div'); }
     function head(before, text) { var one = document.createElement('div'); one.className = 'nv-group'; one.dataset.word = text; before.before(one); }
-    box('qaArea').before(box('qaType')); box('qaRaw').after(byId('qaSaleFieldsV1'));
-    head(box('qaSource'), '기본'); head(box('qaDeposit'), '금액'); head(box('qaType'), '면적 · 상태'); head(box('qaLandlordPhone'), '연락처 · 메모');
+    // Where it is, what it costs, whom to call; the rest waits under one line.
+    var owner = byId('qaLandlordPhone').parentElement, others = box('qaTenantPhone'), memo = box('qaMemo'), more = document.createElement('button');
+    box('qaRaw').after(box('qaAddress'), box('qaRoom'), box('qaArea'), byId('qaSaleFieldsV1'), box('qaDeposit'), box('qaRent'), box('qaFee'), box('qaPremium'), owner, memo, more, box('qaName'), box('qaType'), box('qaSource'), box('qaState'), others);
+    head(box('qaAddress'), '자리'); head(byId('qaSaleFieldsV1'), '값'); head(owner, '연락처와 메모');
+    [box('qaAddress'), owner, memo].forEach(function(one) { one.classList.add('nv-wide'); });
+    [box('qaName'), box('qaType'), box('qaSource'), box('qaState'), others].forEach(function(one) { one.classList.add('nv-later'); });
+    more.type = 'button'; more.className = 'nv-add-more'; more.setAttribute('aria-expanded', 'false'); more.setAttribute('aria-label', '건물이름, 구분, 출처, 상태도 넣기'); more.dataset.word = '건물이름, 구분, 출처, 상태도 넣기';
+    more.addEventListener('click', function() { var open = grid.toggleAttribute('data-nv-more'); more.setAttribute('aria-expanded', String(open)); if (open) more.scrollIntoView({block: 'nearest'}); });
+    // The kind of deal is pressed; the app keeps reading its own field.
+    var kind = byId('qaTradeMode'), kinds = document.createElement('div'); kinds.className = 'nv-add-kinds'; kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', '거래 종류'); kind.tabIndex = -1;
+    Array.from(kind.options).forEach(function(option) { var one = document.createElement('button'); one.type = 'button'; one.dataset.word = option.textContent; one.dataset.kind = option.value; one.setAttribute('aria-label', option.textContent);
+      one.addEventListener('click', function() { kind.value = option.value; kind.dispatchEvent(new Event('change', {bubbles: true})); }); kinds.append(one); });
+    kind.after(kinds);
+    function pressed() { kinds.childNodes.forEach(function(one) { one.setAttribute('aria-pressed', String(one.dataset.kind === kind.value)); }); }
+    new MutationObserver(pressed).observe(grid, {subtree: true, attributes: true, attributeFilter: ['style', 'hidden']}); kind.addEventListener('change', pressed); pressed();
     [['qaDeposit', '만원'], ['qaRent', '만원'], ['qaFee', '만원'], ['qaPremium', '만원'], ['qaArea', '평']].forEach(function(one) { var field = byId(one[0]).parentElement; field.dataset.unit = one[1]; field.querySelector('label').dataset.unit = one[1]; });
     selling();
-    word(box('qaRaw').querySelector('label'), '광고 글을 붙여넣고 내용 읽기를 누르면 아래 칸이 채워집니다'); word(box('qaTradeMode').querySelector('label'), '거래');
+    box('qaRaw').classList.add('nv-raw'); raw.placeholder = '광고 글을 붙여넣고 글로 채우기를 누르면 아래 칸이 채워집니다'; word(box('qaRoom').querySelector('label'), '층 · 호실'); word(box('qaArea').querySelector('label'), '면적'); word(owner.querySelector('label'), '임대인 전화'); word(byId('qaTenantPhone').parentElement.querySelector('label'), '세입자 전화'); byId('qaMemo').placeholder = '예: 열쇠는 옆 가게';
     byId('qaState').options[0].label = '계약가능';
-    var read = document.createElement('button'); read.type = 'button'; read.className = 'nv-add-read'; read.setAttribute('aria-label', '내용 읽기'); read.addEventListener('click', function() { first.click(); }); raw.after(read);
+    var read = document.createElement('button'); read.type = 'button'; read.className = 'nv-add-read'; read.setAttribute('aria-label', '글로 채우기'); read.addEventListener('click', function() { first.click(); }); raw.after(read);
     return true;
   }
 

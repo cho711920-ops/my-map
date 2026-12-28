@@ -158,11 +158,26 @@
     global.kakao.maps.event.addListener(global.map, 'zoom_changed', mark); mark();
   }
 
+  // Markers let the map show through. One that lies on another marker does not,
+  // so that two prices never mix.
+  function coverUnder(markers) {
+    var seen = markers.map(function(host) { return host.querySelector('.circle-marker:not(.admin-region-cluster-v655)'); }).filter(Boolean)
+      .map(function(node) { return {node: node, box: node.getBoundingClientRect(), over: false}; }).filter(function(one) { return one.box.width; })
+      .sort(function(one, two) { return one.box.left - two.box.left; });
+    seen.forEach(function(one, at) {
+      for (var next = at + 1; next < seen.length && seen[next].box.left < one.box.right; next++) {
+        var two = seen[next]; if (one.box.top >= two.box.bottom || one.box.bottom <= two.box.top) continue;
+        (one.node.compareDocumentPosition(two.node) & Node.DOCUMENT_POSITION_FOLLOWING ? two : one).over = true;
+      }
+    });
+    seen.forEach(function(one) { one.node.toggleAttribute('data-nv-over', one.over); });
+  }
+
   // A region label must not lie under a button of the map or on another label.
   // Each moves aside by the shortest way; one with no free place stays.
   function arrangeRegions(drawn) {
     var all = Array.isArray(drawn) ? drawn : Array.isArray(global.overlays) ? global.overlays : [];
-    var markers = all.map(function(one) { return one.__clusterMarkerV321; }).filter(Boolean);
+    var markers = all.map(function(one) { return one.__clusterMarkerV321; }).filter(Boolean); coverUnder(markers);
     markers.forEach(function(node) { if (node.style.translate) node.style.translate = ''; });
     markers = markers.filter(function(node) { return node.querySelector('.admin-region-cluster-v655'); });
     var frame = byId('map') && byId('map').getBoundingClientRect(); if (!markers.length || !frame || !frame.width) return;
@@ -408,7 +423,7 @@
     if (global.JSFavoriteHeartV1) global.JSFavoriteHeartV1.mark(card, row);
     watchMemo(); watchTenant(); markMemo(card, row);
     card.toggleAttribute('data-nv-several', !!card.querySelector('.unified-expand-btn-v8'));
-    delete card.dataset.nvFloor; card.removeAttribute('data-nv-same'); card.removeAttribute('data-nv-nofloor');
+    delete card.dataset.nvFloor; card.removeAttribute('data-nv-same'); card.removeAttribute('data-nv-nofloor'); card.removeAttribute('data-nv-unit');
     if (row.tradeType === 'sale') {
       watchUnits(); markUnit(card); markLand(card);
       var whole = card.querySelector('.building-sale-target-v203'), high = lots && whole && whole.textContent === '건물 전체 매매' ? lots.floors(row) : 0;
@@ -427,9 +442,16 @@
     }
     var name = floor < 0 ? 'B' + Math.ceil(-floor) : String(Math.floor(floor));
     card.dataset.nvFloor = floor < 0 ? '지하' + name.slice(1) + '층' : name + '층';
-    // A room that only repeats that floor is not written a second time.
-    var said = room && /^(지하)?(\d+)층$/.exec(room.textContent.replace(/\s/g, ''));
-    card.toggleAttribute('data-nv-same', !!said && (said[1] ? 'B' : '') + said[2] === name);
+    // A room that only repeats that floor is not written a second time; one with
+    // its number stands on the sign with the floor, as it does for a sale.
+    var said = room && /^(?:(지하)?(\d+)층)?([A-Z]?\d{1,4}(?:-\d{1,2})?호)?$/i.exec(room.textContent.replace(/\s/g, '')), agrees = !!said && (said[2] ? (said[1] ? 'B' : '') + said[2] === name : !!said[3]);
+    var price = said && said[3] && card.querySelector('.price-main'), sign = agrees && said[3] ? card.dataset.nvFloor + ' ' + said[3] : '';
+    // Beside a price of many digits there is no place for a long sign on a phone,
+    // least of all on an unfolded one, where two cards stand side by side.
+    var narrow = document.documentElement.classList.contains('js-phone-app-v2') && global.innerWidth > 480;
+    var fits = !!sign && sign.length + (price ? price.textContent.replace(/[^\d,]/g, '').length : 0) <= (narrow ? 16 : 19);
+    if (fits) card.dataset.nvFloor = sign; card.toggleAttribute('data-nv-unit', fits);
+    card.toggleAttribute('data-nv-same', agrees && (!said[3] || fits));
   }
 
   // One listing at a close zoom shows its price instead of the number 1.

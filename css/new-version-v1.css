@@ -41,6 +41,19 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     #keyword { flex: 1 1 200px; min-width: 120px; width: auto; height: 48px; margin: 0; padding: 0 12px; border: 0; border-radius: 0; background: #fff; color: var(--nv-ink); font-size: 16px; font-weight: 500; box-shadow: none; }
     #keyword::placeholder { color: #61716a; opacity: 1; }
     .search-row:focus-within { border-radius: 24px; }
+    /* The search stands in the middle of the window. The kinds of listing end at 460px; a narrower window has no room for a middle. */
+    @media (min-width: 1280px) {
+      --nv-box: clamp(360px, 100vw - 920px, 680px);
+      .v6-toolbar-primary { flex: none; width: calc(50vw + var(--nv-box) / 2 - 170px); max-width: none; }
+      .listing-trade-mode-v1 { width: 266px; }
+      .search-tell-v8 { margin-left: calc(50vw - var(--nv-box) / 2 - 460px); }
+    }
+    @media (min-width: 1280px) and (max-width: 1339px) {
+      --nv-box: calc(100vw - 890px);
+      .search-tell-v8 { padding: 0 10px 0 16px; }
+      #keyword { padding: 0 8px; font-size: 15px; }
+      .search-btn { width: 44px; }
+    }
     .search-btn { flex: none; width: 56px; height: 48px; margin: 0; border: 0; border-radius: 0 24px 24px 0; background: #fff; color: var(--nv-go); box-shadow: none; }
     .search-btn svg { stroke: currentColor; }
     .customer-shortcut-v287 { flex: none; width: auto; height: 44px; margin: 0 0 0 auto; padding: 0 16px; border: 0; border-radius: 22px; background: none; color: #d3e1db; font-size: 15px; font-weight: 600; box-shadow: none; }
@@ -315,6 +328,8 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #list .item[data-nv-floor]::after { content: attr(data-nv-floor); position: absolute; top: 14px; right: 20px; left: auto; bottom: auto; width: auto; min-width: 38px; height: 26px; padding: 0 9px; box-sizing: border-box; border-radius: 7px; background: var(--nv-frame); color: var(--nv-sun); font: 800 14px/26px var(--js-app-font); letter-spacing: -.01em; text-align: center; white-space: nowrap; pointer-events: none; }
 #list .item[data-nv-nofloor]::after { padding: 0 6px; background: #eef2ef; color: var(--nv-sub); font-size: 12.5px; font-weight: 600; letter-spacing: -.03em; }
 #list .lease-actions-card-v283[data-nv-floor]::after { top: 41px; }
+#list .lease-actions-card-v283[data-nv-unit]::after { padding: 0 7px; font-size: 13px; letter-spacing: -.03em; }
+#list .lease-actions-card-v283[data-nv-unit] .lease-rent-line-v284 { padding-right: 0; }
 #list .sale-photo-card-v356[data-nv-floor] .item-compact-head-v650 { padding-right: 104px; }
 /* The heart in the lower right corner of the photo, the same in every market.
  * The photo is 90px high from 14px on; the disc is smaller than the place to press. */
@@ -480,18 +495,23 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #list .item[data-nv-several] .item-action-row button { padding: 0 6px; }
 #list .item[data-nv-several] .item-action-row .lease-state-button-v283 { min-width: 0; padding: 0 8px; }
 /* ---------- Shared: listing markers ---------- */
-.circle-marker:not(.admin-region-cluster-v655):not(.cluster-hold-v333, .nv-banner) { border: 1.5px solid #c9a94f; background: #ffebad; color: var(--nv-ink); box-shadow: 0 1px 4px rgb(20 61 52 / .22); font-family: var(--js-app-font); font-weight: 800; }
-.circle-marker.nv-banner { position: relative; display: block; width: auto; min-width: 0; height: auto; min-height: 0; padding: 4px 10px 5px; border: 1.5px solid #c9a94f; border-radius: 3px; background: #ffebad; color: var(--nv-ink); box-shadow: 0 1px 4px rgb(20 61 52 / .22); font: 800 15px/1.2 var(--js-app-font); text-align: center; white-space: nowrap; cursor: pointer; }
+/* Half of the map shows through, so the words are dark on every color and carry a thin light edge. */
+.circle-marker:not(.admin-region-cluster-v655) { --nv-seen: .5; --nv-lit: 247 205 98; --nv-low: 230 174 44; --nv-dim: 120 84 0;
+  --nv-glass: linear-gradient(180deg, rgb(var(--nv-lit) / var(--nv-seen)), rgb(var(--nv-low) / var(--nv-seen)));
+  --nv-lift: 0 0 0 1px rgb(var(--nv-dim) / .34), 0 1px 2px rgb(20 30 28 / .24), 0 8px 16px -6px rgb(var(--nv-dim) / .55), inset 0 1px 0 rgb(255 255 255 / .6); }
+.circle-marker:not(.admin-region-cluster-v655):not(.cluster-hold-v333, .nv-banner) { border: 1px solid rgb(255 255 255 / .85); background: var(--nv-glass); color: #241a00; box-shadow: var(--nv-lift); font-family: var(--js-app-font); font-weight: 800; text-shadow: 0 0 3px rgb(255 255 255 / .85); }
+.circle-marker.nv-banner { position: relative; display: block; width: auto; min-width: 0; height: auto; min-height: 0; padding: 4px 10px 5px; border: 1px solid rgb(255 255 255 / .85); border-radius: 12px; background: var(--nv-glass); color: #241a00; box-shadow: var(--nv-lift); font: 800 15px/1.2 var(--js-app-font); text-align: center; text-shadow: 0 0 3px rgb(255 255 255 / .85); white-space: nowrap; cursor: pointer; }
 .nv-banner b { font: inherit; }
-.nv-banner small { display: block; color: #453a10; font: 600 12px/1.25 var(--js-app-font); }
+.nv-banner small { display: block; color: inherit; font: 600 12px/1.25 var(--js-app-font); }
 /* Color tells the state, as on the basic version: yellow is not checked on
  * site or mixed, light blue is checked, orange is on hold, grey is finished. */
-.circle-marker.visit-confirmed-v89:not(.admin-region-cluster-v655) { border-color: #6b9fcd; background: #cbe3f8; }
-.circle-marker.verification-held-v160:not(.admin-region-cluster-v655, .done) { border: 1.5px solid #cf8748; background: #ffdfc4; }
-.circle-marker.done:not(.admin-region-cluster-v655, .cluster-hold-v333) { border-color: #a9b5ae; background: #e6ebe7; color: var(--nv-sub); }
-.circle-marker.nv-banner:hover { box-shadow: 0 2px 8px rgb(20 61 52 / .4); }
-.circle-marker:not(.admin-region-cluster-v655):is(.selected, .active, .cluster-selected) { background: var(--nv-ink); border-color: #fff; color: var(--nv-sun); }
-.nv-banner:is(.selected, .active, .cluster-selected) small { color: #fff; }
+.circle-marker.visit-confirmed-v89:not(.admin-region-cluster-v655) { --nv-lit: 52 108 170; --nv-low: 26 70 120; --nv-dim: 16 48 92; color: #061a33; }
+.circle-marker.verification-held-v160:not(.admin-region-cluster-v655, .done) { --nv-lit: 240 142 84; --nv-low: 218 104 38; --nv-dim: 128 52 8; border: 1px solid rgb(255 255 255 / .85); background: var(--nv-glass); color: #331302; box-shadow: var(--nv-lift); }
+.circle-marker.done:not(.admin-region-cluster-v655, .cluster-hold-v333) { --nv-lit: 196 206 200; --nv-low: 168 181 173; --nv-dim: 70 86 78; color: #33423b; }
+.circle-marker:not(.admin-region-cluster-v655):hover { --nv-seen: .8; }
+/* On another marker: the same color as on the plain map, without the marker below. */
+.circle-marker[data-nv-over]:not(.admin-region-cluster-v655) { --nv-glass: linear-gradient(180deg, rgb(var(--nv-lit) / var(--nv-seen)), rgb(var(--nv-low) / var(--nv-seen))), linear-gradient(#f4f2ed, #f4f2ed); }
+.circle-marker:not(.admin-region-cluster-v655):is(.selected, .active, .cluster-selected) { --nv-lit: 36 69 59; --nv-low: 16 38 31; --nv-dim: 10 30 25; border: 2px solid #f3c75a; color: #06120d; }
 
 /* ---------- Shared: detail ---------- */
 .unified-detail-drawer-v8 { border: 0; background: #fff; color: var(--nv-ink); font-family: var(--js-app-font); }
@@ -603,6 +623,16 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 .lease-filter-panel-v308 > footer > [data-finish] { flex: 1; width: auto; min-width: 0; margin: 0; }
 .lease-filter-panel-v308 > footer > [data-finish][data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 15px; } }
 .lease-filter-heading-v308 > button { border: 0; background: none; }
+/* One condition: its name is said once, at the top, and what is chosen stands large. */
+.lease-filter-panel-v308:not([data-view="all"], [data-view="direct"]) {
+  .lease-filter-heading-v308 > strong { color: var(--nv-ink); font-size: 16px; font-weight: 700; }
+  .lease-filter-range-v308 { padding: 0; border: 0; }
+  .lease-filter-range-v308:not(.nv-kind-field) > header > strong { display: none; }
+  .lease-filter-range-v308 output { color: var(--nv-ink); font-size: 20px; font-weight: 800; line-height: 1.4; }
+  .lease-filter-presets-v308 { gap: 6px; }
+  .lease-filter-presets-v308 > button { font-size: 14px; }
+  .lease-filter-ticks-v308 { color: var(--nv-sub); font-size: 13px; letter-spacing: -.02em; }
+}
   .nv-kind-field > header > select, .nv-kind-field > .lease-filter-presets-v308 { display: none; }
   #leaseMapFilterPanelV308[data-view="saleCategoryFilter"] .nv-kind-field > header { display: none; }
   #leaseMapFilterPanelV308[data-view="saleCategoryFilter"] .nv-kinds { margin-top: 0; }

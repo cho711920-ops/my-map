@@ -168,16 +168,16 @@
   function quickAdd() {
     var modal = byId('quickAddModal'), preview = byId('quickAddPreview'); if (!modal || !preview) return false;
     var actions = modal.querySelector('.quick-add-actions'), tip = modal.querySelector('.quick-add-tip');
-    modal.querySelector('.quick-add-desc').textContent = '광고 글을 붙여넣고 "내용 읽기"를 누르면 아래 칸이 채워집니다. 확인하고 등록하세요.';
-    actions.querySelector('.parse-btn').textContent = '내용 읽기'; actions.querySelector('.auto-save-btn').textContent = '등록하기';
+    modal.querySelector('.quick-add-desc').textContent = '광고 글을 붙여넣고 "글로 채우기"를 누르면 아래 칸이 채워집니다. 확인하고 등록하세요.';
+    actions.querySelector('.parse-btn').textContent = '글로 채우기'; actions.querySelector('.reset-quick-btn').textContent = '모두 지우기'; actions.querySelector('.auto-save-btn').textContent = '등록하기';
     tip.innerHTML = '"등록하기"를 누르면 JS부동산 매물로 바로 저장됩니다.<br>"입력값 복사"는 다른 곳에 붙여넣어 보관할 때 씁니다. 순서는 건물이름, 주소, 호실, 구분, 보증금, 월세, 관리비, 권리금, 평수, 임대인전화, 세입자전화, 메모, 상태, 등록일, 출처입니다.';
     var close = document.createElement('button'); close.type = 'button'; close.className = 'nv-add-close'; close.setAttribute('aria-label', '매물 등록 닫기'); close.addEventListener('click', function() { global.closeQuickAddModal(); });
     modal.querySelector('.quick-add-title').append(close);
     var rest = document.createElement('div'); rest.className = 'nv-add-rest';
-    ['.copy-row-btn', '.reset-quick-btn'].forEach(function(name) { var from = actions.querySelector(name), button = document.createElement('button'); button.type = 'button'; button.textContent = from.textContent; button.addEventListener('click', function() { from.click(); }); rest.append(button); });
+    ['.copy-row-btn'].forEach(function(name) { var from = actions.querySelector(name), button = document.createElement('button'); button.type = 'button'; button.textContent = from.textContent; button.addEventListener('click', function() { from.click(); }); rest.append(button); });
     tip.before(rest);
     var words = function() {
-      var title = preview.querySelector('b'); preview.toggleAttribute('data-nv-wait', /^AI 분석 전입니다/.test(preview.textContent.trim()));
+      var title = preview.querySelector('b'); preview.toggleAttribute('data-nv-wait', /^AI 분석 전입니다|\(0\/\d+ 핵심항목\)/.test(preview.textContent.trim()));
       if (title && title.textContent === 'AI 분석 미리보기') title.dataset.word = '읽은 내용';
     };
     new MutationObserver(words).observe(preview, {childList: true}); words(); return true;
@@ -367,6 +367,43 @@
     new MutationObserver(word).observe(panel, {childList: true}); new MutationObserver(word).observe(count, {attributes: true, attributeFilter: ['data-listing-count', 'data-pending']}); word(); return true;
   }
 
+  // ---- The conditions on a phone: what each field asks for, and what they leave ----
+  var ASKS = {Deposit: ['얼마부터', '얼마까지'], Rent: ['얼마부터', '얼마까지'], Premium: ['얼마부터', '얼마까지'], Area: ['몇 평부터', '몇 평까지'], Floor: ['몇 층부터', '몇 층까지']};
+  var SALE_ASKS = {saleLand: ['몇 평부터', '몇 평까지'], saleGross: ['몇 평부터', '몇 평까지'], saleYield: ['몇 %부터', '몇 %까지'], saleUnitPrice: ['얼마부터', '얼마까지']};
+  function conditions() {
+    var root = byId('v6DetailSheetPortal'), badge = byId('mapListingCountV825'); if (!badge) return false;
+    if (!root) { global.addEventListener('js-detail-filter-ready-v214', conditions, {once: true}); return true; }
+    var opened = '', timer = 0;
+    function on() { return root.classList.contains('open') && document.documentElement.classList.contains('js-phone-app-v2') && !!root.querySelector('.js-phone-filter-apply'); }
+    function values() { var all = {}; root.querySelectorAll('[id^="v6DetailSheet_"]').forEach(function(field) { all[field.id.slice(14)] = String(field.value || '').trim().replace(/,/g, ''); }); return all; }
+    function drafted() { var sale = byId('saleFiltersV1'); return JSON.stringify([values(), sale && root.contains(sale) ? Array.from(sale.querySelectorAll('input, select'), function(one) { return one.value; }) : []]); }
+    function tell(left) {
+      var button = root.querySelector('.js-phone-filter-apply'), text = left == null ? '조건에 맞는 매물 보기' : left ? '매물 ' + left.toLocaleString('ko-KR') + '개 보기' : '맞는 매물이 없습니다';
+      if (button.dataset.word !== text) { button.dataset.word = text; button.setAttribute('aria-label', text); }
+    }
+    function count() {
+      timer = 0; if (!on()) return;
+      if (drafted() === opened) { var now = Number(badge.dataset.listingCount); return tell(badge.dataset.pending === 'true' || badge.dataset.listingCount == null || !Number.isFinite(now) ? null : now); }
+      // A number that cannot be read, or a range the wrong way round, is not counted.
+      var all = values(), sound = Object.keys(ASKS).every(function(name) { var low = all['min' + name] || '', high = all['max' + name] || '', plain = /^-?\d*\.?\d+$/; return (!low || plain.test(low)) && (!high || plain.test(high)) && !(low && high && Number(low) > Number(high)); });
+      var query = global.JSQueryListingsV152, left = null; try { left = sound && query && query.draftCountV380 ? query.draftCountV380(all) : null; } catch (_) { /* told without a number */ }
+      tell(left);
+    }
+    function soon() { if (!on()) return; if (drafted() !== opened) tell(null); global.clearTimeout(timer); timer = global.setTimeout(count, 250); }
+    function open() {
+      if (!on()) return;
+      Object.keys(ASKS).forEach(function(name) { ['min', 'max'].forEach(function(side, at) { var field = byId('v6DetailSheet_' + side + name); if (field) field.placeholder = ASKS[name][at]; }); });
+      Object.keys(SALE_ASKS).forEach(function(name) { ['Min', 'Max'].forEach(function(side, at) { var field = byId(name + side); if (field) field.placeholder = SALE_ASKS[name][at]; }); });
+      word(root.querySelector('[for="v6DetailSheet_minFloor"] small'), '지하는 -1'); word(root.querySelector('[for="v6DetailSheet_industryFilter"]'), '업종');
+      var clear = root.querySelector('.js-phone-filter-reset'); word(clear, '모두 지우기'); clear.setAttribute('aria-label', '모두 지우기');
+      opened = drafted(); count();
+    }
+    var was = false; new MutationObserver(function() { var is = root.classList.contains('open'); if (is && !was) open(); was = is; }).observe(root, {attributes: true, attributeFilter: ['class']});
+    root.addEventListener('input', soon); root.addEventListener('change', soon); root.addEventListener('click', function(event) { if (event.target.closest('.js-phone-filter-reset')) soon(); });
+    global.addEventListener('js-listing-trade-mode-change', function() { global.setTimeout(open, 0); });
+    was = root.classList.contains('open'); open(); return true;
+  }
+
   // ---- The line above the list while listings are ticked ----
   function chosen() {
     var bar = byId('selectionActionBar'), count = byId('selectionActionCount'); if (!bar || !count) return false;
@@ -460,7 +497,7 @@
     if (body && body !== watched) { watched = body; new MutationObserver(function() { folders(body); }).observe(body, {childList: true}); folders(body); }
   }
   new MutationObserver(function(records) { records.forEach(function(one) { look(Array.from(one.addedNodes)); }); }).observe(document.body, {childList: true});
-  [quickAdd, finishing, chosen, moreMenu, dashboard].forEach(function(one) { (function start(tried) { if (!one() && tried < 150) global.setTimeout(function() { start(tried + 1); }, 100); })(0); });
+  [quickAdd, finishing, conditions, chosen, moreMenu, dashboard].forEach(function(one) { (function start(tried) { if (!one() && tried < 150) global.setTimeout(function() { start(tried + 1); }, 100); })(0); });
 
   if (byId('aiVisitLauncherModal')) visiting(byId('aiVisitLauncherModal')); if (byId('listingAttachmentsDialogV181')) attachments(byId('listingAttachmentsDialogV181'));
   global.JSTidyV1 = {brief: brief, lotPrice: lotPrice, prices: prices, table: table, plain: plain, pairs: pairs};

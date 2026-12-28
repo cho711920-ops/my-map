@@ -397,7 +397,8 @@ test('markers on the map carry the color of the state shown on the list', async 
     const draw = (state, holdReason) => {
       Object.assign(overlay.__cluster.items[0], {state, holdReason}); redrawSelectedMarkers([overlay]);
       const node = overlay.__clusterMarkerV321.firstElementChild;
-      return {fill: getComputedStyle(node).backgroundColor, dot: getComputedStyle(node, '::after').content};
+      // The colour lies in the glass of the marker: its first stop.
+      return {fill: getComputedStyle(node).backgroundImage.match(/rgba?\([^)]+\)/)[0], dot: getComputedStyle(node, '::after').content};
     };
     return {open: draw('미확인', ''), checked: draw('확인', ''), held: draw('보류', ''), phone: draw('보류', 'phone'), done: draw('계약완료', '')};
   });
@@ -570,6 +571,8 @@ test('the floor is one short label, and a building for sale shows its unit inste
     const draw = row => { JSNewVersionV1.markFloor(card, {tradeType: 'lease', ...row}); return [card.dataset.nvFloor || '', style().height]; };
     return [draw({floor: 3, totalFloors: 14}), draw({floor: 14, totalFloors: 45}), draw({floor: 2}), draw({floor: -1, totalFloors: 5}), draw({floor: -1}), ...['층수 미확인', '-/2', '전체층/1', '전체', '101호', '1층 일부와 마당 전부'].map(said => { card.querySelector('.item-room-badge').textContent = said; const sign = draw({floor: null, sourceFloorVerifiedV1: true, totalFloors: 14}); return [sign[0], card.hasAttribute('data-nv-nofloor'), !!card.querySelector('.item-room-badge').offsetWidth]; })];
   });
+  // A room stands on the sign with its floor, never over a long price and never beside a floor it does not belong to.
+  expect(await page.evaluate(() => { const card = document.querySelector('#list .lease-actions-card-v283'), room = card.querySelector('.item-room-badge'); return [[1, '1층 105호'], [-1, '지하1층 B102호'], [12, '1205호'], [2, '1층 105호'], [2, '2층 일부']].map(([floor, said]) => { room.textContent = said; JSNewVersionV1.markFloor(card, {tradeType: 'lease', floor, sourceFloorVerifiedV1: true}); return [card.dataset.nvFloor, !!room.offsetWidth]; }); })).toEqual([['1층 105호', false], ['지하1층 B102호', false], ['12층 1205호', false], ['2층', true], ['2층', true]]);
   expect(labels).toEqual([['3층', '26px'], ['14층', '26px'], ['2층', '26px'], ['지하1층', '26px'], ['지하1층', '26px'], ['층 미확인', true, false], ['층 미확인', true, false], ['전체', false, false], ['전체', false, false], ['101호', false, false], ['', false, true]]);
   await showMap(page, info);
   if (isPhone(info)) await page.locator('.jsm-search-v1 select').selectOption('building_sale');
@@ -1355,6 +1358,7 @@ test('every window wears the new design', async ({page}, info) => {
     const box = page.locator(root);
     await expect(box).toBeVisible();
     await expect(box.locator(button)).toBeVisible();
+    await page.mouse.move(1, 1); // The colour at rest, not the one under the pointer.
     if (name !== 'openOperationsCenter' || isPhone(info)) await expect(box.locator(button)).toHaveCSS('background-color', go);
     const over = await box.evaluate(node => node.getBoundingClientRect().right - innerWidth);
     expect(over, name).toBeLessThanOrEqual(0);
@@ -1751,7 +1755,7 @@ test('a lift and the height of the building come from what is already known of t
   const asked = []; page.on('request', one => { const action = new URL(one.url()).searchParams.get('action'); if (/^building/.test(action || '')) asked.push(action); });
   await open(page, info);
   await showList(page, info);
-  const seen = () => page.evaluate(() => [...document.querySelectorAll('#list .item')].map(card => [card.dataset.propertyId, !!card.querySelector('.item-elevator-v650')?.offsetWidth, card.dataset.nvFloor || '']));
+  const seen = () => page.evaluate(() => [...document.querySelectorAll('#list .item')].map(card => [card.dataset.propertyId, !!card.querySelector('.item-elevator-v650')?.offsetWidth, (card.dataset.nvFloor || '').replace(/층 .+호$/, '층')]));
   const expected = rows => rows.map(([id]) => { const item = server.listings.find(one => one.propertyId === id); return [id, item.buildingElevators > 0, (item.floor < 0 ? '지하' + -item.floor : item.floor) + '층']; });
   await expect(page.locator('#list .item .item-elevator-v650:not([hidden])').first()).toBeVisible();
   const first = await seen(); expect(first.length).toBeGreaterThan(3); expect(first).toEqual(expected(first));
