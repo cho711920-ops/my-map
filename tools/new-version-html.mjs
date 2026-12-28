@@ -1,7 +1,7 @@
 // /new is the same application document as "/" with its own stylesheets and
 // its own extra scripts. Listing reads, saves, roles and login stay in one place.
 // Browsers keep these files for a year: raise it whenever one of them changes.
-const VERSION = 40;
+const VERSION = 41;
 const HEAD = ['new-version-v1', 'new-version-windows-v1', 'new-version-phone-v1'].map(name => '<link rel="stylesheet" href="css/' + name + '.css?v=' + VERSION + '">').join('\n');
 export const THEME_PREFIX = 'new-theme-';
 // The first list is asked for while the document is still arriving, instead of

@@ -1025,3 +1025,19 @@ test('a marker that lies on another one hides it, and only that one', async ({pa
   });
   expect(seen).toEqual({before: [[false, false], [true, true], [false, false]], after: [[false, false], [false, false], [false, false]]});
 });
+
+test('dressing the rows asks for the width of the window once, and a new width is seen right after', async ({page}, info) => {
+  const errors = await open(page, info);
+  const seen = await page.evaluate(() => {
+    const real = Object.getOwnPropertyDescriptor(window, 'innerWidth'); let asked = 0;
+    Object.defineProperty(window, 'innerWidth', {...real, get() { asked++; return real.get.call(window); }});
+    const list = document.getElementById('list'), words = list.textContent, rows = list.querySelectorAll('.item').length; JSDesignReviewV261.list(list);
+    const during = asked, after = typeof Object.getOwnPropertyDescriptor(window, 'innerWidth').get; Object.defineProperty(window, 'innerWidth', real);
+    // An error on the way leaves the window as it was.
+    let failed = false; try { JSDesignReviewV261.list({classList: {toggle() {}}, querySelectorAll() { throw Error('stop'); }}); } catch { failed = true; }
+    return {rows: rows > 2, during, after, same: list.textContent === words, failed, still: typeof Object.getOwnPropertyDescriptor(window, 'innerWidth').get};
+  });
+  expect(seen).toEqual({rows: true, during: 1, after: 'function', same: true, failed: true, still: 'function'});
+  const next = isPhone(info) ? 360 : 1500; await page.setViewportSize({width: next, height: 800}); await expect.poll(() => page.evaluate(() => innerWidth)).toBe(next);
+  expect(errors).toEqual([]);
+});

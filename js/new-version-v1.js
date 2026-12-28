@@ -720,11 +720,31 @@
     return true;
   }
 
+  // Dressing the rows of the list asks for the width of the window several times
+  // for every row, right after writing to it. On a phone each answer lays out the
+  // whole page again. The width cannot change while the rows are dressed, so it is
+  // read once and that same number is given until the work is done.
+  function steadyWidth(work) {
+    return function() {
+      var real = Object.getOwnPropertyDescriptor(global, 'innerWidth');
+      if (!real || !real.configurable || !real.get) return work.apply(this, arguments);
+      Object.defineProperty(global, 'innerWidth', {configurable: true, enumerable: real.enumerable, writable: true, value: global.innerWidth});
+      try { return work.apply(this, arguments); }
+      finally { Object.defineProperty(global, 'innerWidth', real); }
+    };
+  }
+  function steadyRows() {
+    var review = global.JSDesignReviewV261;
+    if (!review || review.nvSteady) return;
+    review.list = steadyWidth(review.list); review.nvSteady = true;
+  }
+
   global.JSNewVersionV1 = {markFloor: markFloor, banner: banner, arrangeRegions: arrangeRegions, positionDetail: positionDetail, isPhone: phone};
   build();
   watchScale();
+  steadyRows();
   // Nothing else calls this on a phone. The detail's own scripts load after this one.
-  (function whenLoaded() { watchSaleDetail(); if (!global.JSWideDetailV26 || !global.JSSaleWorkbenchV1 || !global.JSListingTradeV1) global.setTimeout(whenLoaded, 100); })();
+  (function whenLoaded() { watchSaleDetail(); steadyRows(); if (!global.JSWideDetailV26 || !global.JSSaleWorkbenchV1 || !global.JSListingTradeV1) global.setTimeout(whenLoaded, 100); })();
   // The server already refuses other accounts. On phones the account profile
   // loads late, so confirm once here in case that check had timed out.
   global.fetch('/api/session', {credentials: 'same-origin', cache: 'no-store'})
