@@ -65,13 +65,31 @@
   }
 
   // ---- The edit window of a sale ----
+  // What is changed often stands first. The fields stay where the app wrote them;
+  // only their order on the page is another.
+  var GROUPS = [['값', ['salePrice', 'totalDeposit', 'monthlyIncome']], ['연락처와 메모', ['landlordPhone', 'tenantPhone', 'memo']], ['건물', ['name', 'room', 'landAreaM2', 'grossAreaM2', 'exclusiveAreaM2', 'buildingAreaM2', 'buildingUse', 'state']], ['대출 · 수익', ['loanAmount', 'investmentAmount', 'monthlyNetIncome', 'statedMonthlyIncome', 'advertisedYield']]];
+  var LAND = [['값', ['salePrice']], ['연락처와 메모', ['landlordPhone', 'state', 'memo']], ['토지', ['name', 'landAreaM2', 'landUse', 'zoning', 'roadAccess', 'parcelShape']]];
+  var NAMES = {name: '건물 이름', room: '파는 층 · 호실', buildingUse: '건물 용도', totalDeposit: '보증금 합계', monthlyIncome: '한 달 월세 합계', landlordPhone: '소유자 전화', tenantPhone: '임차인 전화', memo: '메모', state: '상태', landAreaM2: '대지면적 (㎡)', grossAreaM2: '연면적 (㎡)', exclusiveAreaM2: '전용면적 (㎡)', buildingAreaM2: '건축면적 (㎡)',
+    loanAmount: '융자금', investmentAmount: '실투자금', monthlyNetIncome: '한 달 수익 · 이자 뺀 것', statedMonthlyIncome: '한 달 수익 · 기준 모름', advertisedYield: '광고에 적힌 연 수익률 (%)', salePrice: '매매가'};
   function saleEdit(dialog) {
-    var grid = dialog.querySelector('.sale-edit-grid-v1'); if (!grid || grid.querySelector('.nv-group')) return;
-    var land = !dialog.classList.contains('sale-edit-building-v186');
-    [['name', '기본'], ['landAreaM2', land ? '토지' : '면적'], ['totalDeposit', '임대'], ['loanAmount', '대출 · 수익'], [land ? 'landlordPhone' : 'buildingUse', land ? '연락처 · 상태' : '용도 · 연락처 · 상태']].forEach(function(one) {
-      var field = grid.querySelector('[data-sale-edit="' + one[0] + '"]'), label = field && field.closest('label'); if (label) label.before(head(one[1]));
+    var grid = dialog.querySelector('.sale-edit-grid-v1'), form = grid && grid.closest('form'); if (!grid || !form || grid.querySelector('.nv-group')) return;
+    var land = !dialog.classList.contains('sale-edit-building-v186'), place = 0, title = dialog.querySelector('header h2');
+    word(title, '매물 고치기'); dialog.setAttribute('aria-label', '매물 고치기');
+    (land ? LAND : GROUPS).forEach(function(group) {
+      var name = head(group[0]), first = true;
+      group[1].forEach(function(key) {
+        var field = grid.querySelector('[data-sale-edit="' + key + '"]'), label = field && field.closest('label'); if (!label) return;
+        if (first) { name.style.order = ++place; label.before(name); if (place === 1) name.setAttribute('data-nv-first', ''); first = false; }
+        if (key === 'memo') { var found = grid.querySelector('[data-memo-contacts-v224]'); if (found) found.style.order = ++place; }
+        label.style.order = ++place; word(label.querySelector('span'), land && key === 'name' ? '매물 이름' : land && key === 'landAreaM2' ? '토지면적 (㎡)' : NAMES[key]);
+        if (/^(name|salePrice)$/.test(key)) label.classList.add('nv-full'); if (/Phone$/.test(key) && !land) label.classList.add('nv-half');
+      });
     });
-    ['name', 'salePrice'].forEach(function(name) { grid.querySelector('[data-sale-edit="' + name + '"]').closest('label').classList.add('nv-full'); });
+    // From one 억 on the amount is told beside the number, below that its unit.
+    var units = function() { grid.querySelectorAll('[data-sale-money-preview]').forEach(function(told) {
+      var input = grid.querySelector('[data-sale-edit="' + told.dataset.saleMoneyPreview + '"]'), amount = Number(input.value.replace(/,/g, '')), box = told.parentElement; if (amount >= 0 && amount < 10000 && !input.validity.badInput) box.dataset.unit = '만원'; else delete box.dataset.unit;
+    }); };
+    form.addEventListener('input', units); units();
     // A size such as 603.966919 is shown short. The field keeps every digit, so
     // that looking at it changes nothing; pressing it shows all of them.
     grid.querySelectorAll('[data-sale-edit$="AreaM2"]').forEach(function(input) {

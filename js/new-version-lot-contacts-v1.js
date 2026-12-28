@@ -36,11 +36,13 @@
     note.setAttribute('role', 'status'); box.append(part('h3', '', '같은 지번에서 수집한 연락처'), note);
     if (description) description.after(box); else summary.append(box);
     function current() { return box.isConnected && owner() === account; }
+    box.dataset.state = 'wait';
     function load() {
-      note.textContent = '같은 지번 연락처를 확인하고 있습니다…';
+      note.textContent = '같은 지번 연락처를 확인하고 있습니다…'; box.dataset.state = 'wait';
       ask(id).then(function(result) {
         if (!current()) return;
         var contacts = result.contacts || [];
+        box.dataset.state = contacts.length ? 'some' : 'none';
         if (!contacts.length) { note.textContent = '공실박스에서 수집한 번호가 없습니다.'; return; }
         note.textContent = '이 매물이 아니라 같은 지번 다른 매물의 번호입니다. 건물 주인이 맞는지 통화로 확인하세요.';
         var list = part('ul'); contacts.slice(0, SHOWN).forEach(function(one) { list.append(row(one)); }); box.append(list);
@@ -51,7 +53,7 @@
         }
       }).catch(function() {
         if (!current()) return;
-        note.textContent = '같은 지번 연락처를 불러오지 못했습니다. ';
+        note.textContent = '같은 지번 연락처를 불러오지 못했습니다. '; box.dataset.state = 'failed';
         var again = part('button', '', '다시 불러오기'); again.type = 'button'; again.addEventListener('click', load); note.append(again);
       });
     }

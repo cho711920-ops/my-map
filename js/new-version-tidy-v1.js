@@ -1,7 +1,8 @@
 /* Easier reading in several places of /new: the facts inside a description, the
  * folders of saved listings, the window for a new listing, the choice of a
  * state, attachments, the start of a visit, the prices an advertisement had,
- * the sheet of a sale and the official price of a lot.
+ * the detail of a building on a phone, the sheet of a sale and the official
+ * price of a lot.
  * The words of the app stay in the page as they are, except on the
  * buttons for a new listing; the rest is shown differently by the css. */
 (function(global) {
@@ -254,6 +255,49 @@
     var watch = new MutationObserver(tell); watch.observe(ask, {childList: true}); watch.observe(said, {childList: true, characterData: true, subtree: true}); watch.observe(list, {childList: true}); tell();
   }
 
+  // ---- The detail of a building on a phone: facts in lines, all tools together ----
+  function fact(name, value) { var row = document.createElement('p'); row.className = 'nv-fact'; row.dataset.name = name; row.dataset.value = value; row.setAttribute('role', 'img'); row.setAttribute('aria-label', name + ' ' + value); return row; }
+  function brief(body, item) {
+    var drawer = body && body.closest('#unifiedDetailDrawerV8'); if (!drawer) return;
+    var areas = body.querySelector('.building-areas-v183'), more = body.querySelector('.building-more-v183'), summary = body.querySelector('.unified-detail-summary-v8'), on = !!(areas && more && summary && global.JSNewVersionV1 && global.JSNewVersionV1.isPhone());
+    drawer.toggleAttribute('data-nv-brief', on); if (!on) return;
+    word(areas.querySelector('h3'), '건물');
+    var floor = areas.querySelector('.building-floor-v183'), said = floor ? (floor.dataset.nvWord || floor.textContent).trim() : '', rest = areas;
+    if (said) { rest = fact('층수', said === '매매 대상 층·호실 미확인' ? '미확인' : said.replace(/ · 지하 미확인$/, '').replace(/^(?:원본 층 표기: |층수 )/, '')); floor.after(rest); }
+    // The zone stands with the size; what else the advertisement tells stays below.
+    var zones = [], left = 0;
+    more.querySelectorAll('.sale-fact-group-v2').forEach(function(group) {
+      var kept = 0;
+      group.querySelectorAll('dl > div').forEach(function(row) { if (/^(추가 )?용도지역$/.test(row.querySelector('dt').textContent)) { zones.push(row.querySelector('dd').textContent.trim()); row.style.setProperty('display', 'none', 'important'); } else if (row.style.display !== 'none') kept += 1; });
+      if (kept) left += kept; else group.style.setProperty('display', 'none', 'important');
+    });
+    if (zones.length) { var zone = fact('용도지역', zones.join(', ')); if (rest === areas) areas.append(zone); else rest.after(zone); }
+
+    var description = summary.querySelector('.wide-detail-description-v35'), lot = summary.querySelector('.nv-lot-contacts'), box = document.createElement('section'), head = document.createElement('div');
+    // What somebody of the office entered is no advertisement.
+    if (description && /^(네이버|당근|공실박스)/.test(String(item && item.source || ''))) word(description.querySelector('h3'), '광고에 적힌 설명');
+    box.className = 'nv-know'; box.setAttribute('aria-label', '더 알아보기'); head.className = 'nv-know-head'; head.dataset.word = '더 알아보기'; box.append(head);
+    var buy = body.querySelector('.building-calculator-entry-v199'), report = more.querySelector('[data-sale-action="report"]'), prices = more.querySelector('.sale-asking-history-v9'), links = body.querySelector('.building-parcel-links-v183'), from = body.querySelector('.unified-detail-source-address-v827');
+    if (buy) box.append(buy);
+    if (report) { word(report, '검토서 인쇄'); report.setAttribute('aria-label', '검토서 인쇄'); report.parentElement.classList.add('nv-know-sheet'); box.append(report.parentElement); }
+    if (prices) {
+      var ask = document.createElement('button'); ask.type = 'button'; ask.className = 'nv-know-prices'; ask.dataset.word = '매매가 기록'; ask.setAttribute('aria-label', '매매가 기록'); ask.setAttribute('aria-expanded', 'false'); prices.open = false;
+      prices.addEventListener('toggle', function() { ask.setAttribute('aria-expanded', String(prices.open)); });
+      ask.addEventListener('click', function() {
+        prices.open = !prices.open; if (!prices.open) return;
+        var load = prices.querySelector('[data-history-load]'); if (!prices.querySelector('[data-history-status]').textContent && !load.disabled) load.click(); prices.scrollIntoView({block: 'nearest'});
+      });
+      box.append(ask);
+    }
+    if (links) box.append(links); if (prices) box.append(prices);
+    if (left) { word(more.querySelector(':scope > summary'), '광고에 적힌 그 밖의 정보'); box.append(more); } else more.hidden = true;
+    if (from) { var count = from.querySelector('.wide-detail-original-count-v35'), ads = count && /(\d+)개/.exec(count.textContent); if (ads) word(count, '광고 ' + ads[1] + '개를 모은 매물'); box.append(from); }
+    if (lot) {
+      var none = document.createElement('p'), tell = function() { word(none, {wait: '같은 지번 연락처를 확인하고 있습니다', none: '이 지번에서 모은 연락처는 아직 없습니다'}[lot.dataset.state] || ''); }; none.className = 'nv-know-lot'; none.setAttribute('role', 'status'); box.append(none);
+      new MutationObserver(tell).observe(lot, {attributes: true, attributeFilter: ['data-state']}); tell(); lot.after(box);
+    } else if (description) description.after(box); else summary.prepend(box);
+  }
+
   // ---- The sheet of one sale, to read and to print ----
   function sheet(dialog) {
     var page = dialog.querySelector('.sale-single-report-v8'), head = page && page.querySelector(':scope > header'); if (!head) return;
@@ -369,5 +413,5 @@
   [quickAdd, finishing, chosen, moreMenu, dashboard].forEach(function(one) { (function start(tried) { if (!one() && tried < 150) global.setTimeout(function() { start(tried + 1); }, 100); })(0); });
 
   if (byId('aiVisitLauncherModal')) visiting(byId('aiVisitLauncherModal')); if (byId('listingAttachmentsDialogV181')) attachments(byId('listingAttachmentsDialogV181'));
-  global.JSTidyV1 = {lotPrice: lotPrice, prices: prices, table: table, plain: plain, pairs: pairs};
+  global.JSTidyV1 = {brief: brief, lotPrice: lotPrice, prices: prices, table: table, plain: plain, pairs: pairs};
 })(window);

@@ -977,3 +977,30 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 [data-nv-applying] dialog.sale-property-edit-v1 { opacity: 0; pointer-events: none; }
 [data-nv-applying] dialog.sale-property-edit-v1::backdrop { opacity: 0; }
 [data-nv-map-covered] #mapListingCountV825, [data-nv-map-covered="all"] #nvZoom { visibility: hidden; }
+/* ---------- Phone: a building in lines, everything to look up together ---------- */
+#unifiedDetailDrawerV8[data-nv-brief] {
+  .building-areas-v183 { padding: 8px 0 6px; > header { margin: 0; } h3[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 18px; } }
+    > dl { display: block; > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--nv-line); } dt { margin: 0; font-size: 15px; } dd { font-size: 17px; } .sale-unit-secondary-v9 { display: none; } }
+    > .building-floor-v183 { display: none; }
+  }
+  .nv-fact { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 9px 0; border-bottom: 1px solid var(--nv-line); &:last-child { border-bottom: 0; }
+    &::before { content: attr(data-name); flex: none; color: var(--nv-sub); font: 500 15px/1.4 var(--js-app-font); } &::after { content: attr(data-value); color: var(--nv-ink); font: 700 17px/1.4 var(--js-app-font); text-align: right; } }
+  .building-money-grid-v183 { padding-bottom: 8px; }
+  .wide-detail-description-v35 h3[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 16px; } }
+  .nv-lot-contacts:is([data-state="wait"], [data-state="none"]) { display: none; }
+}
+.nv-know { display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  > * { grid-column: 1 / -1; min-width: 0; margin: 0; }
+  > .nv-know-head::before { content: attr(data-word); color: var(--nv-ink); font: 800 18px/1.4 var(--js-app-font); }
+  > :is(.building-calculator-entry-v199, .nv-know-prices) { grid-column: auto; padding: 0; border: 0; }
+  > .nv-know-sheet, > .building-parcel-links-v183, > .building-parcel-links-v183 > div { display: contents; }
+  > .building-parcel-links-v183 > p { order: 3; grid-column: 1 / -1; margin: 0; font-size: 14px; }
+  > :is(.sale-asking-history-v9, .building-more-v183, .unified-detail-source-address-v827, .nv-know-lot) { order: 4; }
+  > .sale-asking-history-v9:not([open]), > .building-more-v183[hidden] { display: none; }
+  > .building-more-v183 { padding: 4px 0; border: 0; background: none; }
+  > .unified-detail-source-address-v827 { padding: 4px 0 0; border: 0; > strong { display: none; } .wide-detail-original-count-v35[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 14px; } } }
+  > .nv-know-lot { color: var(--nv-sub); font: 500 14px/1.5 var(--js-app-font); &::before { content: attr(data-word); } &[data-word=""] { display: none; } }
+}
+#unifiedDetailDrawerV8 .nv-know :is([data-sale-action="report"], .nv-know-prices, [data-building-parcel-v183]) { display: flex; align-items: center; justify-content: center; width: 100%; height: 48px; min-height: 48px; padding: 0 12px; border: 1.5px solid var(--nv-edge); border-radius: 24px; background: #fff; color: var(--nv-ink); font: 700 15px var(--js-app-font); cursor: pointer; }
+#unifiedDetailDrawerV8 .nv-know :is([data-sale-action="report"], .nv-know-prices)[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 15px; } }
+#unifiedDetailDrawerV8 .nv-know .nv-know-prices[aria-expanded="true"] { border-color: var(--nv-go); color: var(--nv-go); }

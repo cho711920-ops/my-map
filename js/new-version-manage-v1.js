@@ -12,7 +12,7 @@
   function given(value) { return value != null && String(value).trim() !== '' && Number.isFinite(Number(String(value).replace(/,/g, ''))); }
 
   // ---- What was changed ----
-  var records = new Map(), names = null;
+  var records = new Map(), listed = [], names = null;
   function money(value) {
     var amount = Number(String(value).replace(/,/g, ''));
     return amount >= 10000 && global.JSSaleWorkbenchV1 ? global.JSSaleWorkbenchV1.price(amount) : plain(amount) + '만원';
@@ -38,15 +38,35 @@
     function part(text) { var cut = text.slice(from, text.length - end).replace(/\s+/g, ' ').replace(/^[\s·/,]+|[\s·/,]+$/g, ''); return cut.length > 90 ? cut.slice(0, 88) + '…' : cut; }
     return [part(before), part(after)];
   }
+  // Today and yesterday are told only of a record whose whole date is known.
+  function dayOf(at, time) {
+    var record = listed[at], date = record && new Date(record.createdAt), shown = /^(\d+)\. (\d+)\./.exec(time);
+    if (!date || isNaN(date) || date.toLocaleString('ko-KR', {month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'}) !== time) return shown ? Number(shown[1]) + '월 ' + Number(shown[2]) + '일' : '날짜 모름';
+    var now = new Date(), days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(date.getFullYear(), date.getMonth(), date.getDate())) / 864e5);
+    return days === 0 ? '오늘' : days === 1 ? '어제' : (date.getFullYear() === now.getFullYear() ? '' : date.getFullYear() + '년 ') + (date.getMonth() + 1) + '월 ' + date.getDate() + '일';
+  }
+  function searching(panel) {
+    var form = panel.querySelector('.operations-history-search-v1'); if (!form || form.hasAttribute('data-nv-plain')) return; form.setAttribute('data-nv-plain', '');
+    var input = form.elements.search, only = form.elements.completedOnly, find = form.querySelector('[type=submit]'), asked = '';
+    input.placeholder = '주소나 건물 이름으로 찾기'; input.setAttribute('enterkeyhint', 'search'); find.setAttribute('aria-label', '찾기');
+    function mark() { only.closest('label').toggleAttribute('data-nv-on', only.checked); }
+    only.addEventListener('change', mark); form.addEventListener('reset', function() { global.setTimeout(mark, 0); }); form.addEventListener('submit', function() { asked = input.value.trim(); });
+    // Emptied by its own cross: everything again.
+    input.addEventListener('input', function() { if (!input.value && asked) form.requestSubmit(); }); mark();
+  }
   function history() {
-    var panel = byId('operationsHistoryPanel'); if (!panel) return;
-    panel.querySelectorAll('.operations-history-card-v1').forEach(function(card) {
+    var panel = byId('operationsHistoryPanel'), last = ''; if (!panel) return; searching(panel);
+    panel.querySelectorAll('.operations-history-card-v1').forEach(function(card, index) {
+      var day = dayOf(index, card.querySelector('time').textContent), above = card.previousElementSibling, title = above && above.classList.contains('nv-day') ? above : null;
+      if (day === last) { if (title) title.remove(); } else { if (!title) { title = document.createElement('div'); title.className = 'nv-day'; title.setAttribute('role', 'heading'); title.setAttribute('aria-level', '3'); card.before(title); } word(title, day); title.setAttribute('aria-label', day); last = day; }
+      var place = card.querySelector('header span'); word(place, place.textContent.replace(/^대전(?:광역시)? /, '')); card.toggleAttribute('data-nv-noplace', !place.textContent.trim());
       var time = card.querySelector('time'), at = /^(\d+)\. (\d+)\. (.+)$/.exec(time.textContent), kind = card.querySelector('.operations-history-meta-v1 b'), who = card.querySelector('.operations-history-meta-v1 span');
-      if (at) word(time, Number(at[1]) + '월 ' + Number(at[2]) + '일 ' + at[3].replace(/ 0(?=\d:)/, ' '));
+      if (at) word(time, at[3].replace(/ 0(?=\d:)/, ' '));
       // The lines below already say what an ordinary edit was.
-      kind.toggleAttribute('data-nv-plain', /수정$/.test(kind.textContent));
-      var mail = who.textContent.trim(); word(who, '고친 사람: ' + (/@/.test(mail) ? names && names.get(mail.toLowerCase()) || mail.split('@')[0] : '자동 처리'));
+      card.toggleAttribute('data-nv-plain', /수정$/.test(kind.textContent));
+      var mail = who.textContent.trim(); word(who, /@/.test(mail) ? names && names.get(mail.toLowerCase()) || mail.split('@')[0] : '자동 처리');
       var button = card.querySelector('footer button'), id = button && /restoreListingHistoryV1\((\d+)/.exec(button.getAttribute('onclick') || ''), record = id && records.get(Number(id[1]));
+      if (button) { word(button, /해제/.test(button.textContent) ? '완료 풀기' : '되돌리기'); button.setAttribute('aria-label', button.dataset.word); }
       card.querySelectorAll('li').forEach(function(line, at) {
         var label = line.querySelector('b'), before = line.querySelector('span'), after = line.querySelector('em'), name = label.textContent, change = record && record.changes && record.changes[at];
         word(label, name.replace(/\((만원|㎡|%)\)$/, ''));
@@ -86,7 +106,7 @@
         if (action === 'collectionStatus') { failed = told; over = false; } else if (told === failed) failed = '';
         quiet();
       });
-      return action !== 'listingHistory' || params && params.memoOnly ? asked : asked.then(function(data) { (data && data.items || []).forEach(function(one) { records.set(Number(one.id), one); }); return data; });
+      return action !== 'listingHistory' || params && params.memoOnly ? asked : asked.then(function(data) { var items = data && data.items || []; items.forEach(function(one) { records.set(Number(one.id), one); }); if (!(params && params.propertyId)) listed = (params && Number(params.cursor) ? listed : []).concat(items); return data; });
     }}));
     return true;
   }
@@ -130,19 +150,26 @@
   }
 
   // ---- Who may come in ----
+  // What the server lets each of them do (canEdit, canManageUsers).
+  var CAN = {admin: '매물을 고치고, 되돌리고, 사람을 추가할 수 있습니다', member: '매물을 고칠 수 있고, 사람은 추가할 수 없습니다', viewer: '보기만 하고 고칠 수 없습니다'};
   function users() {
     var panel = byId('operationsUsersPanel'), top = panel && panel.querySelector('.operations-admin-toolbar'); if (!top) return;
-    word(top.querySelector('strong'), '함께 쓰는 사람'); word(top.querySelector('span'), '여기 있는 사람만 JS부동산에 들어올 수 있습니다');
     panel.querySelectorAll('.operations-user-section-title-v1').forEach(function(one) {
       var own = one.classList.contains('operations-local-title-v1');
-      word(one.querySelector('strong'), own ? '로그인 아이디' : '새로 추가하기');
-      word(one.querySelector('span'), own ? 'Google 대신 아이디와 비밀번호로 들어올 때 씁니다. 찜과 임장 기록은 그대로입니다' : 'Google 이메일을 넣으면 그 계정으로 로그인합니다');
+      word(one.querySelector('strong'), own ? '로그인 아이디' : '새 사람 추가하기');
+      word(one.querySelector('span'), own ? 'Google 대신 아이디와 비밀번호로 들어올 때 씁니다. 찜과 임장 기록은 그대로입니다' : '구글 이메일을 넣으면 그 계정으로 로그인합니다');
+      if (own || one.querySelector('button')) return;
+      // The fields come when somebody is to be added.
+      var open = document.createElement('button'), form = one.nextElementSibling, role = form.elements.role, can = document.createElement('p'); open.type = 'button'; open.className = 'nv-user-add'; can.className = 'nv-user-can';
+      var show = function(on) { form.hidden = !on; one.toggleAttribute('data-nv-open', on); word(open, on ? '접기' : '추가하기'); open.setAttribute('aria-label', on ? '새 사람 추가 접기' : '새 사람 추가하기'); open.setAttribute('aria-expanded', String(on)); }, tell = function() { word(can, CAN[role.value] || ''); };
+      open.addEventListener('click', function() { show(form.hidden); if (!form.hidden) form.elements.email.focus(); }); role.addEventListener('change', tell); form.addEventListener('reset', function() { global.setTimeout(tell, 0); }); form.append(can); one.append(open); tell(); show(false);
     });
     panel.querySelectorAll('article').forEach(function(row) {
-      var on = row.querySelector('.operations-user-active-v1 input'), save = row.querySelector('button'), before = '';
+      var on = row.querySelector('.operations-user-active-v1 input'), save = row.querySelector('button'), role = row.querySelector('[data-user-role]'), fixed = row.querySelector('small'), before = '';
       function now() { return JSON.stringify([].map.call(row.querySelectorAll('input, select'), function(one) { return one.type === 'checkbox' ? one.checked : one.value; })); }
-      function tell() { word(row.querySelector('.operations-user-active-v1 span'), on.checked ? '사용 중' : '막아둠'); row.toggleAttribute('data-nv-changed', now() !== before); }
-      word(row.querySelector('small'), '고정된 계정'); word(save, '저장하기'); before = now(); tell();
+      function tell() { word(row.querySelector('.operations-user-active-v1 span'), on.checked ? '들어올 수 있음' : '막아 둠'); if (role) word(role.parentElement.querySelector('span'), CAN[role.value] || ''); row.toggleAttribute('data-nv-changed', now() !== before); }
+      var mine = !!role && role.dataset.userRole.trim().toLowerCase() === String(global.JSAuthenticatedAccountEmail || '').trim().toLowerCase();
+      word(fixed, mine ? '내 계정' : '고정된 계정'); row.toggleAttribute('data-nv-mine', mine && !!fixed && on.checked); word(save, '저장하기'); before = now(); tell();
       row.addEventListener('input', tell); row.addEventListener('change', tell);
     });
   }

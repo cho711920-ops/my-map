@@ -439,7 +439,12 @@ test('the edit window of a sale has headings, and a size shown short is not chan
   await page.locator('#list [onclick*="openPropertyEdit"]').first().click();
   const dialog = page.locator('dialog.sale-property-edit-v1'), size = dialog.locator('[data-sale-edit=grossAreaM2]'); await expect(size).toBeVisible();
   await expect(dialog.locator('[data-sale-close]')).toHaveCSS('font-size', '0px');
-  expect(await dialog.locator('.nv-group').evaluateAll(all => all.map(one => one.dataset.word))).toEqual(['기본', '면적', '임대', '대출 · 수익', '용도 · 연락처 · 상태']);
+  expect(await dialog.locator('.nv-group').evaluateAll(all => all.sort((a, b) => a.style.order - b.style.order).map(one => one.dataset.word))).toEqual(['값', '연락처와 메모', '건물', '대출 · 수익']);
+  // What is changed often comes first; a field says its own unit.
+  const spot = key => dialog.locator('[data-sale-edit=' + key + ']').evaluate(node => { const box = node.getBoundingClientRect(); return box.top * 1e4 + box.left; }), spots = []; for (const key of ['salePrice', 'totalDeposit', 'monthlyIncome', 'landlordPhone', 'tenantPhone', 'memo', 'name', 'landAreaM2', 'state', 'loanAmount']) spots.push(await spot(key));
+  expect(spots).toEqual([...spots].sort((a, b) => a - b)); expect(await dialog.locator('.sale-edit-grid-v1 > *').evaluateAll(all => all.filter(one => !one.style.order).length)).toBe(0);
+  const rent = dialog.locator('[data-sale-edit=monthlyIncome]').locator('..'); await expect(rent).toHaveAttribute('data-unit', '만원'); await dialog.locator('[data-sale-edit=monthlyIncome]').fill('12000'); await expect(rent).not.toHaveAttribute('data-unit'); await expect(rent.locator('small')).toHaveText('1억 2,000만원'); await dialog.locator('[data-sale-edit=monthlyIncome]').fill('');
+  await dialog.locator('[data-sale-edit-cancel]').click(); await page.locator('#list [onclick*="openPropertyEdit"]').first().click(); await expect(size).toBeVisible();
   await expect(dialog.locator('.sale-edit-notice-v1')).toBeHidden(); expect(await dialog.locator('[data-sale-money-preview][data-empty=true]:visible').count()).toBe(0);
   const whole = await size.inputValue(), shown = () => size.evaluate(node => [node.parentElement.dataset.word, getComputedStyle(node).color]);
   expect(whole).toMatch(/\.\d{3,}$/); expect(await shown()).toEqual([String(Math.round(whole * 100) / 100), 'rgba(0, 0, 0, 0)']);
@@ -508,12 +513,12 @@ test('the history says who changed what in plain words, and of a long memo only 
     put(0, 'admin@example.invalid', {field: 'status', before: 'active', after: '확인'}, {field: 'deposit', before: 8000, after: 12500}); put(1, 'someone.new@example.invalid', {field: 'operating_memo', before: memo, after: memo + ' 12월 퇴거 예정'});
     put(2, '', {field: 'operating_memo', before: memo, after: memo.replace('무권리 점포', '권리금 500')}, {field: 'sale_price', before: 65000, after: 124000}, {field: 'saleDetails.landAreaM2', before: 201.12345, after: null}); });
   const card = page.locator('.operations-history-card-v1'), line = (n, at) => card.nth(n).locator('li').nth(at);
-  await expect(card.nth(0).locator('.operations-history-meta-v1 span')).toHaveAttribute('data-word', '고친 사람: 실장');
+  await expect(card.nth(0).locator('.operations-history-meta-v1 span')).toHaveAttribute('data-word', '실장');
   expect(await told(line(0, 0).locator('b, span, em'))).toEqual(['상태', '계약가능', undefined]); expect(await told(line(0, 1).locator('b, span, em'))).toEqual(['보증금', '8,000만원', '1억 2,500만원']);
-  expect(await told(card.nth(1).locator('.operations-history-meta-v1 span'))).toEqual(['고친 사람: someone.new']); await expect(line(1, 0)).toHaveAttribute('data-nv-change', 'added'); expect(await told(line(1, 0).locator('em'))).toEqual(['12월 퇴거 예정']); await expect(line(1, 0).locator('span')).toBeHidden();
-  expect(await told(card.nth(2).locator('.operations-history-meta-v1 span'))).toEqual(['고친 사람: 자동 처리']); expect(await told(line(2, 0).locator('span, em'))).toEqual(['무권리 점포', '권리금 500']);
+  expect(await told(card.nth(1).locator('.operations-history-meta-v1 span'))).toEqual(['someone.new']); await expect(line(1, 0)).toHaveAttribute('data-nv-change', 'added'); expect(await told(line(1, 0).locator('em'))).toEqual(['12월 퇴거 예정']); await expect(line(1, 0).locator('span')).toBeHidden();
+  expect(await told(card.nth(2).locator('.operations-history-meta-v1 span'))).toEqual(['자동 처리']); expect(await told(line(2, 0).locator('span, em'))).toEqual(['무권리 점포', '권리금 500']);
   expect(await told(line(2, 1).locator('b, span, em'))).toEqual(['매매가', '6억 5,000만원', '12억 4,000만원']); expect(await told(line(2, 2).locator('b, span, em'))).toEqual(['대지·토지면적', '201.12㎡', undefined]);
-  expect(await told(card.nth(0).locator('time'))).toEqual([expect.stringMatching(/^\d+월 \d+일 (오전|오후) [1-9]\d?:\d\d$/)]);
+  expect(await told(card.nth(0).locator('time'))).toEqual([expect.stringMatching(/^(오전|오후) [1-9]\d?:\d\d$/)]);
   expect((await card.nth(0).locator('footer button').boundingBox()).height).toBeGreaterThanOrEqual(40); expect(errors).toEqual([]);
 });
 
@@ -535,7 +540,7 @@ test('of the people who may come in only a changed line can be saved', async ({p
   const sent = []; page.on('request', request => { if (request.method() === 'POST' && /saveAllowedUser|saveLocalAccount/.test(request.postData() || '')) sent.push(JSON.parse(request.postData())); });
   const errors = await manage(page, info, 'users', data => { if (data.action === 'userProfile') data.canManageLocalAccounts = true; });
   const row = page.locator('.operations-user-list-v1 article'), save = row.locator('button'); await expect(row).toHaveCount(4); await expect(row.locator('button:visible')).toHaveCount(0);
-  await row.nth(2).locator('input').click(); await expect(row.nth(2).locator('button')).toBeVisible(); await expect(save.locator('visible=true')).toHaveCount(1); expect(await told(row.nth(2).locator('.operations-user-active-v1 span'))).toEqual(['막아둠']);
+  await row.nth(2).locator('input').click(); await expect(row.nth(2).locator('button')).toBeVisible(); await expect(save.locator('visible=true')).toHaveCount(1); expect(await told(row.nth(2).locator('.operations-user-active-v1 span'))).toEqual(['막아 둠']);
   await row.nth(2).locator('input').click(); await expect(row.locator('button:visible')).toHaveCount(0);
   await row.nth(2).locator('select').selectOption('viewer'); await row.nth(2).locator('button').click(); await expect.poll(() => sent.length).toBe(1); expect(sent[0]).toMatchObject({action: 'saveAllowedUser', email: 'member@example.invalid', role: 'viewer', active: true});
   const local = page.locator('.operations-local-user-list-v1 article'); await expect(local.locator('button')).toBeHidden(); await local.locator('[data-local-name]').fill('새 이름'); await expect(local.locator('button')).toBeVisible(); expect(errors).toEqual([]);
@@ -820,4 +825,43 @@ test('a new sale has short names with the unit inside each field, and a lot is a
   // The unit stands in the field and not over what is typed.
   for (const id of ['qaSalePrice', 'qaMonthlyIncome', 'qaFee']) expect(await page.locator('#' + id).evaluate(one => { const field = one.parentElement.getBoundingClientRect(), input = one.getBoundingClientRect(); return [Math.abs(field.bottom - input.bottom) <= 1, parseFloat(getComputedStyle(one).paddingRight) >= 40, getComputedStyle(one.parentElement, '::after').content]; })).toEqual([true, true, '"만원"']);
   await page.locator('#qaSalePrice').fill('124000'); expect(await page.evaluate(() => quickTradeFieldV1('qaSalePrice'))).toBe('124000'); await mode.selectOption('land_sale'); expect((await told())[2]).toBe('토지면적/㎡'); await expect(box.locator(':scope > p')).toHaveAttribute('data-word', '모르는 칸은 비워 두세요.'); await inside(page); expect(errors).toEqual([]);
+});
+
+test('a building on a phone is told in lines, and all there is to look up stands together', async ({page}, info) => {
+  test.skip(!isPhone(info), 'a computer has room beside the detail');
+  const errors = await open(page, info); await toMarket(page, info, 'building_sale'); await showList(page, info); const ids = await cards(page).evaluateAll(all => all.slice(0, 2).map(one => one.dataset.propertyId)); await page.evaluate(one => JSUnifiedListingsV8.toggleCardDetail(one), ids[0]);
+  const drawer = page.locator('#unifiedDetailDrawerV8'), know = drawer.locator('.nv-know'), facts = drawer.locator('.nv-fact'); await expect(know).toBeVisible();
+  await expect(facts.first()).toHaveAttribute('aria-label', /^층수 (?!.*미확인$).+/); await expect(facts.last()).toHaveAttribute('aria-label', /^용도지역 .+지역/); await expect(drawer.locator('.building-floor-v183')).toBeHidden();
+  for (const name of ['매입검토', '검토서 인쇄', '매매가 기록', '밸류맵 ↗', '토지이음 ↗']) { const button = know.getByRole('button', {name, exact: true}); await expect(button).toHaveCount(1); expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44); }
+  // No empty part for phones that nobody collected, only the closing line says so.
+  await expect(know.locator('.nv-know-lot')).toHaveAttribute('data-word', '이 지번에서 모은 연락처는 아직 없습니다'); await expect(drawer.locator('.nv-lot-contacts')).toBeHidden();
+  const prices = know.getByRole('button', {name: '매매가 기록', exact: true}), told1 = know.locator('.sale-asking-history-v9'); await expect(told1).toBeHidden(); await prices.click(); await expect(told1.locator('[data-history-status]')).toHaveAttribute('data-word', /^모아 둔 기록/); await expect(prices).toHaveAttribute('aria-expanded', 'true'); await page.screenshot({path: info.outputPath('know.png')}); await prices.click(); await expect(told1).toBeHidden();
+  await know.getByRole('button', {name: '검토서 인쇄', exact: true}).click(); await expect(page.locator('#saleWorkbenchDialogV1').getByRole('button', {name: '인쇄하기'})).toBeVisible(); await page.locator('#saleWorkbenchDialogV1 [data-sale-close]').click();
+  // Every listing gets it once, and a unit pressed there changes the numbers.
+  await page.evaluate(one => JSUnifiedListingsV8.toggleCardDetail(one), ids[1]); await expect(know).toHaveCount(1); await expect(facts).toHaveCount(2); await drawer.locator('.building-areas-v183').getByRole('button', {name: '㎡'}).click(); await expect(drawer.locator('.building-areas-v183 dd').first()).toContainText('㎡'); await inside(page); expect(errors).toEqual([]);
+});
+
+test('the register says whose it is and when it was received, and a phone goes straight to its parts', async ({page}, info) => {
+  const errors = await open(page, info); await showList(page, info); await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), await idOf(cards(page).first())); await page.locator('#unifiedDetailDrawerV8').getByRole('button', {name: '대장', exact: true}).click();
+  const modal = page.locator('#buildingRegisterModalV640'), body = modal.locator('.building-register-body'), jump = modal.locator('.reg-jump'), ways = jump.locator('button'), again = modal.locator('#buildingRegisterRefreshV640'); await expect(again).toBeEnabled(); await expect(again).toHaveAttribute('aria-label', '새로 받기'); await expect(modal.locator('.reg-told')).toHaveAttribute('data-word', /^(\d{4}년 )?\d+월 \d+일에 받은 자료$/);
+  if (!isPhone(info)) { await expect(jump).toBeHidden(); return; }
+  await expect(modal.locator('.reg-place')).toHaveAttribute('data-word', /동 \d/); await expect(modal.locator('.building-register-close')).toBeHidden(); expect(await told(ways)).toEqual(['기본 정보', '층별 현황', '주차 · 변동']); await expect(ways.nth(0)).toHaveAttribute('aria-current', 'true');
+  for (const [at, table] of [[1, '.reg-main table'], [2, '.reg-pair:not(.reg-main)']]) { await ways.nth(at).click(); await expect(ways.nth(at)).toHaveAttribute('aria-current', 'true'); await expect(jump.locator('[aria-current]')).toHaveCount(1); await expect(body.locator(table).first()).toBeInViewport(); }
+  const cell = body.locator('.reg-main td[data-short]').first(); await expect(cell).toHaveText('철근콘크리트구조'); await expect(cell).toHaveAttribute('data-short', '철근콘크리트'); await expect(body.locator('.reg-main tbody td').first()).toHaveCSS('font-size', '15px');
+  await ways.nth(0).click(); expect(await body.evaluate(node => node.scrollTop)).toBe(0); await inside(page); expect(errors).toEqual([]);
+});
+
+test('the history is a list by day, and one field finds a place in it', async ({page}, info) => {
+  const now = new Date(), days = [0, 0, 1, 5]; const errors = await manage(page, info, 'history', data => { if (data.action !== 'listingHistory') return; data.items = data.items.slice(0, 4); data.items.forEach((one, at) => { one.createdAt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days[at], 0, 1).toISOString(); one.address = '대전 서구 괴정동 1-' + at; }); });
+  const panel = page.locator('#operationsHistoryPanel'), day = panel.locator('.nv-day'), old = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 5), card = panel.locator('.operations-history-card-v1'); await expect(card).toHaveCount(4);
+  expect(await told(day)).toEqual(['오늘', '어제', expect.stringMatching(new RegExp('^(\\d{4}년 )?' + (old.getMonth() + 1) + '월 ' + old.getDate() + '일$'))]); await expect(card.first().locator('header span')).toHaveAttribute('data-word', /^서구 괴정동 1-0/);
+  const asked = []; page.on('request', one => { const url = new URL(one.url()); if (url.searchParams.get('action') === 'listingHistory') asked.push(url.searchParams); }); const field = panel.getByPlaceholder('주소나 건물 이름으로 찾기'), only = panel.getByText('계약완료만');
+  await field.fill('괴정동'); await field.press('Enter'); await expect.poll(() => asked.length).toBe(1); expect(asked[0].toString()).toContain(encodeURIComponent('괴정동')); await expect(day).toHaveCount(3); await field.fill(''); await expect.poll(() => asked.length).toBe(2);
+  await expect(card).toHaveCount(4); await only.click(); await expect.poll(() => asked.length).toBe(3); await expect(panel.locator('label[data-nv-on]')).toHaveCount(1); await expect(day).toHaveCount(3); await inside(page); expect(errors).toEqual([]);
+});
+
+test('people come first, each with what they may do, and the form for a new one opens when asked', async ({page}, info) => {
+  const errors = await manage(page, info, 'users', () => {}), panel = page.locator('#operationsUsersPanel'), row = panel.locator('.operations-user-list-v1 article'), form = panel.locator('.operations-user-form-v1:not(.operations-local-user-form-v1)'), add = panel.locator('.nv-user-add'), can = at => row.nth(at).locator('[data-user-role]').locator('..').locator('span'); await expect(row).toHaveCount(4);
+  await expect(can(1)).toHaveAttribute('data-word', '매물을 고치고, 되돌리고, 사람을 추가할 수 있습니다'); await expect(can(2)).toHaveAttribute('data-word', '매물을 고칠 수 있고, 사람은 추가할 수 없습니다'); await row.nth(2).locator('select').selectOption('viewer'); await expect(can(2)).toHaveAttribute('data-word', '보기만 하고 고칠 수 없습니다');
+  await expect(form).toBeHidden(); expect((await row.last().boundingBox()).y).toBeLessThan((await add.boundingBox()).y); await add.click(); await expect(form.locator('[name=email]')).toBeFocused(); await expect(add).toHaveAttribute('aria-expanded', 'true'); await inside(page); await add.click(); await expect(form).toBeHidden(); expect(errors).toEqual([]);
 });

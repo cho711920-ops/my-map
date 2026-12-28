@@ -332,6 +332,9 @@
       box.dataset.when = memoDay(box, block.edit); range.insertNode(box);
     });
     if (divided) tidy.table(content);
+    // Nothing but my own lines: then it is not the text of an advertisement.
+    var part = content.closest('.wide-detail-description-v35'), title = part && part.querySelector('h3[data-word]'), other = title && content.cloneNode(true);
+    if (other) { other.querySelectorAll('.nv-my-memo, details').forEach(function(one) { one.remove(); }); if (!other.textContent.trim()) delete title.dataset.word; }
   }
 
   // The tenant's number is deleted, or brought back, from its own field. The
@@ -664,7 +667,7 @@
     [['JSListingTradeV1', 'saleOverviewHtml', 0], ['JSListingTradeV1', 'saleDetailsHtml', 0], ['JSSaleWorkbenchV1', 'detailTools', 0], ['JSWideDetailV26', 'mount', 1]].forEach(function(one) {
       var owner = global[one[0]], original = owner && owner[one[1]];
       if (!original || original.nvManaged) return;
-      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail, detailMemo, lotContacts, addressOnce, photoAndFacts, shortWords, originalsShort, function(body) { if (global.JSTidyV1) global.JSTidyV1.prices(body); }].forEach(function(step) { step(args[0], args[1]); }); if (one[1] === 'mount' && phone() && global.JSPurchaseReviewV1) global.JSPurchaseReviewV1.watch(byId('unifiedDetailDrawerV8')); return result; };
+      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail, detailMemo, lotContacts, addressOnce, photoAndFacts, shortWords, originalsShort, function(body, item) { if (global.JSTidyV1) { global.JSTidyV1.prices(body); global.JSTidyV1.brief(body, item); } }].forEach(function(step) { step(args[0], args[1]); }); if (one[1] === 'mount' && phone() && global.JSPurchaseReviewV1) global.JSPurchaseReviewV1.watch(byId('unifiedDetailDrawerV8')); return result; };
       owner[one[1]].nvManaged = true;
     });
   }

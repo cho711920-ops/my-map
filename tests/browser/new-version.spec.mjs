@@ -783,10 +783,10 @@ test('the lookups and the purchase review of a building come after its descripti
   await showList(page, info);
   await page.evaluate(id => JSUnifiedListingsV8.toggleCardDetail(id), await idOf(cards(page).first()));
   const drawer = page.locator('.unified-detail-drawer-v8');
-  await expect(drawer.locator('.building-parcel-links-v183')).toBeVisible();
+  await expect(drawer.locator('[data-building-parcel-v183]').first()).toBeVisible();
   // On a computer the review opens beside the detail by itself; a phone has no room for that and keeps the button.
   await expect(drawer.locator('.building-calculator-entry-v199')).toBeVisible({visible: isPhone(info)});
-  const tops = await drawer.evaluate((node, phone) => ['.building-areas-v183', '.wide-detail-description-v35', '.building-parcel-links-v183', ...phone ? ['.building-calculator-entry-v199'] : [], '.building-more-v183'].map(name => { const part = node.querySelectorAll(name); return part.length === 1 ? part[0].getBoundingClientRect().top : -1; }), isPhone(info));
+  const tops = await drawer.evaluate((node, phone) => ['.building-areas-v183', '.wide-detail-description-v35', ...phone ? ['.building-calculator-entry-v199', '.nv-know [data-building-parcel-v183=eum]', '.nv-know .unified-detail-source-address-v827'] : ['.building-parcel-links-v183', '.building-more-v183']].map(name => { const part = node.querySelectorAll(name); return part.length === 1 ? part[0].getBoundingClientRect().top : -1; }), isPhone(info));
   expect(tops).not.toContain(-1);
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
   await expect(drawer.locator('[data-building-parcel-v183]')).toHaveCount(2);
@@ -794,8 +794,8 @@ test('the lookups and the purchase review of a building come after its descripti
   await expect(drawer.locator('.attachment-entry-v181')).toHaveCount(1);
   await expect(drawer.locator('.unified-detail-utility-actions-v8 > .attachment-entry-v181')).toBeVisible();
   // What the top already says is not said again, and comparing is gone.
-  await drawer.locator('.building-more-v183 > summary').click();
-  await expect(drawer.getByRole('button', {name: '검토서 만들어 인쇄하기'})).toBeVisible();
+  if (!isPhone(info)) await drawer.locator('.building-more-v183 > summary').click();
+  await expect(drawer.getByRole('button', {name: isPhone(info) ? '검토서 인쇄' : '검토서 만들어 인쇄하기'})).toBeVisible();
   await expect(drawer.getByRole('button', {name: '선택 매물 비교'})).toHaveCount(0);
   const facts = await drawer.locator('.building-more-v183 .listing-sale-details-v1 dl > div > dt').evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => node.textContent.trim()));
   for (const said of ['대지면적', '연면적', '기존 보증금 합계', '기존 월 임대수입', '단순 연 수익률']) expect(facts).not.toContain(said);
@@ -870,6 +870,8 @@ test('a sale shows the phones collected for its lot as a reference, a lease and 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && !JSON.stringify({...localStorage, ...sessionStorage}).includes('1111-2222'))).toBe(true);
   }
   expect(asked.length).toBe(2); expect(server.writes).toEqual([]);
+  // On a phone the numbers stand in the open, and nothing below says that there are none.
+  if (isPhone(info)) { await market('building_sale'); await show(open1('building')[1].propertyId); await expect(box.locator('li').first()).toBeVisible(); await expect(drawer.locator('.nv-know-lot')).toBeHidden(); await market('land_sale'); }
 
   // Nothing collected and a failure are told apart; a failure can be tried again.
   await control(request, 'lot=' + encodeURIComponent('{"fail":true}')); await show(open1('land')[1].propertyId);

@@ -17,9 +17,11 @@
   function line() { return '<div class="reg-line">' + Array.prototype.join.call(arguments, '') + '</div>'; }
   function table(name, heads, rows, empty) {
     return '<table><caption>' + name + '</caption><thead><tr>' + heads.map(function(head) { return '<th scope="col">' + head + '</th>'; }).join('') + '</tr></thead><tbody>' +
-      (rows.length ? rows.map(function(row) { return '<tr>' + row.map(function(value, at) { return '<td' + (typeof value === 'number' ? ' class="reg-number"' : '') + ' data-label="' + esc(heads[at]) + '">' + (typeof value === 'number' ? amount(value) : esc(value)) + '</td>'; }).join('') + '</tr>'; }).join('')
+      (rows.length ? rows.map(function(row) { return '<tr>' + row.map(function(value, at) { return '<td' + (typeof value === 'number' ? ' class="reg-number"' : '') + ' data-label="' + esc(heads[at]) + '"' + short(heads[at], value) + '>' + (typeof value === 'number' ? amount(value) : esc(value)) + '</td>'; }).join('') + '</tr>'; }).join('')
         : '<tr><td class="reg-empty" colspan="' + heads.length + '">' + empty + '</td></tr>') + '</tbody></table>';
   }
+  // "철근콘크리트구조" fits one line of a phone without its last word.
+  function short(head, value) { var brief = head === '구조' ? String(value).replace(/(?:구조|조)$/, '') : ''; return brief.length > 1 && brief !== value ? ' data-short="' + esc(brief) + '"' + (brief.length < 7 ? ' data-fit' : '') : ''; }
   function lot(address) {
     var found = /^(.*(?:동|리|가|읍|면))\s+(산\s*)?(\d+(?:-\d+)?)\s*(?:번지)?\s*$/.exec(String(address || '').trim());
     return found ? {place: found[1], lot: (found[2] ? '산 ' : '') + found[3]} : {place: address || '-', lot: '-'};
@@ -67,7 +69,7 @@
   function waiting(ctx, key, none) {
     if (ctx.loading) return '불러오고 있습니다…';
     var errors = ctx.data.endpointErrors || [];
-    if (errors.length ? errors.some(function(one) { return one.endpoint === key; }) : ctx.data.partial) return '불러오지 못했습니다. 아래 최신조회를 눌러 주세요.';
+    if (errors.length ? errors.some(function(one) { return one.endpoint === key; }) : ctx.data.partial) return '불러오지 못했습니다. 아래 새로 받기를 눌러 주세요.';
     return none;
   }
   function titlePage(ctx) {
@@ -110,6 +112,41 @@
     return room ? (ctx.data.units || []).map(function(row, index) { return {row: row, index: index}; }).filter(function(entry) { return ctx.roomKey(/^\d+$/.test(entry.row.roomName) ? entry.row.roomName + '호' : entry.row.roomName) === room; }) : [];
   }
 
+  // ---- The frame: whose register it is, ways into it, and when it was received ----
+  var parts = [];
+  function word(node, text) { if (node && node.dataset.word !== text) node.dataset.word = text; }
+  function frame(modal) {
+    var body = modal.querySelector('.building-register-body'), title = modal.querySelector('.building-register-header h2'), again = modal.querySelector('.building-register-refresh'); if (!body || !title || !again || modal.querySelector('.reg-jump')) return;
+    var place = document.createElement('p'), jump = document.createElement('div'), told = document.createElement('p');
+    place.className = 'reg-place'; title.after(place); told.className = 'reg-told'; again.before(told);
+    jump.className = 'reg-jump'; jump.hidden = true; jump.setAttribute('role', 'group'); jump.setAttribute('aria-label', '대장에서 바로 가기'); body.before(jump);
+    function named() { var text = again.textContent === '최신조회' ? '새로 받기' : '받는 중'; word(again, text); again.setAttribute('aria-label', text); }
+    new MutationObserver(named).observe(again, {childList: true}); named();
+    // While another building is being looked up nothing of the last one stays.
+    new MutationObserver(function() { if (body.querySelector('.reg-source')) return; parts = []; jump.hidden = true; word(place, ''); word(told, ''); }).observe(body, {childList: true});
+    body.addEventListener('scroll', function() { where(body); }, {passive: true});
+  }
+  function top(body, node) { return node.getBoundingClientRect().top - body.getBoundingClientRect().top; }
+  function where(body) {
+    if (!parts.length) return; var now = 0; parts.forEach(function(one, at) { if (one[1].isConnected && top(body, one[1]) <= 60) now = at; });
+    if (body.scrollTop > 0 && body.scrollTop + body.clientHeight >= body.scrollHeight - 2) now = parts.length - 1;
+    body.parentElement.querySelectorAll('.reg-jump button').forEach(function(one, at) { if (at === now) one.setAttribute('aria-current', 'true'); else one.removeAttribute('aria-current'); });
+  }
+  function ways(body, ctx, show) {
+    var modal = body.closest('.building-register-modal'), jump = modal && modal.querySelector('.reg-jump'); if (!jump) return;
+    var sheet = body.querySelector('.reg-sheet'), first = sheet && sheet.querySelector('table'), last = sheet && (sheet.querySelector('.reg-pair:not(.reg-main)') || sheet.querySelector(':scope > table:last-of-type'));
+    parts = first && last ? [['기본 정보', sheet], [{recap: '동별 현황', unit: '전유 · 공용'}[show] || '층별 현황', first], [show === 'unit' ? '변동사항' : '주차 · 변동', last]] : [];
+    jump.hidden = !parts.length;
+    while (jump.children.length < parts.length) { (function(at) {
+      var button = document.createElement('button'); button.type = 'button'; button.addEventListener('click', function() { if (parts[at]) { body.scrollTop = at ? body.scrollTop + top(body, parts[at][1]) - 8 : 0; where(body); } }); jump.append(button);
+    })(jump.children.length); }
+    parts.forEach(function(one, at) { word(jump.children[at], one[0]); jump.children[at].setAttribute('aria-label', one[0]); });
+    where(body);
+    word(modal.querySelector('.reg-place'), String(ctx.building && ctx.building.lotAddress || ctx.parcel && ctx.parcel.lotAddress || ctx.item && ctx.item.address || ''));
+    var day = /(\d{4})\. ?(\d+)\. ?(\d+)\./.exec(ctx.data.queriedAt || '');
+    word(modal.querySelector('.reg-told'), day ? (Number(day[1]) === new Date().getFullYear() ? '' : day[1] + '년 ') + Number(day[2]) + '월 ' + Number(day[3]) + '일에 받은 자료' : '');
+  }
+
   function draw(body, ctx) {
     var recap = (ctx.data.recaps || [])[0], units = ctx.data.units || [], found = listed(ctx);
     ctx.recap = recap;
@@ -131,6 +168,7 @@
       (show === 'rooms' ? rooms(ctx) : show === 'unit' ? '<details class="reg-other"><summary>다른 호실 보기</summary>' + rooms(ctx) + '</details>' : '') +
       (page ? '<article class="reg-sheet" data-reg-page="' + show + '">' + page + '</article>' : '') +
       '<p class="reg-source"><b>미제공</b>은 국토교통부 공개 자료에 없는 칸입니다. “없음”이라는 뜻이 아니니, 위반건축물 표시·소유자·변동사항은 계약 전에 발급본으로 확인해 주세요.<br>' + esc(ctx.data.source || '국토교통부 건축물대장정보') + ' · 조회 ' + esc(ctx.data.queriedAt || '-') + '</p>';
+    ways(body, ctx, show);
     body.querySelectorAll('[data-reg-view]').forEach(function(button) { button.addEventListener('click', function() { view = button.dataset.regView; ctx.redraw(); body.scrollTop = 0; body.querySelector('[data-reg-view][aria-pressed="true"]').focus({preventScroll: true}); }); });
     body.querySelectorAll('[data-reg-unit]').forEach(function(button) { button.addEventListener('click', function() { view = 'unit'; ctx.choose(Number(button.dataset.regUnit)); body.scrollTop = 0; }); });
     var pick = body.querySelector('[data-reg-building]');
@@ -142,5 +180,7 @@
     if (event.key !== 'Escape' || !modal || !modal.classList.contains('open')) return;
     event.preventDefault(); event.stopImmediatePropagation(); global.closeBuildingRegisterV640();
   }, true);
+  new MutationObserver(function(seen) { seen.forEach(function(one) { one.addedNodes.forEach(function(node) { if (node.id === 'buildingRegisterModalV640') frame(node); }); }); }).observe(document.body, {childList: true});
+  if (document.getElementById('buildingRegisterModalV640')) frame(document.getElementById('buildingRegisterModalV640'));
   global.JSBuildingRegisterFormV1 = {draw: draw};
 })(window);
