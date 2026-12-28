@@ -767,14 +767,18 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   .land-price-history-v39 header p, .land-history-legend-v39 { display: none; }
   .land-history-status-v39, .land-history-note-v39, .land-history-source-v39 { color: var(--nv-sub); font-size: 13px; }
   .land-price-history-v39[data-ready] :is(.land-history-status-v39, [data-history-retry]) { display: none; }
-  .land-price-history-v39 button { min-height: 34px; padding: 0 13px; border: 1.5px solid var(--nv-edge); border-radius: 17px; background: #fff; color: var(--nv-ink); font: 600 13px var(--js-app-font); }
+  .land-price-history-v39 button { min-height: 40px; padding: 0 14px; border: 1.5px solid var(--nv-edge); border-radius: 20px; background: #fff; color: var(--nv-ink); font: 600 15px var(--js-app-font); }
   .land-price-history-v39 button[aria-pressed="true"] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
   .land-history-summary-v39 { grid-template-columns: 1.7fr 1fr 1fr; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--nv-pale); }
   .land-history-summary-v39 span { color: var(--nv-sub); font-size: 13px; }
   .land-history-summary-v39 strong { margin-top: 2px; color: var(--nv-ink); font-size: 16px; }
+  [data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 15px; } }
+  .land-price-history-v39 h4[data-word] { font-size: 0; &::after { font-size: 18px; } }
+  .nv-lot-says { padding: 14px 16px; border-radius: 12px; background: var(--nv-paper); p { margin: 0; color: var(--nv-ink); line-height: 1.55; } .nv-lot-when::after { color: var(--nv-sub); } .nv-lot-now::after { font-size: 24px; font-weight: 800; line-height: 1.4; } span, b { white-space: pre-wrap; } b[data-way="up"] { color: var(--nv-go); } b[data-way="down"] { color: #b3261e; } }
+  .nv-lot-says + .land-history-summary-v39 { display: none; }
   .land-history-plot-v39 { margin-top: 28px; }
-  .land-history-axis-v39 { top: -18px; color: var(--nv-sub); font-size: 13px; }
-  .land-history-plot-v39 text { fill: var(--nv-sub); font-size: 13px; }
+  .land-history-axis-v39 { top: -20px; color: var(--nv-sub); font-size: 14px; }
+  .land-history-plot-v39 text { fill: var(--nv-sub); font-size: 15px; }
   .land-history-plot-v39 .history-grid { stroke: var(--nv-line); }
   .land-history-plot-v39 .history-line { stroke: var(--nv-go); stroke-width: 3; }
   .land-history-plot-v39 circle { stroke: var(--nv-go); }
@@ -782,7 +786,11 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   .land-history-tip-v39 { display: none; }
   .land-history-selection-v39 { margin: 4px 0 8px; color: var(--nv-ink); font-size: 13px; }
   .land-history-table-v39 { border-color: var(--nv-line); font-size: 14px; }
-  .land-history-table-v39 summary { padding: 4px 0; color: var(--nv-ink); font-weight: 600; }
+  .land-history-selection-v39[data-word] { font-size: 0; &::after { color: var(--nv-ink); } }
+  .land-history-table-v39 summary { padding: 4px 0; color: var(--nv-go); font-weight: 700; list-style: none; &::-webkit-details-marker { display: none; } }
+  /* The limits of the numbers, beside the numbers of every year. */
+  .land-history-note-v39 { display: none; } .land-history-table-v39[open] ~ .land-history-note-v39 { display: block; font-size: 14px; }
+  .land-history-source-v39[data-word] { font-size: 0; &::after { color: var(--nv-sub); font-size: 14px; } }
   .land-history-table-v39 :is(th, td) { border-color: var(--nv-line); font-size: 13px; }
 }
 

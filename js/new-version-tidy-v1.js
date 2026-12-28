@@ -1,6 +1,7 @@
 /* Easier reading in several places of /new: the facts inside a description, the
  * folders of saved listings, the window for a new listing, the choice of a
- * state, attachments, the start of a visit and the prices an advertisement had.
+ * state, attachments, the start of a visit, the prices an advertisement had,
+ * the sheet of a sale and the official price of a lot.
  * The words of the app stay in the page as they are, except on the
  * buttons for a new listing; the rest is shown differently by the css. */
 (function(global) {
@@ -188,13 +189,26 @@
     var now = state && dialog.getAttribute('aria-label') === '매물 상태 변경' && dialog.querySelector('[data-state-v283="' + state + '"]'); state = '';
     if (now) now.setAttribute('aria-current', 'true');
     if (dialog.getAttribute('aria-label') === '선택 매물 일괄 처리') several(dialog);
+    if (dialog.querySelector('.lease-state-choices-v283')) holding(dialog);
+  }
+  // Why it is put on hold: the reasons, and the line somebody writes.
+  function holding(dialog) {
+    var title = dialog.querySelector('h2'), choices = dialog.querySelector('.lease-state-choices-v283');
+    var tell = function() {
+      var on = title.textContent === '보류 사유 선택'; dialog.toggleAttribute('data-nv-hold', on); if (!on) return; word(title, '왜 미뤄 두나요?');
+      var other = choices.querySelector('[data-hold-reason="other"]'), form = choices.querySelector('.hold-note-editor-v333'); if (other) { word(other, '직접 적기'); other.setAttribute('aria-label', '직접 적기'); }
+      if (!form || form.hasAttribute('data-nv-plain')) return; form.setAttribute('data-nv-plain', '');
+      form.querySelector('textarea').placeholder = '예: 다음 주에 집주인과 통화하기로 함'; form.querySelector('.hold-note-message-v333').dataset.none = '안 적고 저장해도 됩니다';
+      [['button[type="button"]', '뒤로'], ['button[type="submit"]', '보류로 저장']].forEach(function(one) { var button = form.querySelector(one[0]); word(button, one[1]); button.setAttribute('aria-label', one[1]); });
+    };
+    new MutationObserver(tell).observe(choices, {childList: true}); tell();
   }
   function word(node, text) { if (!node) return; if (text == null) delete node.dataset.word; else if (node.dataset.word !== text) node.dataset.word = text; }
   // The state of several listings at once.
   function several(dialog) {
     var title = dialog.querySelector('h2'), under = dialog.querySelector(':scope > p, header p'), count = /처리 대상 ([\d,]+)개/.exec(under ? under.textContent : ''); if (!title || !count) return;
     dialog.setAttribute('data-nv-several', ''); word(under, '고른 매물이 한 번에 바뀝니다');
-    var tell = function() { word(title, title.textContent === '선택 매물 일괄 처리' ? count[1] + '개 상태 바꾸기' : null); }; new MutationObserver(tell).observe(title, {childList: true, characterData: true, subtree: true}); tell();
+    var tell = function() { word(title, title.textContent === '선택 매물 일괄 처리' ? count[1] + '개 상태 바꾸기' : title.textContent === '보류 사유 선택' ? '왜 미뤄 두나요?' : null); }; new MutationObserver(tell).observe(title, {childList: true, characterData: true, subtree: true}); tell();
     [['확인', '직접 보고 온 매물'], ['보류', '잠시 미뤄 두는 매물']].forEach(function(one) { var button = dialog.querySelector('[data-state-v283="' + one[0] + '"]'); if (button) button.dataset.more = one[1]; });
   }
 
@@ -238,6 +252,43 @@
       list.querySelectorAll('small').forEach(function(one) { word(one, CHANGES[one.textContent] || null); });
     };
     var watch = new MutationObserver(tell); watch.observe(ask, {childList: true}); watch.observe(said, {childList: true, characterData: true, subtree: true}); watch.observe(list, {childList: true}); tell();
+  }
+
+  // ---- The sheet of one sale, to read and to print ----
+  function sheet(dialog) {
+    var page = dialog.querySelector('.sale-single-report-v8'), head = page && page.querySelector(':scope > header'); if (!head) return;
+    word(dialog.querySelector('header h2'), '검토서');
+    var print = dialog.querySelector('[data-report-print]'), note = dialog.querySelector('[data-report-include-note]').parentElement, said = dialog.querySelector('[data-report-status]'), name = head.querySelector('h3'), place = head.querySelector('p');
+    word(print, '인쇄하기'); print.setAttribute('aria-label', '인쇄하기'); note.dataset.word = '내가 적어 둔 메모도 넣기'; name.toggleAttribute('data-nv-same', !place.textContent.trim() || name.textContent.trim() === place.textContent.trim());
+    page.querySelectorAll('h4').forEach(function(one) { word(one, {'원본 광고 조건': '광고에 적힌 내용', '조회한 공적자료': '대장에서 찾은 내용', '표기 확인사항': '광고와 대장이 다른 것', '내 검토 메모': '내 메모'}[one.textContent] || null); });
+    page.querySelectorAll('dt').forEach(function(one) { var text = one.textContent.replace(/^광고 /, '').replace(/ \(광고\)$/, ''); if (text !== one.textContent) word(one, text); });
+    page.querySelectorAll(':scope > p').forEach(function(one) { if (one.textContent === '이 상세창에서 조회한 공적자료가 없습니다.') { word(one, '아직 조회한 대장이 없습니다. 상세 화면에서 대장을 조회한 뒤 다시 열면 여기에 들어갑니다.'); one.setAttribute('data-nv-none', ''); one.previousElementSibling.setAttribute('data-nv-none', ''); } });
+    // What the window is made of needs no line; what happens to the memo does.
+    var tell = function() { word(said, said.textContent === '현재 선택한 원본과 이 상세창에서 조회한 자료만 사용합니다.' ? '' : null); }; new MutationObserver(tell).observe(said, {childList: true, characterData: true, subtree: true}); tell();
+  }
+
+  // ---- The official price of a lot: how much it is, and how much it rose ----
+  function month(text) { var found = /^(\d{4})\.(\d{2})$/.exec(text); return found ? found[1] + '년 ' + Number(found[2]) + '월' : text; }
+  function moved(text) { var found = /^([+-]?)([\d.,]+)%$/.exec(text); if (!found) return null; var none = !Number(found[2].replace(/,/g, '')); return {text: none ? '그대로' : found[2] + '%', way: none ? '' : found[1] === '-' ? 'down' : 'up'}; }
+  function per(text) { var found = /^([\d.,]+)원\/(평|㎡)$/.exec(text), won = found && Number(found[1].replace(/,/g, '')); return !found ? text : (found[2] === '평' ? '평당 ' : '1㎡에 ') + (won >= 100000 ? '약 ' + Math.round(won / 10000).toLocaleString('ko-KR') + '만원' : Math.round(won).toLocaleString('ko-KR') + '원'); }
+  function lotPrice(section) {
+    var tell = function() {
+      var box = section.querySelector('.land-price-history-v39'), sum = box && box.querySelector('.land-history-summary-v39'); if (!sum) return; word(box.querySelector('h4'), '공시지가');
+      if (!box.querySelector('.nv-lot-says')) {
+        var parts = Array.from(sum.children).map(function(one) { return [one.querySelector('span').textContent, one.querySelector('strong').textContent]; }), says = document.createElement('div'), line = document.createElement('p'); says.className = 'nv-lot-says';
+        [['nv-lot-when', month(parts[0][0].replace(/^최근 공시지가 · /, '')) + ' 기준'], ['nv-lot-now', per(parts[0][1])]].forEach(function(one) { var part = document.createElement('p'); part.className = one[0]; part.dataset.word = one[1]; says.append(part); });
+        var steps = parts.slice(1).map(function(one) { return [one[0] === '전년 동일 기준 대비' ? '1년 전보다' : one[0], moved(one[1])]; }).filter(function(one) { return one[1]; });
+        steps.forEach(function(one, index) {
+          var last = index === steps.length - 1, first = document.createElement('span'), rest = document.createElement('b'); first.dataset.word = one[0] + ' ';
+          rest.dataset.word = one[1].text + (one[1].way ? one[1].way === 'up' ? last ? ' 올랐습니다' : ' 올랐고' : last ? ' 내렸습니다' : ' 내렸고' : last ? '입니다' : '이고') + (last ? '' : ', '); if (one[1].way) rest.dataset.way = one[1].way; line.append(first, rest);
+        });
+        if (steps.length) says.append(line); sum.before(says); says.setAttribute('role', 'img'); says.setAttribute('aria-label', Array.from(says.querySelectorAll('[data-word]')).map(function(one) { return one.dataset.word; }).join(' '));
+        word(box.querySelector('.land-history-table-v39 summary'), '해마다 얼마였는지 보기'); var from = box.querySelector('.land-history-source-v39'); word(from, (/^토지이음/.test(from.textContent) ? '토지이음' : from.textContent.split(' · ')[0]) + ' 자료 · 실제 거래된 값과는 다릅니다');
+      }
+      var chosen = box.querySelector('[data-history-selection]'), told = /^(\d{4}\.\d{2}) · (\S+)(?: · 전년 동월 대비 (\S+))?/.exec(chosen.textContent), step = told && told[3] && moved(told[3]);
+      word(chosen, told ? month(told[1]) + ' · ' + told[2].replace(/^(.+원)\/평$/, '평당 $1').replace(/^(.+원)\/㎡$/, '1㎡에 $1') + (step ? ' · 1년 전' + (step.way ? '보다 ' + step.text + (step.way === 'up' ? ' 오름' : ' 내림') : '과 같음') : '') : '그래프를 누르면 그해 금액이 나옵니다');
+    };
+    new MutationObserver(tell).observe(section, {childList: true, subtree: true}); tell();
   }
 
   // ---- What the conditions leave, on the button that closes their window ----
@@ -310,7 +361,7 @@
 
   var watched = null;
   function look(nodes) {
-    nodes.forEach(function(node) { if (node.nodeType === 1 && node.matches('dialog.lease-popup-v283')) stateChoice(node); if (node.id === 'propertyEditModalV630') editing(node); if (node.id === 'listingAttachmentsDialogV181') attachments(node); if (node.id === 'aiVisitLauncherModal') visiting(node); });
+    nodes.forEach(function(node) { if (node.nodeType === 1 && node.matches('dialog.lease-popup-v283')) stateChoice(node); if (node.id === 'propertyEditModalV630') editing(node); if (node.id === 'listingAttachmentsDialogV181') attachments(node); if (node.id === 'aiVisitLauncherModal') visiting(node); if (node.id === 'saleWorkbenchDialogV1') sheet(node); });
     var body = byId('unifiedFavoriteBodyV7');
     if (body && body !== watched) { watched = body; new MutationObserver(function() { folders(body); }).observe(body, {childList: true}); folders(body); }
   }
@@ -318,5 +369,5 @@
   [quickAdd, finishing, chosen, moreMenu, dashboard].forEach(function(one) { (function start(tried) { if (!one() && tried < 150) global.setTimeout(function() { start(tried + 1); }, 100); })(0); });
 
   if (byId('aiVisitLauncherModal')) visiting(byId('aiVisitLauncherModal')); if (byId('listingAttachmentsDialogV181')) attachments(byId('listingAttachmentsDialogV181'));
-  global.JSTidyV1 = {prices: prices, table: table, plain: plain, pairs: pairs};
+  global.JSTidyV1 = {lotPrice: lotPrice, prices: prices, table: table, plain: plain, pairs: pairs};
 })(window);

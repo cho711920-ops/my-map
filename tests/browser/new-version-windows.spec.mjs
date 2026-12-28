@@ -747,7 +747,7 @@ test('the window of attachments says what belongs there, and shows the files tha
 test('changing several listings says how many and what each state means', async ({page}, info) => {
   await open(page, info); if (isPhone(info)) await page.locator('[data-mobile-view="list"]').click(); await page.evaluate(() => [...document.querySelectorAll('#list .item .action-select-check')].slice(0, 3).forEach(one => one.click())); await page.evaluate(() => document.querySelector('.selection-bulk-btn').click());
   const dialog = page.locator('dialog.lease-popup-v283[open]'), hold = dialog.locator('[data-state-v283="보류"]'); await expect(dialog.locator('h2')).toHaveAttribute('data-word', '3개 상태 바꾸기'); await expect(hold).toHaveAttribute('data-more', '잠시 미뤄 두는 매물'); await expect(dialog.locator('[data-state-v283="확인"]')).toHaveAttribute('data-more', '직접 보고 온 매물'); await page.screenshot({path: info.outputPath('several.png')});
-  await hold.click(); await expect(dialog.locator('h2')).toHaveText('보류 사유 선택'); await expect(dialog.locator('h2')).not.toHaveAttribute('data-word');
+  await hold.click(); await expect(dialog.locator('h2')).toHaveText('보류 사유 선택'); await expect(dialog.locator('h2')).toHaveAttribute('data-word', '왜 미뤄 두나요?');
 });
 
 test('without a list of visits the window tells how to make one', async ({page}, info) => {
@@ -763,4 +763,61 @@ test('the prices an advertisement had are asked for in plain words', async ({pag
   await expect(box).toHaveAttribute('data-nv-plain', ''); await box.evaluate(node => { for (let one = node; one; one = one.parentElement) if (one.tagName === 'DETAILS') one.open = true; });
   await expect(drawer.locator('.building-more-v183 > summary')).toHaveAttribute('data-word', '검토서 · 값이 바뀐 기록'); await expect(ask).toHaveAttribute('data-word', '매매가 기록 보기'); await box.scrollIntoViewIfNeeded(); await page.screenshot({path: info.outputPath('prices.png')});
   await ask.click(); await expect(box.locator('[data-history-status]')).toHaveAttribute('data-word', /^모아 둔 기록/); await page.screenshot({path: info.outputPath('prices-told.png')});
+});
+
+const widths = page => page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+const inside = async page => { const [all, view] = await widths(page); expect(all).toBeLessThanOrEqual(view); };
+
+test('the sheet of a sale starts with the place and the price, and paper gets no advice for the screen', async ({page}, info) => {
+  const errors = await open(page, info); await toMarket(page, info, 'building_sale'); await showList(page, info); await expect(cards(page).first()).toBeVisible();
+  await page.evaluate(one => JSUnifiedListingsV8.toggleCardDetail(one), await idOf(cards(page).first())); await page.locator('#unifiedDetailDrawerV8 [data-sale-action="report"]').evaluate(one => one.click());
+  const dialog = page.locator('#saleWorkbenchDialogV1'), print = dialog.getByRole('button', {name: '인쇄하기'}), place = dialog.locator('article > header > p'), price = dialog.locator('article > header > strong'); await expect(print).toBeVisible();
+  expect((await print.boundingBox()).height).toBeGreaterThanOrEqual(44); expect((await place.boundingBox()).y).toBeLessThan((await price.boundingBox()).y); expect((await price.boundingBox()).y).toBeLessThan((await dialog.locator('h4').first().boundingBox()).y);
+  // Only one wording of a line is seen; the words of the app stay in the page.
+  await expect(dialog.locator('.sale-report-controls-v8 label')).toHaveCSS('font-size', '0px'); await expect(dialog.locator('.sale-report-controls-v8 label')).toHaveAttribute('data-word', '내가 적어 둔 메모도 넣기'); await expect(dialog.locator('[data-report-status]')).toBeHidden();
+  await expect(dialog.locator('dt').first()).toHaveText('광고 대지면적'); await expect(dialog.locator('dt').first()).toHaveAttribute('data-word', '대지면적'); await inside(page); await page.screenshot({path: info.outputPath('sheet.png')});
+  await dialog.locator('[data-report-include-note]').check(); await expect(dialog.locator('[data-report-status]')).toBeVisible(); await expect(dialog.locator('[data-report-status]')).toContainText('메모');
+  await page.emulateMedia({media: 'print'}); await expect(print).toBeHidden(); await expect(dialog.locator(':scope > header')).toBeHidden(); await expect(place).toBeVisible(); await expect(dialog.locator('[data-nv-none]').first()).toBeHidden(); expect(errors).toEqual([]);
+});
+
+test('the official price of a lot is one sentence, right for a rise, a fall and no change', async ({page}, info) => {
+  let last = 0; await page.route(/action=saleLandPriceHistory/, async route => { const got = await route.fetch(), data = await got.json(), all = data.records, before = all.at(-2).wonPerM2; if (last) all.at(-1).wonPerM2 = before * last; await route.fulfill({response: got, json: data}); });
+  const errors = await open(page, info); await toMarket(page, info, 'land_sale'); await showList(page, info); const box = page.locator('.nv-land-price'), says = box.locator('.nv-lot-says'), list = await cards(page).evaluateAll(all => all.slice(0, 3).map(one => one.dataset.propertyId));
+  for (const [index, [times, words]] of [[0, /^2026년 1월 기준 평당 (?:약 [\d,]+만원|[\d,]+원) 1년 전보다 +[\d.]+% 올랐고, +2017년보다 +[\d.]+% 올랐습니다$/], [.9, /1년 전보다 +10% 내렸고, /], [1, /1년 전보다 +그대로이고, /]].entries()) {
+    last = times; await page.evaluate(one => JSUnifiedListingsV8.toggleCardDetail(one), list[index]); await expect(says).toHaveAttribute('aria-label', words); await expect(box.locator('.land-history-summary-v39')).toBeHidden();
+  }
+  await expect(box.locator('[data-history-selection]')).toHaveAttribute('data-word', '그래프를 누르면 그해 금액이 나옵니다'); await box.locator('circle').last().focus(); await expect(box.locator('[data-history-selection]')).toHaveAttribute('data-word', /^2026년 1월 · 평당 [\d,.]+원 · 1년 전과 같음$/);
+  await box.getByRole('button', {name: '㎡'}).click(); await expect(says).toHaveAttribute('aria-label', /기준 1㎡에 /); const note = box.locator('.land-history-note-v39'); await expect(note).toBeHidden(); await box.locator('summary').click(); await expect(note).toBeVisible(); await inside(page); expect(errors).toEqual([]);
+});
+
+test('the reason of a hold says what to write, goes back, and saves what was written', async ({page}, info) => {
+  const errors = await open(page, info), sent = []; await page.evaluate(() => { window.__held = []; const save = window.JSQueryListingsV152; if (save) save.setSelectedStateV225 = async (...all) => { window.__held.push(all[0], all[2], all[3] && all[3].text); return true; }; window.markSelectedVerificationV160 = async (...all) => { window.__held.push(all[0], all[2], all[3] && all[3].text); return true; }; });
+  await page.locator('#list .lease-state-button-v283[data-state-v283="미확인"]').first().click(); const dialog = page.locator('dialog.lease-popup-v283'); await dialog.locator('[data-state-v283="보류"]').click();
+  await expect(dialog.locator('h2')).toHaveAttribute('data-word', '왜 미뤄 두나요?'); await dialog.getByRole('button', {name: '직접 적기'}).click(); const text = dialog.locator('textarea'), save = dialog.getByRole('button', {name: '보류로 저장'}); await expect(text).toHaveAttribute('placeholder', /^예: /); await expect(text).toBeFocused();
+  expect((await save.boundingBox()).height).toBeGreaterThanOrEqual(44); await page.screenshot({path: info.outputPath('hold.png')}); await dialog.getByRole('button', {name: '뒤로'}).click(); await dialog.getByRole('button', {name: '직접 적기'}).click();
+  await text.fill('다음 주에 통화'); await save.click(); await expect(dialog).toHaveCount(0); expect(await page.evaluate(() => window.__held)).toEqual(['보류', 'other', '다음 주에 통화']); expect(sent).toEqual([]); expect(errors).toEqual([]);
+});
+
+test('one day of the collectors is four numbers and a table with each district under its own name', async ({page}, info) => {
+  let change = () => {}; await page.route(/action=collectionStatus(?:&|$)/, async route => { const got = await route.fetch(), data = await got.json(); change(data); await route.fulfill({response: got, json: data}); });
+  change = data => { data.daySummary.districtCoverage.push({source: '당근', districts: ['서구', '유성구', '중구', '동구', '대덕구'].map((district, n) => ({district, state: ['attention', 'scope-only', 'missing', 'complete', 'missing'][n]}))});
+    Object.assign(data.sources[1], {completionIssues: ['주소 미확인 33건', '정확한 주소 미제공 · 지도 등록 보류 33건', 'D1_ERROR: D1 DB is overloaded', '모르는 까닭'], guidance: '정확한 주소가 확인될 때까지 지도 등록을 보류합니다. 원본에서 주소가 확인되면 검수해 주세요.'}); };
+  const errors = await manage(page, info, 'collections'), box = page.locator('.collection-day-summary'), grid = box.locator('.collection-result-grid'); await expect(grid.locator(':scope > div:visible')).toHaveCount(4);
+  await box.getByRole('button', {name: '날짜별 나머지 숫자 보기'}).click(); expect(await grid.locator(':scope > div:visible').count()).toBeGreaterThan(10); await box.getByRole('button', {name: '날짜별 숫자 접기'}).click();
+  // Every word stands in the column of its own district.
+  const rows = await box.locator('.nv-day-seen [role="row"]').evaluateAll(all => all.map(row => [...row.children].filter(one => one.dataset.word).map(one => { const at = one.getBoundingClientRect(); return [one.dataset.word, Math.round(at.left + at.width / 2)]; })));
+  expect(rows.map(row => row.map(one => one[0]))).toEqual([['서구', '유성구', '중구', '동구', '대덕구'], ['네이버', '다 봄', '다 봄', '다 봄', '기록 없음', '기록 없음'], ['당근', '덜 봄', '일부만 봄', '기록 없음', '다 봄', '기록 없음']]);
+  for (const row of rows.slice(1)) row.slice(1).forEach((one, at) => expect(Math.abs(one[1] - rows[0][at][1])).toBeLessThanOrEqual(2));
+  const runs = box.locator('.collection-table-wrap'); await expect(runs).toBeHidden(); await box.getByRole('button', {name: '수집 기록 하나씩 보기'}).click(); await expect(runs).toBeVisible(); await inside(page); await page.screenshot({path: info.outputPath('day.png')});
+  await expect(page.locator('.collection-source-card').nth(1).locator(':scope > p')).toHaveAttribute('data-word', /\n주소를 알 수 없어 지도에 못 올린 광고 33건\n그때 서버가 붐볐습니다\n모르는 까닭\n주소를 알게 되면 지도에 올립니다$/);
+  // A run with a warning is seen without asking for it.
+  await box.getByRole('button', {name: '수집 기록 접기'}).click(); await expect(runs).toBeHidden(); change = data => { data.daySummary.items[0].anomaly = '평소보다 광고가 크게 줄었습니다'; }; await page.locator('#operationsCollectionsPanel .collection-toolbar').first().getByRole('button', {name: '새로고침'}).click(); await expect(runs).toBeVisible(); await expect(runs).toContainText('평소보다'); expect(errors).toEqual([]);
+});
+
+test('a new sale has short names with the unit inside each field, and a lot is asked for as a lot', async ({page}, info) => {
+  const errors = await open(page, info); await page.evaluate(() => openQuickAddModal()); const box = page.locator('#qaSaleFieldsV1'), mode = page.locator('#qaTradeMode'), told = () => box.locator(':scope > div:visible').evaluateAll(all => all.map(one => { const name = one.querySelector('label'); return (name.dataset.word || name.textContent) + '/' + (one.dataset.unit || ''); }));
+  await mode.selectOption('building_sale'); expect(await told()).toEqual(['매매가 · 꼭 적기/만원', '건물 종류/', '대지면적/㎡', '연면적/㎡', '보증금 합계/만원', '한 달 월세 합계/만원']);
+  // The unit stands in the field and not over what is typed.
+  for (const id of ['qaSalePrice', 'qaMonthlyIncome', 'qaFee']) expect(await page.locator('#' + id).evaluate(one => { const field = one.parentElement.getBoundingClientRect(), input = one.getBoundingClientRect(); return [Math.abs(field.bottom - input.bottom) <= 1, parseFloat(getComputedStyle(one).paddingRight) >= 40, getComputedStyle(one.parentElement, '::after').content]; })).toEqual([true, true, '"만원"']);
+  await page.locator('#qaSalePrice').fill('124000'); expect(await page.evaluate(() => quickTradeFieldV1('qaSalePrice'))).toBe('124000'); await mode.selectOption('land_sale'); expect((await told())[2]).toBe('토지면적/㎡'); await expect(box.locator(':scope > p')).toHaveAttribute('data-word', '모르는 칸은 비워 두세요.'); await inside(page); expect(errors).toEqual([]);
 });

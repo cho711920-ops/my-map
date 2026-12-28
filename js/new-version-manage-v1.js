@@ -181,8 +181,8 @@
   // Of twelve numbers three are read every day; what somebody has to look at is
   // told as one more, and the rest stands behind a button.
   var opened = new Set();
-  function brief(card) {
-    var grid = card.querySelector('.collection-result-grid'), name = card.querySelector('h3').textContent; if (!grid || card.querySelector('.nv-source-more')) return;
+  function brief(card, called) {
+    var grid = card.querySelector('.collection-result-grid'), name = called || card.querySelector('h3').textContent; if (!grid || card.querySelector('.nv-source-more')) return;
     var sum = 0, known = false;
     grid.querySelectorAll(':scope > div').forEach(function(cell) {
       var value = cell.querySelector('b').textContent.replace(/,/g, ''); cell.toggleAttribute('data-nv-rest', ['신규광고', '신규통합매물', '원본광고 미노출'].indexOf(cell.querySelector('small').textContent) < 0);
@@ -193,6 +193,46 @@
     function show(on) { card.toggleAttribute('data-nv-open', on); more.dataset.word = on ? '접기' : '나머지 숫자 보기'; more.setAttribute('aria-expanded', String(on)); more.setAttribute('aria-label', name + (on ? ' 숫자 접기' : ' 나머지 숫자 보기')); }
     more.addEventListener('click', function() { var on = !card.hasAttribute('data-nv-open'); if (on) opened.add(name); else opened.delete(name); show(on); });
     grid.append(check); grid.after(more); show(opened.has(name));
+  }
+  // The reasons a collector gives, in words of the office.
+  function reason(text) {
+    var found;
+    if ((found = /^(?:주소 미확인|정확한 주소 미제공 · 지도 등록 보류) (\d+)건$/.exec(text))) return '주소를 알 수 없어 지도에 못 올린 광고 ' + found[1] + '건';
+    if ((found = /^조회·저장 실패 (\d+)건$/.exec(text))) return '읽거나 저장하지 못한 광고 ' + found[1] + '건';
+    if ((found = /^이전 기록 사유 미분류 (\d+)건$/.exec(text))) return '까닭이 적혀 있지 않은 것 ' + found[1] + '건';
+    return /D1_ERROR|overloaded/i.test(text) ? '그때 서버가 붐볐습니다' : text;
+  }
+  function guidance(line) {
+    if (/^확인: /.test(line)) return line.slice(4).split(', ').map(reason).filter(function(one, at, all) { return all.indexOf(one) === at; }).join('\n');
+    if (/^정확한 주소가 확인될 때까지/.test(line)) return '주소를 알게 되면 지도에 올립니다';
+    if (/^일시적인 연결 문제/.test(line)) return '잠깐 연결이 끊긴 것 같습니다';
+    if (/^아래 상세 사유와/.test(line)) return '자세한 까닭은 아래에서 볼 수 있습니다';
+    return line;
+  }
+  // One day: four numbers, how far each district was looked at, and the single
+  // runs behind a button. A run with a warning is never put away.
+  var COVERED = {'완료': ['다 봄', 'done'], '기록 없음': ['기록 없음', 'none'], '선택 범위 확인': ['일부만 봄', 'part'], '진행·확인 필요': ['덜 봄', 'part']};
+  function daily(box) {
+    var over = box.querySelector('.collection-coverage'), runs = box.querySelector('.collection-table-wrap'); if (!over || box.querySelector('.nv-day-more')) return;
+    brief(box, '날짜별');
+    box.querySelectorAll(':scope > p').forEach(function(one) {
+      var ads = /^신규광고 미기록 (\d+)개 범위/.exec(one.textContent), seen = /^목록 수 미기록 (\d+)개 범위/.exec(one.textContent);
+      if (ads) word(one, '새 광고 수가 적히지 않은 수집이 ' + ads[1] + '번 있어 합계를 내지 않았습니다'); if (seen) word(one, '살펴본 광고 수가 적히지 않은 수집 ' + seen[1] + '번은 뺀 숫자입니다');
+      if (/^조회 상한에 도달해/.test(one.textContent)) word(one, '기록이 많아 오래된 것은 빠졌을 수 있습니다');
+    });
+    var rows = Array.from(over.querySelectorAll(':scope > p')).map(function(one) {
+      var source = one.querySelector('b').textContent; return [source, one.textContent.slice(source.length).trim().split(' · ').map(function(part) { var at = part.indexOf(' '); return [part.slice(0, at), part.slice(at + 1)]; })];
+    });
+    // Words this file does not know stay as the app wrote them.
+    if (rows.length && rows.every(function(row) { return row[1].length === rows[0][1].length && row[1].every(function(one, at) { return COVERED[one[1]] && one[0] === rows[0][1][at][0]; }); })) {
+      var table = document.createElement('div'); table.className = 'nv-day-seen'; table.setAttribute('role', 'table'); table.setAttribute('aria-label', '어느 구까지 살펴봤나요?');
+      var line = function(cells) { var row = document.createElement('div'); row.setAttribute('role', 'row'); cells.forEach(function(one) { var cell = document.createElement('span'); cell.setAttribute('role', 'cell'); if (one[0]) { cell.dataset.word = one[0]; cell.setAttribute('aria-label', one[0]); } if (one[1]) cell.dataset.state = one[1]; row.append(cell); }); table.append(row); };
+      line([['']].concat(rows[0][1].map(function(one) { return [one[0]]; }))); rows.forEach(function(row) { line([[row[0]]].concat(row[1].map(function(one) { return COVERED[one[1]]; }))); });
+      over.setAttribute('data-nv-told', ''); over.before(table);
+    }
+    var more = document.createElement('button'), warned = Array.from(runs.querySelectorAll('td[colspan]')).some(function(one) { return /⚠/.test(one.textContent); }); more.type = 'button'; more.className = 'nv-day-more';
+    function show(on) { box.toggleAttribute('data-nv-runs', on); more.dataset.word = on ? '수집 기록 접기' : '수집 기록 하나씩 보기'; more.setAttribute('aria-expanded', String(on)); more.setAttribute('aria-label', more.dataset.word); }
+    more.addEventListener('click', function() { var on = !box.hasAttribute('data-nv-runs'); if (on) opened.add('runs'); else opened.delete('runs'); show(on); }); runs.before(more); more.hidden = !runs.querySelector('tbody tr'); show(warned || opened.has('runs'));
   }
   function collections() {
     var panel = byId('operationsCollectionsPanel'); if (panel) kept(panel);
@@ -211,9 +251,10 @@
       var lines = [].reduce.call(one.childNodes, function(all, node) { if (node.nodeName === 'BR') all.push(''); else all[all.length - 1] += node.textContent; return all; }, ['']);
       // That everything was looked at stands beside the name already; that it was not is told first of all.
       var part = lines.some(function(line) { return /^완전수집 N/.test(line); }); if (part) one.dataset.late = '끝까지 보지 못했습니다'; else delete one.dataset.late;
-      word(one, lines.filter(function(line) { return !/^완전수집 [YN]/.test(line); }).map(function(line) { line = line.replace(/^최근 범위 1회 결과 · /, ''); var at = clock(line); return at ? line.replace(/^\d{4}\.\d+\.\d+\.? \d+:\d+/, at.said) : line; }).join('\n'));
+      word(one, lines.filter(function(line) { return !/^완전수집 [YN]/.test(line); }).map(function(line) { line = line.replace(/^최근 범위 1회 결과 · /, ''); var at = clock(line); return at ? line.replace(/^\d{4}\.\d+\.\d+\.? \d+:\d+/, at.said) : guidance(line); }).join('\n'));
     });
-    panel.querySelectorAll('.collection-source-card').forEach(brief);
+    panel.querySelectorAll('.collection-source-card').forEach(function(one) { brief(one); });
+    var day = panel.querySelector('.collection-day-summary'); if (day) daily(day);
   }
 
   // ---- Listings kept off the map until somebody looked, and old records cleared away ----
@@ -408,11 +449,23 @@
     function head(before, text) { var one = document.createElement('div'); one.className = 'nv-group'; one.dataset.word = text; before.before(one); }
     box('qaArea').before(box('qaType')); box('qaRaw').after(byId('qaSaleFieldsV1'));
     head(box('qaSource'), '기본'); head(box('qaDeposit'), '금액'); head(box('qaType'), '면적 · 상태'); head(box('qaLandlordPhone'), '연락처 · 메모');
-    [['qaDeposit', '만원'], ['qaRent', '만원'], ['qaFee', '만원'], ['qaPremium', '만원'], ['qaArea', '평']].forEach(function(one) { byId(one[0]).parentElement.querySelector('label').dataset.unit = one[1]; });
+    [['qaDeposit', '만원'], ['qaRent', '만원'], ['qaFee', '만원'], ['qaPremium', '만원'], ['qaArea', '평']].forEach(function(one) { var field = byId(one[0]).parentElement; field.dataset.unit = one[1]; field.querySelector('label').dataset.unit = one[1]; });
+    selling();
     word(box('qaRaw').querySelector('label'), '광고 글을 붙여넣고 내용 읽기를 누르면 아래 칸이 채워집니다'); word(box('qaTradeMode').querySelector('label'), '거래');
     byId('qaState').options[0].label = '계약가능';
     var read = document.createElement('button'); read.type = 'button'; read.className = 'nv-add-read'; read.setAttribute('aria-label', '내용 읽기'); read.addEventListener('click', function() { first.click(); }); raw.after(read);
     return true;
+  }
+
+  // The fields of a sale: short names, the unit at the end of the field itself.
+  function selling() {
+    var box = byId('qaSaleFieldsV1'), land = byId('qaTotalDeposit').parentElement, note = box.querySelector(':scope > p');
+    [['qaSalePrice', '매매가 · 꼭 적기', '만원', '예: 100000'], ['qaLandAreaM2', '대지면적', '㎡', ''], ['qaGrossAreaM2', '연면적', '㎡', ''], ['qaTotalDeposit', '보증금 합계', '만원', ''], ['qaMonthlyIncome', '한 달 월세 합계', '만원', '']].forEach(function(one) {
+      var input = byId(one[0]), field = input.parentElement; field.dataset.unit = one[2]; word(field.querySelector('label'), one[1]); input.placeholder = one[3];
+    });
+    word(byId('qaSaleCategory').parentElement.querySelector('label'), '건물 종류');
+    function tell() { var plot = land.style.display === 'none'; word(byId('qaLandAreaM2').parentElement.querySelector('label'), plot ? '토지면적' : '대지면적'); word(note, plot ? '모르는 칸은 비워 두세요.' : '모르는 칸은 비워 두세요. 세를 놓지 않은 건물이면 보증금과 월세에 0을 적습니다.'); }
+    new MutationObserver(tell).observe(land, {attributes: true, attributeFilter: ['style']}); tell();
   }
 
   // ---- What the calculation of a new building will tell ----

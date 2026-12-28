@@ -584,7 +584,7 @@
         var again = part('button', '', '다시 불러오기'); again.type = 'button'; again.addEventListener('click', load); note.append(again);
       });
     }
-    tools.before(section);
+    tools.before(section); if (global.JSTidyV1) global.JSTidyV1.lotPrice(section);
     global.setTimeout(function() { if (section.isConnected) load(); }, 350);
   }
   // What the official record of this very lot adds, once it has been looked up.
