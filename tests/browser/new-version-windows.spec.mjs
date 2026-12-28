@@ -965,17 +965,20 @@ test('a floor with its room leaves the price free on every phone', async ({page}
   expect(errors).toEqual([]);
 });
 
-for (const letters of ['the web font', 'the letters of the computer']) test('the sign of an unknown floor leaves room for a long rent, in ' + letters, async ({page}, info) => {
+for (const letters of ['the web font', 'the letters of the computer', 'very wide letters']) test('the sign of an unknown floor leaves room for a long rent, in ' + letters, async ({page}, info) => {
   if (letters !== 'the web font') await page.route(/pretendard.*\.(css|woff2)/, route => route.fulfill({status: 200, contentType: 'text/css', body: ''}));
   const errors = await open(page, info); await showList(page, info);
+  if (letters === 'very wide letters') await page.addStyleTag({content: ':root:root:root, :root:root:root body { --js-app-font: Verdana, "DejaVu Sans", "Malgun Gothic", sans-serif !important; }'});
   for (const width of isPhone(info) ? [360, 390, 673] : [1400, 1000]) {
     await page.setViewportSize({width, height: 860}); await expect(page.locator('#list .lease-actions-card-v283').first()).toBeVisible();
     // The list may draw its rows again after the size changed.
     await expect(async () => {
     const seen = await page.locator('#list .lease-actions-card-v283').first().evaluate(card => {
-      card.querySelector('.item-room-badge').textContent = '층수 미확인'; JSNewVersionV1.markFloor(card, {tradeType: 'lease', floor: null, sourceFloorVerifiedV1: true});
+      card.querySelector('.item-room-badge').textContent = '층수 미확인';
       const price = card.querySelector('.price-main'), walk = document.createTreeWalker(price, NodeFilter.SHOW_TEXT); let at = 0;
       for (let node = walk.nextNode(); node; node = walk.nextNode()) if (/\d/.test(node.data)) node.data = node.data.replace(/[\d,]+/g, () => ['10,000', '1,000'][at++] || '0');
+      // The sign is made for the price beside it, as when the row is drawn.
+      JSNewVersionV1.markFloor(card, {tradeType: 'lease', floor: null, sourceFloorVerifiedV1: true});
       const frame = card.getBoundingClientRect(), style = getComputedStyle(card, '::after'), sign = {top: frame.top + parseFloat(style.top), right: frame.right - parseFloat(style.right)}; sign.left = sign.right - parseFloat(style.width); sign.bottom = sign.top + parseFloat(style.height);
       const range = document.createRange(); range.selectNodeContents(price); const box = range.getBoundingClientRect(); return {word: style.content, text: price.innerText.replace(/\s+/g, ' '), gap: Math.round(sign.left - box.right), row: sign.bottom <= card.querySelector('.item-action-row').getBoundingClientRect().top + 1};
     });
@@ -985,10 +988,11 @@ for (const letters of ['the web font', 'the letters of the computer']) test('the
   expect(errors).toEqual([]);
 });
 
-for (const letters of ['the web font', 'the letters of the computer']) test('the search stands in the middle of the window and leaves its neighbours whole, in ' + letters, async ({page}, info) => {
+for (const letters of ['the web font', 'the letters of the computer', 'very wide letters']) test('the search stands in the middle of the window and leaves its neighbours whole, in ' + letters, async ({page}, info) => {
   if (letters !== 'the web font') await page.route(/pretendard.*\.(css|woff2)/, route => route.fulfill({status: 200, contentType: 'text/css', body: ''}));
   test.skip(isPhone(info), 'the head of a computer');
   await open(page, info);
+  if (letters === 'very wide letters') await page.addStyleTag({content: ':root:root:root, :root:root:root body { --js-app-font: Verdana, "DejaVu Sans", "Malgun Gothic", sans-serif !important; }'});
   for (const width of [1280, 1314, 1440, 1727, 1920]) {
     await page.setViewportSize({width, height: 860});
     const seen = await page.evaluate(() => { const box = one => document.querySelector(one).getBoundingClientRect(), tell = box('.search-tell-v8'), send = box('.search-row .search-btn'), field = document.querySelector('#keyword'), tabs = [...document.querySelectorAll('.market-tabs-v249 button')].at(-1).getBoundingClientRect(), next = box('.filters > .customer-shortcut-v287');

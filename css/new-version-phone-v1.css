@@ -121,6 +121,8 @@
   #list .price-main { font-size: 19px; }
   /* Two cards side by side on an unfolded phone. */
   @media (min-width: 481px) { #list .lease-actions-card-v283[data-nv-nofloor] .price-main { font-size: 18px; letter-spacing: -.04em; } }
+  #list .lease-actions-card-v283[data-nv-long] .price-main { font-size: 16px; letter-spacing: -.05em; }
+  #list .lease-actions-card-v283[data-nv-long]::after { padding: 0 4px; font-size: 11.5px; }
   #list .price-main .price-label-full-v650 { display: none; }
   #list .price-main .price-label-short-v650 { display: inline; }
   #list .lease-actions-card-v283 .item-compact-head-v650 { margin-top: 0; padding-right: 0; }

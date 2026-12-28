@@ -207,6 +207,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     #list .item { padding-left: 14px; padding-right: 14px; }
     #list .item[data-nv-floor]::after { right: 14px; }
     #list .lease-actions-card-v283 .price-main { font-size: 19px; }
+    #list .lease-actions-card-v283[data-nv-long] .price-main { font-size: 17px; letter-spacing: -.04em; }
     #list .item > .nv-heart { left: 62px; }
     #list .item-head-select-v650 { left: 14px; }
     #list .lease-address-line-v283, #list .item-room-badge { font-size: 13px; }

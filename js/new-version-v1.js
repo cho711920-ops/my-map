@@ -418,12 +418,13 @@
   }
   // Attributes only, painted by CSS: rows are measured for the virtual list
   // and copied into the instant preview, so no elements are added to them.
+  function digits(price) { return price ? price.textContent.replace(/[^\d,]/g, '').length : 0; }
   function markFloor(card, row) {
     var lots = global.JSNewVersionLotsV1; if (lots) lots.mark(card, row);
     if (global.JSFavoriteHeartV1) global.JSFavoriteHeartV1.mark(card, row);
     watchMemo(); watchTenant(); markMemo(card, row);
     card.toggleAttribute('data-nv-several', !!card.querySelector('.unified-expand-btn-v8'));
-    delete card.dataset.nvFloor; card.removeAttribute('data-nv-same'); card.removeAttribute('data-nv-nofloor'); card.removeAttribute('data-nv-unit');
+    delete card.dataset.nvFloor; card.removeAttribute('data-nv-same'); card.removeAttribute('data-nv-nofloor'); card.removeAttribute('data-nv-unit'); card.removeAttribute('data-nv-long');
     if (row.tradeType === 'sale') {
       watchUnits(); markUnit(card); markLand(card);
       var whole = card.querySelector('.building-sale-target-v203'), high = lots && whole && whole.textContent === '건물 전체 매매' ? lots.floors(row) : 0;
@@ -438,6 +439,8 @@
       var unknown = /^(?:|-|호실-|(?:해당)?층수?미확인|미확인)$/.test(told), entire = /^(?:건물)?(?:전체|통|전층)(?:층|건물|임대)?$/.test(told);
       if (!unknown && !entire && told.length > 7) return;
       card.dataset.nvFloor = unknown ? '층 미확인' : entire ? '전체' : told; card.toggleAttribute('data-nv-nofloor', unknown); card.toggleAttribute('data-nv-same', true);
+      // The widest sign beside the longest rent: the rent is drawn smaller where the row is narrow.
+      card.toggleAttribute('data-nv-long', unknown && digits(card.querySelector('.price-main')) >= 10);
       return;
     }
     var name = floor < 0 ? 'B' + Math.ceil(-floor) : String(Math.floor(floor));
@@ -449,7 +452,7 @@
     // Beside a price of many digits there is no place for a long sign on a phone,
     // least of all on an unfolded one, where two cards stand side by side.
     var narrow = document.documentElement.classList.contains('js-phone-app-v2') && global.innerWidth > 480;
-    var fits = !!sign && sign.length + (price ? price.textContent.replace(/[^\d,]/g, '').length : 0) <= (narrow ? 16 : 19);
+    var fits = !!sign && sign.length + digits(price) <= (narrow ? 16 : 19);
     if (fits) card.dataset.nvFloor = sign; card.toggleAttribute('data-nv-unit', fits);
     card.toggleAttribute('data-nv-same', agrees && (!said[3] || fits));
   }
