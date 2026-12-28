@@ -965,7 +965,8 @@ test('a floor with its room leaves the price free on every phone', async ({page}
   expect(errors).toEqual([]);
 });
 
-test('the sign of an unknown floor leaves room for a long rent', async ({page}, info) => {
+for (const letters of ['the web font', 'the letters of the computer']) test('the sign of an unknown floor leaves room for a long rent, in ' + letters, async ({page}, info) => {
+  if (letters !== 'the web font') await page.route(/pretendard.*\.(css|woff2)/, route => route.fulfill({status: 200, contentType: 'text/css', body: ''}));
   const errors = await open(page, info); await showList(page, info);
   for (const width of isPhone(info) ? [360, 390, 673] : [1400, 1000]) {
     await page.setViewportSize({width, height: 860}); await expect(page.locator('#list .lease-actions-card-v283').first()).toBeVisible();
@@ -984,7 +985,8 @@ test('the sign of an unknown floor leaves room for a long rent', async ({page}, 
   expect(errors).toEqual([]);
 });
 
-test('the search stands in the middle of the window and leaves its neighbours whole', async ({page}, info) => {
+for (const letters of ['the web font', 'the letters of the computer']) test('the search stands in the middle of the window and leaves its neighbours whole, in ' + letters, async ({page}, info) => {
+  if (letters !== 'the web font') await page.route(/pretendard.*\.(css|woff2)/, route => route.fulfill({status: 200, contentType: 'text/css', body: ''}));
   test.skip(isPhone(info), 'the head of a computer');
   await open(page, info);
   for (const width of [1280, 1314, 1440, 1727, 1920]) {
@@ -1004,6 +1006,9 @@ test('half of the map shows through a listing marker and its words stay dark eno
     return ['', 'visit-confirmed-v89', 'verification-held-v160', 'done', 'active', 'visit-confirmed-v89 active'].map(state => { one.className = 'circle-marker nv-banner ' + state; const style = getComputedStyle(one), stops = style.backgroundImage.match(/rgba?\([^)]+\)/g).map(numbers), ink = light(numbers(getComputedStyle(one.querySelector('small')).color).slice(0, 3));
       return {state, seen: stops.map(stop => stop[3]), least: Math.min(...stops.flatMap(stop => [[245, 243, 238], [251, 224, 138], [207, 230, 196], [207, 227, 234]].map(ground => { const mixed = light(ground.map((part, at) => part * (1 - stop[3]) + stop[at] * stop[3])); return (Math.max(mixed, ink) + .05) / (Math.min(mixed, ink) + .05); })))}; });
   });
+  // No light ring around a marker, whatever its state; only the chosen one is outlined.
+  const rings = await page.evaluate(() => { const one = document.querySelector('.nv-banner').cloneNode(true); one.removeAttribute('onclick'); document.querySelector('#map').append(one); return ['', 'nv-banner', 'visit-confirmed-v89', 'verification-held-v160', 'cluster-hold-v333', 'done', 'nv-banner visit-confirmed-v89', 'nv-banner verification-held-v160', 'nv-banner done'].map(state => { one.className = 'circle-marker ' + state; const style = getComputedStyle(one); return [state, style.borderTopWidth, /0px 0px 0px [1-9]|inset|255, 255, 255/.test(style.boxShadow)]; }); });
+  expect(rings.filter(one => one[1] !== '0px' || one[2])).toEqual([]);
   for (const one of worst) { expect(one.seen, one.state).toEqual([.5, .5]); expect(one.least, one.state).toBeGreaterThanOrEqual(4.5); }
 });
 

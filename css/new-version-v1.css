@@ -43,15 +43,20 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     .search-row:focus-within { border-radius: 24px; }
     /* The search stands in the middle of the window. The kinds of listing end at 460px; a narrower window has no room for a middle. */
     @media (min-width: 1280px) {
-      --nv-box: clamp(360px, 100vw - 920px, 680px);
+      --nv-box: clamp(360px, 100vw - 900px, 680px);
       .v6-toolbar-primary { flex: none; width: calc(50vw + var(--nv-box) / 2 - 170px); max-width: none; }
       .listing-trade-mode-v1 { width: 266px; }
       .search-tell-v8 { margin-left: calc(50vw - var(--nv-box) / 2 - 460px); }
+      /* Room for the wider letters shown until the web font has arrived. */
+      .market-tabs-v249 button { padding: 0 12px; }
     }
+    @media (min-width: 1340px) and (max-width: 1439px) { #keyword { font-size: 15px; } }
     @media (min-width: 1280px) and (max-width: 1339px) {
-      --nv-box: calc(100vw - 890px);
+      --nv-box: calc(100vw - 874px);
       .search-tell-v8 { padding: 0 10px 0 16px; }
-      #keyword { padding: 0 8px; font-size: 15px; }
+      .market-tabs-v249 { gap: 2px; }
+      .market-tabs-v249 button { padding: 0 10px; }
+      #keyword { padding: 0 8px; font-size: 14px; }
       .search-btn { width: 44px; }
     }
     .search-btn { flex: none; width: 56px; height: 48px; margin: 0; border: 0; border-radius: 0 24px 24px 0; background: #fff; color: var(--nv-go); box-shadow: none; }
@@ -201,6 +206,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
     /* Room for the whole lot number beside the floor sign. */
     #list .item { padding-left: 14px; padding-right: 14px; }
     #list .item[data-nv-floor]::after { right: 14px; }
+    #list .lease-actions-card-v283 .price-main { font-size: 19px; }
     #list .item > .nv-heart { left: 62px; }
     #list .item-head-select-v650 { left: 14px; }
     #list .lease-address-line-v283, #list .item-room-badge { font-size: 13px; }
@@ -495,18 +501,19 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #list .item[data-nv-several] .item-action-row button { padding: 0 6px; }
 #list .item[data-nv-several] .item-action-row .lease-state-button-v283 { min-width: 0; padding: 0 8px; }
 /* ---------- Shared: listing markers ---------- */
-/* Half of the map shows through, so the words are dark on every color and carry a thin light edge. */
+/* Half of the map shows through, so the words are dark on every color. No ring around a marker:
+ * hundreds of rings side by side are unpleasant to look at. */
 .circle-marker:not(.admin-region-cluster-v655) { --nv-seen: .5; --nv-lit: 247 205 98; --nv-low: 230 174 44; --nv-dim: 120 84 0;
   --nv-glass: linear-gradient(180deg, rgb(var(--nv-lit) / var(--nv-seen)), rgb(var(--nv-low) / var(--nv-seen)));
-  --nv-lift: 0 0 0 1px rgb(var(--nv-dim) / .34), 0 1px 2px rgb(20 30 28 / .24), 0 8px 16px -6px rgb(var(--nv-dim) / .55), inset 0 1px 0 rgb(255 255 255 / .6); }
-.circle-marker:not(.admin-region-cluster-v655):not(.cluster-hold-v333, .nv-banner) { border: 1px solid rgb(255 255 255 / .85); background: var(--nv-glass); color: #241a00; box-shadow: var(--nv-lift); font-family: var(--js-app-font); font-weight: 800; text-shadow: 0 0 3px rgb(255 255 255 / .85); }
-.circle-marker.nv-banner { position: relative; display: block; width: auto; min-width: 0; height: auto; min-height: 0; padding: 4px 10px 5px; border: 1px solid rgb(255 255 255 / .85); border-radius: 12px; background: var(--nv-glass); color: #241a00; box-shadow: var(--nv-lift); font: 800 15px/1.2 var(--js-app-font); text-align: center; text-shadow: 0 0 3px rgb(255 255 255 / .85); white-space: nowrap; cursor: pointer; }
+  --nv-lift: 0 2px 6px rgb(var(--nv-dim) / .3); }
+.circle-marker:not(.admin-region-cluster-v655):not(.cluster-hold-v333, .nv-banner) { border: 0; background: var(--nv-glass); color: #241a00; box-shadow: var(--nv-lift); font-family: var(--js-app-font); font-weight: 800; text-shadow: 0 0 3px rgb(255 255 255 / .85); }
+.circle-marker.nv-banner { position: relative; display: block; width: auto; min-width: 0; height: auto; min-height: 0; padding: 5px 11px 6px; border: 0; border-radius: 12px; background: var(--nv-glass); color: #241a00; box-shadow: var(--nv-lift); font: 800 15px/1.2 var(--js-app-font); text-align: center; text-shadow: 0 0 3px rgb(255 255 255 / .85); white-space: nowrap; cursor: pointer; }
 .nv-banner b { font: inherit; }
 .nv-banner small { display: block; color: inherit; font: 600 12px/1.25 var(--js-app-font); }
 /* Color tells the state, as on the basic version: yellow is not checked on
  * site or mixed, light blue is checked, orange is on hold, grey is finished. */
 .circle-marker.visit-confirmed-v89:not(.admin-region-cluster-v655) { --nv-lit: 52 108 170; --nv-low: 26 70 120; --nv-dim: 16 48 92; color: #061a33; }
-.circle-marker.verification-held-v160:not(.admin-region-cluster-v655, .done) { --nv-lit: 240 142 84; --nv-low: 218 104 38; --nv-dim: 128 52 8; border: 1px solid rgb(255 255 255 / .85); background: var(--nv-glass); color: #331302; box-shadow: var(--nv-lift); }
+.circle-marker.verification-held-v160:not(.admin-region-cluster-v655, .done) { --nv-lit: 240 142 84; --nv-low: 218 104 38; --nv-dim: 128 52 8; border: 0; background: var(--nv-glass); color: #331302; box-shadow: var(--nv-lift); }
 .circle-marker.done:not(.admin-region-cluster-v655, .cluster-hold-v333) { --nv-lit: 196 206 200; --nv-low: 168 181 173; --nv-dim: 70 86 78; color: #33423b; }
 .circle-marker:not(.admin-region-cluster-v655):hover { --nv-seen: .8; }
 /* On another marker: the same color as on the plain map, without the marker below. */

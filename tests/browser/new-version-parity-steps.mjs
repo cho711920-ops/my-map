@@ -285,6 +285,8 @@ const steps = {
   'where I am and the office': async t => {
     const center = () => t.page.evaluate(() => [map.getCenter().getLat().toFixed(4), map.getCenter().getLng().toFixed(4), map.getLevel()]), seen = [await center()];
     await t.press('#mapOfficeV313'); await t.page.waitForTimeout(700); seen.push(await center());
+    // A device keeps telling where it is; this browser tells it once, and the page rightly refuses a place older than eight seconds.
+    await t.page.context().setGeolocation({latitude: 36.35, longitude: 127.38, accuracy: 20}); await t.page.waitForTimeout(200);
     await t.press('[data-current-location-v96]'); await t.page.waitForTimeout(4000); seen.push(await center(), await t.page.locator('#mapCurrentLocationStatusV96').textContent()); return seen;
   },
   'public building record': async (t, first) => { await t.detail(first); await t.press('#unifiedDetailDrawerV8 button', '대장'); await t.page.waitForTimeout(2500);
