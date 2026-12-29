@@ -83,3 +83,10 @@ test('a first home also saves the education tax on the reduced part, and a half 
   for (const text of ['2억5', '3천5', '1억2천5']) assert.equal(amount(text), null, text);
   for (const [text, want] of [['2억5천', 25000], ['1억 2,000', 12000], ['2억 5만원', 20005], ['3천50', 3050], ['1억 500', 10500], ['7', 7]]) assert.equal(amount(text), want, text);
 });
+
+test('the VAT of a sale is on the building without its homes, never on the land', () => {
+  const {buildingPart, saleVat} = globalThis.JSPurchaseReviewV1;
+  assert.equal(buildingPart(100000, 60000, 20000), 25000);
+  assert.deepEqual([buildingPart(100000, 0, 20000), buildingPart(null, 1, 1), buildingPart(100000, 60000, null)], [null, null, null]);
+  assert.deepEqual([saleVat(30000, 0), saleVat(30000, 40), saleVat(30000, 100)], [3000, 1800, 0]);
+});

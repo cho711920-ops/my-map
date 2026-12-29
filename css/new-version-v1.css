@@ -940,25 +940,31 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #nvPurchase .nv-buy-row [aria-pressed="true"] { border-color: var(--nv-go); background: var(--nv-pale); color: #0a4f3f; font-weight: 800; }
 #nvPurchase .nv-buy-help { align-self: center; margin: 0; color: var(--nv-sub); font-size: 13px; line-height: 1.5; }
 #nvPurchase .nv-buy-tax { margin-bottom: 12px; border: 1.5px solid var(--nv-edge); border-radius: 9px; background: #fff; }
-#nvPurchase [data-buy-act="taxOpen"] { display: grid; grid-template-columns: auto 1fr 14px; align-items: center; gap: 0 8px; width: 100%; min-height: 56px; padding: 7px 12px; border: 0; border-radius: 8px; text-align: left; }
-#nvPurchase [data-buy-act="taxOpen"]::after { content: ""; grid-area: 1 / 3 / 3 / 4; width: 8px; height: 8px; border: solid var(--nv-ink); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
-#nvPurchase [data-buy-act="taxOpen"][aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
-#nvPurchase [data-buy-act="taxOpen"] b { font-size: 15px; font-weight: 700; text-align: right; }
-#nvPurchase [data-buy-act="taxOpen"] small { grid-column: 1 / 3; color: #0a4f3f; font-size: 12px; font-weight: 600; }
-#nvPurchaseTax { padding: 4px 12px 12px; border-top: 1px solid var(--nv-line); }
-#nvPurchaseTax[hidden], #nvPurchase [data-tax-row][hidden] { display: none; }
+#nvPurchase :is([data-buy-act="taxOpen"], [data-buy-act="vatOpen"]) { display: grid; grid-template-columns: auto 1fr 14px; align-items: center; gap: 0 8px; width: 100%; min-height: 56px; padding: 7px 12px; border: 0; border-radius: 8px; text-align: left; }
+#nvPurchase :is([data-buy-act="taxOpen"], [data-buy-act="vatOpen"])::after { content: ""; grid-area: 1 / 3 / 3 / 4; width: 8px; height: 8px; border: solid var(--nv-ink); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+#nvPurchase :is([data-buy-act="taxOpen"], [data-buy-act="vatOpen"])[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
+#nvPurchase :is([data-buy-act="taxOpen"], [data-buy-act="vatOpen"]) b { font-size: 15px; font-weight: 700; text-align: right; }
+#nvPurchase :is([data-buy-act="taxOpen"], [data-buy-act="vatOpen"]) small { grid-column: 1 / 3; color: #0a4f3f; font-size: 12px; font-weight: 600; }
+:is(#nvPurchaseTax, #nvPurchaseVat) { padding: 4px 12px 12px; border-top: 1px solid var(--nv-line); }
+:is(#nvPurchaseTax, #nvPurchaseVat)[hidden], #nvPurchase [data-tax-row][hidden] { display: none; }
 #nvPurchase .nv-buy-choice { margin-top: 10px; }
-#nvPurchase :is(.nv-buy-choice > span, #nvPurchaseTax label > span:first-child) { display: block; margin-bottom: 4px; color: var(--nv-sub); font-size: 13px; }
+#nvPurchase :is(.nv-buy-choice > span, :is(#nvPurchaseTax, #nvPurchaseVat) label > span:first-child) { display: block; margin-bottom: 4px; color: var(--nv-sub); font-size: 13px; }
 #nvPurchase .nv-buy-choice > div { display: flex; gap: 5px; }
 #nvPurchase .nv-buy-choice button { flex: 1; padding: 0 4px; font-size: 13.5px; white-space: nowrap; }
 #nvPurchase .nv-buy-choice [aria-pressed="true"] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
 #nvPurchase [data-tax-row="share"] { margin-top: 10px; }
+#nvPurchaseVat [hidden] { display: none; }
+#nvPurchaseVat [data-vat-sum] { margin-top: 10px; }
+#nvPurchaseVat .nv-buy-row { margin-top: 8px; }
+#nvPurchaseVat [data-buy-act="vatFind"] { margin-top: 8px; }
+#nvPurchaseVat details { padding-bottom: 12px; border-bottom: 0; }
+#nvPurchaseVat small[data-buy-note] { display: block; margin-top: 2px; color: #0a4f3f; font-size: 12px; font-weight: 600; line-height: 1.4; }
 #nvPurchase .nv-buy-checks { margin: 8px 0; }
 #nvPurchase .nv-buy-checks label { display: flex; align-items: center; gap: 8px; min-height: 34px; font-size: 14px; cursor: pointer; }
 #nvPurchase .nv-buy-checks [hidden] { display: none; }
 #nvPurchase .nv-buy-checks input { width: 18px; height: 18px; margin: 0; accent-color: var(--nv-go); }
-#nvPurchaseTax small:empty { display: none; }
-#nvPurchaseTax .nv-buy-help { margin-top: 10px; font-size: 12.5px; }
+:is(#nvPurchaseTax, #nvPurchaseVat) small:empty { display: none; }
+:is(#nvPurchaseTax, #nvPurchaseVat) .nv-buy-help { margin-top: 10px; font-size: 12.5px; }
 #nvPurchase details { margin-top: 8px; border-block: 1px solid var(--nv-line); }
 #nvPurchase summary { padding: 11px 0; color: var(--nv-ink); font-size: 14px; font-weight: 700; cursor: pointer; }
 #nvPurchase table { width: 100%; margin-bottom: 10px; border-collapse: collapse; }
@@ -993,7 +999,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   #nvPurchase h3 { font-size: 16px; }
   #nvPurchase button { min-height: 44px; border-radius: 22px; font-size: 15px; }
   #nvPurchase [data-buy-act="close"] { border-radius: 50%; font-size: 26px; }
-  #nvPurchase [data-buy-act="taxOpen"] { min-height: 60px; border-radius: 8px; }
+  #nvPurchase :is([data-buy-act="taxOpen"], [data-buy-act="vatOpen"]) { min-height: 60px; border-radius: 8px; }
   #nvPurchase .nv-buy-choice button { padding: 0 2px; font-size: 14px; }
   #nvPurchase [data-buy-act="borrow"] { min-height: 40px; padding: 0 12px; font-size: 13px; }
   #nvPurchase .nv-buy-input { height: 46px; }

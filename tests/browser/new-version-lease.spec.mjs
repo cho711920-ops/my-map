@@ -113,3 +113,36 @@ test('the big lists with finished contracts wait until the page is left alone or
   expect(waited).toBeGreaterThan(4000); expect(waited).toBeLessThan(6000);
   await page.evaluate(() => { document.getElementById('mapQuickViewBtn').click(); }); await expect.poll(() => asked.length).toBeGreaterThan(0);
 });
+test('the VAT of a building for sale is worked out by itself from its register and its land', async ({page}, info) => {
+  await open(page, info); const phone = isPhone(info); if (!phone) await page.setViewportSize({width: 1612, height: 1000});
+  let registers = 0, broken = true; const floor = (area, mainUse, otherUse) => ({area, mainUse, otherUse, structure: '철근콘크리트구조'});
+  await page.route('**/api/data?**', route => {
+    const query = new URL(route.request().url()).searchParams, action = query.get('action');
+    if (action === 'buildingRegister') { registers += 1; return route.fulfill({json: {ok: true, buildings: [{registerType: '일반 · 일반건축물', siteArea: 200, approvalDate: '20030510', structure: '철근콘크리트구조', floors: [floor(160, '제1종근린생활시설', '소매점'), floor(240, '단독주택', '다가구주택')]}]}}); }
+    if (action === 'saleLandPriceHistory') return broken ? route.fulfill({status: 503, json: {ok: false}}) : route.fulfill({json: {ok: true, pnu: query.get('pnu'), address: '', records: [{baseYear: 2025, baseMonth: 1, wonPerM2: 1400000}, {baseYear: 2026, baseMonth: 1, wonPerM2: 1500000}]}});
+    return route.fallback();
+  });
+  await page.locator('[data-market-v249=building_sale]').first().evaluate(node => node.click()); await showList(page, info); await expect(page.locator('#list .sale-photo-card-v356').first()).toBeVisible();
+  await page.evaluate(() => { const one = currentItems.find(row => row.saleCategory === 'building') || currentItems[0]; JSUnifiedListingsV8.toggleCardDetail(one.originalId || one.propertyId); });
+  if (phone) await page.locator('.nv-buy-open').click();
+  const panel = page.locator('#nvPurchase'), box = panel.locator('#nvPurchaseVat'), field = name => panel.locator('[data-buy="' + name + '"]'), told = panel.locator('[data-buy-out=vat]'), basis = panel.locator('[data-vat-basis]'), press = name => panel.getByRole('button', {name, exact: true}).click();
+  await expect(panel).toBeVisible(); await field('price').fill('10억'); await panel.locator('[data-buy-act=vatOpen]').click(); await expect(box).toBeVisible();
+  // Without the price of the land it says so, takes a part chosen by hand and can look again.
+  await expect(basis).toHaveText('건축물대장이나 공시지가를 받지 못했습니다', {timeout: 15000}); await expect(told).toHaveText('-');
+  broken = false; await panel.locator('[data-buy-act=vatFind]').click();
+  // Land 3억. The building 160 × 507,000 + 240 × 534,000 = 2억 928만: 41.0933% of the price, two fifths of it a shop.
+  await expect(field('vatBuilding')).toHaveValue('41,093'); await expect(told).toHaveText('1,643.7만원'); await expect(basis).toHaveText('건물값 4억 1,093만원의 10%, 주택 60% 뺌'); await expect(box.locator('.nv-buy-row')).toBeHidden(); expect(registers).toBe(1);
+  await panel.locator('[data-buy-act=vatOpen]').evaluate(node => node.scrollIntoView()); await page.screenshot({path: info.outputPath('sale-vat.png')});
+  // It follows the price, and an amount written by hand stands until it is emptied.
+  await field('price').fill('20억'); await expect(field('vatBuilding')).toHaveValue('82,187'); await field('price').fill('10억');
+  await field('vatBuilding').fill('2억'); await expect(told).toHaveText('800만원'); await expect(box.locator('[data-vat-help]')).toContainText('30% 이상 차이'); await field('vatBuilding').fill(''); await field('vatBuilding').blur(); await expect(told).toHaveText('1,643.7만원');
+  await box.locator('summary').click(); await expect(box.locator('[data-buy-note=vatLand]')).toHaveText('㎡당 1,500,000원 × 200㎡ (2026년)'); await expect(box.locator('[data-buy-note=vatBase]')).toHaveText('연면적 400㎡, 2003년 준공');
+  await box.locator('summary').evaluate(node => node.scrollIntoView()); await page.screenshot({path: info.outputPath('sale-vat-split.png')});
+  await field('vatLand').fill('6억'); await field('vatBase').fill('2억'); await expect(field('vatBuilding')).toHaveValue('25,000');
+  const need = await panel.locator('[data-buy-out=need]').textContent();
+  await press('임대사업 통째로'); await expect(told).toHaveText('없음'); await expect(field('vatBuilding')).toBeHidden(); await page.screenshot({path: info.outputPath('sale-vat-whole.png')});
+  // It is paid back, so the cash a purchase needs stays as it was.
+  await expect(panel.locator('[data-buy-out=need]')).toHaveText(need); await press('일반 매매'); await expect(told).toHaveText('1,000만원');
+  await panel.locator('[data-buy-act=taxOpen]').click(); await press('상가·건물'); await expect(told).toHaveText('2,500만원'); await press('주택'); await expect(basis).toHaveText('주택');
+  expect(await box.evaluate(node => [...node.querySelectorAll('button, .nv-buy-input')].filter(one => one.offsetWidth && one.scrollWidth > one.clientWidth + 1).length)).toBe(0);
+});
