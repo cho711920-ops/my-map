@@ -1153,3 +1153,16 @@
     .nv-lease-input { height: 48px; }
   }
 }
+
+/* Taking a listing out of the folder shown on the map */
+#list .item-action-row > .favorite-map-remove-v1 { flex: none; min-height: 28px; margin: 0 4px 0 auto; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--nv-red); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+#list .item-action-row > .favorite-map-remove-v1 + .item-memo-toggle { margin-left: 0; }
+/* A sale has one more action than a lease: the row gives up air, not a button. */
+#list .item-action-row.nv-with-remove { flex-wrap: nowrap !important; gap: 0 !important; }
+#list .item-action-row.nv-with-remove .item-action-left { flex: 0 1 auto !important; flex-wrap: nowrap !important; width: auto !important; min-width: 0 !important; }
+#list .item-action-row.nv-with-remove .item-memo-toggle { flex: none !important; width: auto !important; min-width: 0 !important; padding: 0 4px !important; }
+html:not([data-listing-trade-mode="lease"]) #list .item-action-row.nv-with-remove > .favorite-map-remove-v1 { margin-right: 0; padding: 0 5px; }
+html:not([data-listing-trade-mode="lease"]) #list .item-action-row.nv-with-remove .item-action-left > button:nth-child(n+3) { padding-inline: 8px !important; }
+@media (max-width: 767px) { html:not([data-listing-trade-mode="lease"]) #list .item-action-row.nv-with-remove .item-action-left > button:nth-child(n+3) { padding-inline: 6px !important; } }
+#list .item-action-row > .favorite-map-remove-v1:hover { background: #fdeceb; }
+#list .item-action-row > .favorite-map-remove-v1:focus-visible { outline: 2px solid var(--nv-red); outline-offset: -2px; }

@@ -1048,3 +1048,26 @@ test('dressing the rows asks for the width of the window once, and a new width i
   const next = isPhone(info) ? 360 : 1500; await page.setViewportSize({width: next, height: 800}); await expect.poll(() => page.evaluate(() => innerWidth)).toBe(next);
   expect(errors).toEqual([]);
 });
+
+test('taking a listing out of a folder on the map is beside its memo, in one row, in every market', async ({page}, info) => {
+  await open(page, info); if (!isPhone(info)) await page.setViewportSize({width: 1794, height: 866}); await showList(page, info);
+  await page.waitForFunction(() => window.JSV6ListStore && window.showUnifiedFavoriteOnMapV7);
+  const rows = page.locator('#list .item'), remove = page.locator('#list .item-action-row > .favorite-map-remove-v1');
+  for (const market of ['land_sale', 'building_sale', 'lease']) {
+    await page.locator('[data-market-v249=' + market + ']').first().evaluate(node => node.click()); await showList(page, info); await expect(rows.first()).toBeVisible(); await expect.poll(() => page.evaluate(() => currentItems.length)).toBeGreaterThan(5);
+    await page.evaluate(() => { const at = '2026-12-20T00:00:00Z', refs = currentItems.slice(0, 6).map(one => 'property:' + one.propertyId); JSV6ListStore.save('favorite', [{id: 'fav_1', name: '카페 손님', itemKeys: refs, createdAt: at, updatedAt: at}]); showUnifiedFavoriteOnMapV7('fav_1'); });
+    await showList(page, info); await expect(remove).toHaveCount(6); await expect(page.locator('#list .item-compact-head-v650 .favorite-map-remove-v1')).toHaveCount(0);
+    for (const width of isPhone(info) ? [390, 360] : [1794, 1024]) {
+      await page.setViewportSize({width, height: 850});
+      // One row, nothing over its neighbour, and the memo stays at the end.
+      await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#list .item-action-row')].every(row => { const all = [...row.querySelectorAll('button')].filter(one => one.offsetWidth), at = all.map(one => one.getBoundingClientRect()); return all.at(-1).matches('.item-memo-toggle') && all.at(-2).matches('.favorite-map-remove-v1') && at.every((one, n) => Math.abs(one.top + one.height / 2 - at[0].top - at[0].height / 2) < 2 && (!n || one.left >= at[n - 1].right - 1)) && at.at(-1).right <= row.getBoundingClientRect().right + 1; }))).toBe(true);
+    }
+    await page.screenshot({path: info.outputPath('folder-remove-' + market + '.png')});
+    if (market !== 'lease') await page.evaluate(() => { window.favoriteOnly = false; window.activeFavoriteFolderId = ''; applyFilter(); });
+  }
+  // It asks first; a yes takes out this listing alone, and the ordinary list has no such button.
+  page.once('dialog', dialog => dialog.dismiss()); await remove.first().click(); await expect(remove).toHaveCount(6);
+  const first = await rows.first().getAttribute('data-property-id'); page.once('dialog', dialog => dialog.accept()); await remove.first().click(); await expect(remove).toHaveCount(5);
+  expect(await page.evaluate(() => JSV6ListStore.load('favorite')[0].itemKeys)).not.toContain('property:' + first); await expect(page.locator('#unifiedDetailDrawerV8[aria-hidden="false"]')).toHaveCount(0);
+  await page.evaluate(() => { window.favoriteOnly = false; window.activeFavoriteFolderId = ''; applyFilter(); }); await expect(remove).toHaveCount(0); await expect(page.locator('#list .nv-with-remove')).toHaveCount(0);
+});

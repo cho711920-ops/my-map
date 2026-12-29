@@ -43,6 +43,9 @@
       button.setAttribute('aria-label', '찜'); button.setAttribute('aria-haspopup', 'dialog'); button.innerHTML = HEART; card.append(button);
     }
     paint(button, item);
+    // A folder shown on the map: its removal goes beside the memo, away from the address.
+    var remove = card.querySelector('.item-compact-head-v650 > .favorite-map-remove-v1'), memo = card.querySelector('.item-action-row > .item-memo-toggle');
+    if (remove && memo) { memo.before(remove); memo.parentNode.classList.add('nv-with-remove'); }
   }
   function sync() {
     document.querySelectorAll('#list .item > .nv-heart').forEach(function(button) {
