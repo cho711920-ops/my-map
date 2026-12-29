@@ -1164,5 +1164,10 @@
 html:not([data-listing-trade-mode="lease"]) #list .item-action-row.nv-with-remove > .favorite-map-remove-v1 { margin-right: 0; padding: 0 5px; }
 html:not([data-listing-trade-mode="lease"]) #list .item-action-row.nv-with-remove .item-action-left > button:nth-child(n+3) { padding-inline: 8px !important; }
 @media (max-width: 767px) { html:not([data-listing-trade-mode="lease"]) #list .item-action-row.nv-with-remove .item-action-left > button:nth-child(n+3) { padding-inline: 6px !important; } }
+/* The number of the same listings is never cut: the actions beside it stand closer. */
+#list .item[data-nv-several] .nv-with-remove .unified-expand-btn-v8 { flex: none !important; padding-inline: 5px !important; }
+#list .item[data-nv-several] .nv-with-remove .item-action-left > button:not(.unified-expand-btn-v8, .lease-state-button-v283):nth-child(n) { padding-inline: 4px !important; }
+@media (max-width: 767px) { #list .item[data-nv-several] .nv-with-remove .item-action-left > button:not(.unified-expand-btn-v8, .lease-state-button-v283):nth-child(n) { padding-inline: 2px !important; } }
+#list .item[data-nv-several] .nv-with-remove .item-contact-button-v654::before { content: none !important; }
 #list .item-action-row > .favorite-map-remove-v1:hover { background: #fdeceb; }
 #list .item-action-row > .favorite-map-remove-v1:focus-visible { outline: 2px solid var(--nv-red); outline-offset: -2px; }

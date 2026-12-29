@@ -1062,6 +1062,9 @@ test('taking a listing out of a folder on the map is beside its memo, in one row
       // One row, nothing over its neighbour, and the memo stays at the end.
       await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#list .item-action-row')].every(row => { const all = [...row.querySelectorAll('button')].filter(one => one.offsetWidth), at = all.map(one => one.getBoundingClientRect()); return all.at(-1).matches('.item-memo-toggle') && all.at(-2).matches('.favorite-map-remove-v1') && at.every((one, n) => Math.abs(one.top + one.height / 2 - at[0].top - at[0].height / 2) < 2 && (!n || one.left >= at[n - 1].right - 1)) && at.at(-1).right <= row.getBoundingClientRect().right + 1; }))).toBe(true);
     }
+    // A listing with more than ten of the same: its number is read whole beside the removal.
+    await page.evaluate(() => { const row = document.querySelector('#list .item-action-row'), left = row.querySelector('.item-action-left'); row.closest('.item').setAttribute('data-nv-several', ''); let button = row.querySelector('.unified-expand-btn-v8'); if (!button) { button = document.createElement('button'); button.className = 'unified-expand-btn-v8'; left.querySelector('.item-source-link-btn').replaceWith(button); } button.textContent = '동일매물 14개'; });
+    for (const width of isPhone(info) ? [390, 360] : [1794, 1024]) { await page.setViewportSize({width, height: 850}); await expect.poll(() => page.evaluate(() => { const row = document.querySelector('#list .item-action-row'), button = row.querySelector('.unified-expand-btn-v8'); return button.scrollWidth <= button.clientWidth && row.lastElementChild.getBoundingClientRect().right <= row.getBoundingClientRect().right + 1; })).toBe(true); }
     await page.screenshot({path: info.outputPath('folder-remove-' + market + '.png')});
     if (market !== 'lease') await page.evaluate(() => { window.favoriteOnly = false; window.activeFavoriteFolderId = ''; applyFilter(); });
   }
