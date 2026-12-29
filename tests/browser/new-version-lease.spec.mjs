@@ -12,28 +12,32 @@ test('the lease calculator opens under the size of a new building and works out 
   };
   const put = (name, value) => dialog.locator(`[data-lease=${name}]`).fill(value), press = name => dialog.getByRole('button', {name, exact: true}).click(), told = name => dialog.locator(`[data-lease-out=${name}]`);
   await start();
-  await expect(told('swapTold')).toHaveText('지금 보증금을 넣어 주세요.');
+  await expect(told('swapTold')).toHaveText('위에 지금 보증금부터 넣어 주세요.'); await expect(dialog.locator('[data-lease-step]').first()).toBeDisabled();
   await page.screenshot({path: info.outputPath('lease-empty.png')});
-  // A shop: 2,000 more deposit takes 20 off the rent at 12% a year.
+  // A shop: 2,000 more deposit takes 20 off the rent at 10 for each 1,000. Either box makes the other.
   await put('deposit', '3000'); await put('rent', '150'); await put('nextDeposit', '5000');
-  await expect(told('swap')).toHaveText('130만원'); await expect(told('swapTold')).toContainText('20만원 내려갑니다');
-  await expect(told('raiseRent')).toContainText('157'); await expect(told('sum')).toHaveText('1억 8,000만원'); await expect(told('verdict')).toHaveText('5억 4,000만원 기준 안에 있습니다');
-  await page.screenshot({path: info.outputPath('lease-shop.png')});
-  await press('전세로'); await expect(told('swap')).toHaveText('1억 8,000만원');
-  await press('월세 정하기'); await put('nextRent', '100'); await expect(told('swap')).toHaveText('8,000만원');
-  await press('보증금 정하기'); await put('nextDeposit', '1000'); await put('rate', '15');
-  await expect(told('swapWarn')).toContainText('12%가 법 상한'); await put('rate', '');
-  await put('rent', '600'); await expect(told('verdict')).toHaveText('5억 4,000만원 기준을 9,000만원 넘습니다'); await expect(told('raiseTold')).toContainText('5% 상한이 없습니다');
+  await expect(dialog.locator('[data-lease=nextRent]')).toHaveValue('130'); await expect(told('swap')).toHaveText('보증금 5,000만원 / 월세 130만원'); await expect(told('swapTold')).toHaveText('월세가 매달 20만원 내려갑니다.');
+  await expect(told('rate')).toHaveText('보증금 1,000만원 = 월세 10만원 (1년 12%)'); await page.screenshot({path: info.outputPath('lease-shop.png')});
+  await put('nextRent', '100'); await expect(dialog.locator('[data-lease=nextDeposit]')).toHaveValue('8000'); await expect(told('swapTold')).toHaveText('보증금을 5,000만원 더 받습니다.');
+  await dialog.locator('[data-lease-step="1000"]').click(); await expect(told('swap')).toHaveText('보증금 9,000만원 / 월세 90만원'); await press('전세로'); await expect(told('swap')).toHaveText('전세 1억 8,000만원');
+  await put('nextDeposit', '19000'); await expect(told('swapTold')).toContainText('월세를 다 없애도 전세 1억 8,000만원'); await expect(dialog.locator('[data-lease=nextRent]')).toHaveValue('');
+  await dialog.locator('summary').click(); await put('per', '12'); await put('nextDeposit', '1000'); await expect(told('swap')).toHaveText('보증금 1,000만원 / 월세 174만원'); await expect(told('swapWarn')).toContainText('월세 10만원이 법 상한'); await put('per', '');
+  // One question at a time.
+  await press('재계약'); await expect(told('swap')).toBeHidden(); await expect(told('raise')).toHaveText('보증금 3,150만원 / 월세 157.5만원'); await expect(told('raiseBy')).toHaveText('보증금 150만원, 월세 7.5만원 올라갑니다.');
+  await press('3%'); await expect(told('raise')).toHaveText('보증금 3,090만원 / 월세 154.5만원'); await put('percent', '7'); await expect(told('raiseTold')).toContainText('5%까지'); await press('5%'); await page.screenshot({path: info.outputPath('lease-raise.png')});
+  await press('세입자 보호'); await expect(told('verdict')).toHaveText('법 기준 안에 있습니다'); await expect(told('safeTold')).toContainText('1억 8,000만원입니다(환산보증금)'); await page.screenshot({path: info.outputPath('lease-safe.png')});
+  await put('rent', '600'); await expect(told('verdict')).toHaveText('법 기준을 넘어 일부만 보호받습니다'); expect(await dialog.locator('dd').allTextContents()).toEqual(['없음', '있음', '있음', '없음', '해당 없음']);
+  await press('재계약'); await expect(told('raiseTold')).toContainText('5% 상한이 없습니다'); await press('전세·월세 바꾸기');
   await put('rent', '백오십'); await expect(dialog.locator('[data-lease=rent]')).toHaveAttribute('aria-invalid', ''); await expect(told('swap')).toHaveText('-');
   // A home: the base rate of the bank and 2 points.
   await press('주택'); await put('deposit', '8000'); await put('rent', '0'); await put('nextDeposit', '2000');
-  await expect(dialog.locator('[data-lease=base]')).toBeVisible(); await expect(told('swap')).toHaveText('26.25만원');
-  await expect(told('first')).toHaveText('최대 2,800만원'); await press('세종'); await expect(told('first')).toHaveText('최대 4,800만원');
+  await expect(dialog.locator('[data-lease=base]')).toBeVisible(); await expect(told('swap')).toHaveText('보증금 2,000만원 / 월세 26.25만원');
   await page.screenshot({path: info.outputPath('lease-home.png')});
+  await press('세입자 보호'); await expect(dialog.locator('dd').last()).toHaveText('최대 2,800만원'); await press('세종'); await expect(dialog.locator('dd').last()).toHaveText('최대 4,800만원'); await press('전세·월세 바꾸기');
   // Nothing is cut off, nothing is too small for a finger, and the end can be reached.
   const fit = await dialog.evaluate(node => {
     const all = [...node.querySelectorAll('button, .nv-lease-input')].filter(one => one.offsetWidth), body = node.querySelector('.nv-lease-body'), box = node.getBoundingClientRect(); body.scrollTop = 1e5;
-    return {low: Math.min(...all.map(one => one.offsetHeight)), wide: body.scrollWidth - body.clientWidth, cut: all.filter(one => one.scrollWidth > one.clientWidth + 1).map(one => one.textContent), inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight, end: body.lastElementChild.getBoundingClientRect().bottom <= box.bottom};
+    return {low: Math.min(...all.map(one => one.offsetHeight)), wide: body.scrollWidth - body.clientWidth, cut: all.filter(one => one.scrollWidth > one.clientWidth + 1).map(one => one.textContent), inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight, end: [...body.children].filter(one => one.offsetHeight).pop().getBoundingClientRect().bottom <= box.bottom};
   });
   expect(fit).toEqual({low: fit.low, wide: 0, cut: [], inside: true, end: true}); expect(fit.low).toBeGreaterThanOrEqual(phone ? 44 : 32);
   await page.screenshot({path: info.outputPath('lease-end.png')});
