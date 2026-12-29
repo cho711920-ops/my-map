@@ -1,7 +1,7 @@
 // /new is the same application document as "/" with its own stylesheets and
 // its own extra scripts. Listing reads, saves, roles and login stay in one place.
 // Browsers keep these files for a year: raise it whenever one of them changes.
-const VERSION = 41;
+const VERSION = 42;
 const HEAD = ['new-version-v1', 'new-version-windows-v1', 'new-version-phone-v1'].map(name => '<link rel="stylesheet" href="css/' + name + '.css?v=' + VERSION + '">').join('\n');
 export const THEME_PREFIX = 'new-theme-';
 // The first list is asked for while the document is still arriving, instead of
@@ -16,7 +16,7 @@ export const EARLY_LISTING = `<script>
     ['keyword','typeFilter','sourceFilter','floorQuickFilter','brokerageFeeFilter','sortFilter','industryFilter','minDeposit','maxDeposit','minRent','maxRent','minPremium','maxPremium','minArea','maxArea','minFloor','maxFloor','saleLandMin','saleLandMax','saleGrossMin','saleGrossMax','saleYieldMin','saleYieldMax','saleUnitPriceMin','saleUnitPriceMax','saleCategoryFilter','saleLandUseFilter','saleZoningFilter'].forEach(function (name) { filters[name] = name === 'sortFilter' ? 'latest' : ''; });
     var spec = JSON.stringify({mode: mode, filters: filters, hideDone: true, doneOnly: false, gongsilOnly: false, newListingDays: 0}), epoch = localStorage.getItem('js-query-epoch-v152:' + account) || '';
     var known = saved && saved.account === account && saved.modes[mode], params = {spec: spec};
-    if (known && known.spec === spec && known.epoch === epoch) { params.since = known.since; params.fields = JSON.stringify(known.fields); }
+    if (known && known.spec === spec && known.epoch === epoch) { params.since = known.since; params.fields = JSON.stringify(known.fields); params.delta = '400'; }
     else if (mode !== 'lease') return;
     params.navigation = '228';
     var controller = new AbortController(), query = new URLSearchParams(Object.assign({}, params, {action: 'listingQuery', expectedAccountEmail: account, _: String(Date.now())}));

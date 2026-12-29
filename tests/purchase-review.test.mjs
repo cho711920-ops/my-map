@@ -24,8 +24,8 @@ test('the acquisition tax follows the building and the customer', () => {
   assert.deepEqual([tax(100000, {kind: 'home', homes: 3, big: true}), tax(100000, {kind: 'home', company: true, big: true})], [9000, 13400]);
   // A home with a low official price is taxed as usual, whoever buys it.
   assert.equal(tax(20000, {kind: 'home', homes: 4, cheap: true}), 220);
-  // The first home saves up to 200만원 of the tax itself, up to a price of 12억.
-  assert.deepEqual([tax(50000, {kind: 'home', first: true}), tax(130000, {kind: 'home', first: true}), tax(50000, {kind: 'home', first: true, homes: 2})], [350, 4290, 550]);
+  // The first home saves up to 200만원 and the education tax on it, up to a price of 12억.
+  assert.deepEqual([tax(50000, {kind: 'home', first: true}), tax(130000, {kind: 'home', first: true}), tax(50000, {kind: 'home', first: true, homes: 2})], [330, 4290, 550]);
   // Homes above a shop: each part has its own rate.
   assert.equal(tax(100000, {kind: 'mixed', share: 60}), 2500);
   assert.equal(tax(100000, {kind: 'mixed', share: 60, homes: 3}), 6880);
@@ -71,4 +71,15 @@ test('the real yield is what is left after interest and empty rooms, on the cash
   assert.equal(Number(result.cover.toFixed(2)), 2.16); assert.equal(Math.round(result.share), 33);
   assert.equal(review({price: null, funds: 100}).need, null);
   assert.equal(review({price: 100, deposit: 120, rent: 1}).yield, null);
+});
+
+test('a first home also saves the education tax on the reduced part, and a half said amount is asked again', () => {
+  const first = (price, who) => { const one = acquisitionTax(price, {kind: 'home', homes: 1, first: true, ...who}); return [one.main, one.education, one.relief, one.total].map(value => Math.round(value * 100) / 100); };
+  assert.deepEqual(first(30000), [300, 10, 200, 110]);
+  assert.deepEqual(first(15000), [150, 0, 150, 0]);
+  assert.deepEqual(first(100000), [3000, 280, 200, 3080]);
+  assert.deepEqual(first(130000), [3900, 390, 0, 4290]);
+  assert.deepEqual(first(50000, {kind: 'mixed', share: 60}), [1100, 90, 200, 1030]);
+  for (const text of ['2억5', '3천5', '1억2천5']) assert.equal(amount(text), null, text);
+  for (const [text, want] of [['2억5천', 25000], ['1억 2,000', 12000], ['2억 5만원', 20005], ['3천50', 3050], ['1억 500', 10500], ['7', 7]]) assert.equal(amount(text), want, text);
 });

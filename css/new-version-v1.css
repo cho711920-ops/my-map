@@ -360,8 +360,6 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
   > footer > button { min-height: 36px; padding: 0 10px; border-radius: 9px; color: var(--nv-sub); font-size: 14px; &:hover { background: var(--nv-paper); color: var(--nv-ink); } }
   &[data-none] [data-fav="off"] { visibility: hidden; }
   > form { display: none; gap: 6px; padding: 6px 2px 2px; }
-  [data-fav="pick"] { display: none; }
-  &[data-brief] { > div, [data-fav="new"] { display: none; } [data-fav="pick"] { display: block; } > footer { margin-top: 0; padding-top: 2px; border-top: 0; } }
   &[data-phone] { top: auto; right: 12px; bottom: calc(var(--jsm-nav-height, 64px) + 10px); left: 12px; width: auto; max-width: 440px; margin: 0 auto; }
   &[data-phone] > p { font-size: 15px; }
   &[data-phone] :is(footer > button, > div > button, input, form > button) { min-height: 44px; font-size: 16px; }

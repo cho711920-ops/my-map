@@ -1,3 +1,5 @@
+import {queryDeltaV160} from '../../cloudflare/src/query-delta-v160.js';
+import {compactDeltaV400} from '../../cloudflare/src/query-delta-v400.js';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
@@ -1070,6 +1072,37 @@ test.describe('the first list is asked for while the page is still arriving', ()
     sent = await again(); expect(await used(page)).toBe('refused'); expect(sent.length).toBe(2);
   });
 
+  test('a changed list arrives as the short change set, and a damaged one is replaced by the complete list', async ({page}, info) => {
+    const errors = await open(page, info), all = await count(page);
+    await expect.poll(async () => (await saved(page))?.modes.lease?.since || '').not.toBe('');
+    let broken = false; const asked = [];
+    await page.route('**/api/data?**', async route => {
+      const url = new URL(route.request().url()), since = url.searchParams.get('since');
+      if (url.searchParams.get('action') !== 'listingQuery' || !since) return route.continue();
+      asked.push(url.searchParams.get('delta'));
+      for (const name of ['since', 'fields', 'delta']) url.searchParams.delete(name);
+      const packet = await (await route.fetch({url: url.href})).json(), at = name => packet.fields.indexOf(name), last = packet.rows.at(-1);
+      last[at('rent')] = 4321; packet.rows = [last, ...packet.rows.slice(0, -1)]; packet.revision += broken ? '-damaged' : '-changed';
+      // The later check of the same revision gets the server's own short answer.
+      if (since === packet.revision) return route.fulfill({json: await queryDeltaV160({state: {revision: since}, since, changes: () => []}), headers: {'x-js-query-schema': 'readonly-delta-v160', 'x-js-query-revision-v152': since}});
+      const delta = compactDeltaV400(await queryDeltaV160({state: {revision: packet.revision}, since, changes: () => [last[at('propertyId')]], loadPacket: async () => packet}));
+      if (broken) delta.orderV400.check += 1;
+      return route.fulfill({json: delta, headers: {'x-js-query-schema': 'readonly-delta-v160', 'x-js-query-revision-v152': packet.revision}});
+    });
+    // Every kind of transfer since the page opened, in order.
+    await page.addInitScript(() => { const kinds = window.fixtureKinds = []; new MutationObserver(() => { const kind = document.documentElement?.dataset.queryTransferV160; if (kind && kinds.at(-1) !== kind) kinds.push(kind); }).observe(document, {subtree: true, attributes: true, attributeFilter: ['data-query-transfer-v160']}); });
+    const transfer = () => page.evaluate(() => window.fixtureKinds[0]);
+    for (const [bad, kind] of [[false, 'delta'], [true, 'full-after-invalid-delta']]) {
+      broken = bad; asked.length = 0; await page.reload();
+      await expect.poll(transfer).toBe(kind); await expect(badge(page)).toHaveAttribute('data-pending', 'false');
+      await expect.poll(() => count(page)).toBe(all); expect(asked.length).toBeGreaterThan(0); expect(asked.every(value => value === '400')).toBe(true);
+      await showList(page, info); await decoded(page.locator('#list .item .unified-thumb-v8 img').first());
+      const since = async () => (await saved(page)).modes.lease.since;
+      if (bad) await expect.poll(since).not.toMatch(/-(changed|damaged)$/); else await expect.poll(since).toContain('-changed');
+    }
+    expect(errors).toEqual([]);
+  });
+
   test('a signed-out page shows only the sign-in, and "/" keeps asking as before', async ({page, request}, info) => {
     await open(page, info);
     await expect.poll(async () => (await saved(page))?.modes.lease?.since || '').not.toBe('');
@@ -1518,7 +1551,7 @@ test('a building for sale opens with the purchase calculator beside it', async (
   await choose('homes', '3채').click(); await expect(value('tax')).toHaveText('8,400만원'); await expect(value('need')).toHaveText('5억 3,400만원');
   await tax.locator('[data-tax-check=cheap]').check(); await expect(value('tax')).toHaveText('3,300만원'); await tax.locator('[data-tax-check=cheap]').uncheck();
   await choose('company', '법인').click(); await expect(value('tax')).toHaveText('1억 2,400만원'); await expect(tax.locator('[data-tax-row=homes]')).toBeHidden();
-  await choose('company', '개인').click(); await choose('homes', '1채').click(); await tax.locator('[data-tax-check=first]').check(); await expect(value('tax')).toHaveText('3,100만원');
+  await choose('company', '개인').click(); await choose('homes', '1채').click(); await tax.locator('[data-tax-check=first]').check(); await expect(value('tax')).toHaveText('3,080만원');
   await tax.locator('[data-tax-check=first]').uncheck();
   await choose('kind', '상가주택').click(); await expect(field('share')).toHaveValue('60'); await expect(value('tax')).toHaveText('2,500만원'); await expect(panel.locator('[data-buy-basis]')).toHaveText('주택 1채, 주택 1.1% 상가 4.6%');
   await panel.locator('[data-buy-act=taxOpen]').evaluate(node => node.scrollIntoView()); await page.screenshot({path: info.outputPath('tax-mixed.png')});

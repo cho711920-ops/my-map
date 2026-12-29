@@ -89,7 +89,7 @@ const toMarket = async (page, info, market) => {
   await showList(page, info);
 };
 
-test('one press of the heart keeps a listing, and the window beside it changes the folder', async ({page}, info) => {
+test('the heart asks for the folder first, and one press on a folder keeps the listing', async ({page}, info) => {
   const errors = await open(page, info);
   // One heart on a card, also where a phone had another one.
   await expect(page.locator('#list .phone-card-favorite-v2:visible')).toHaveCount(0);
@@ -103,20 +103,26 @@ test('one press of the heart keeps a listing, and the window beside it changes t
   await page.keyboard.type('카페 손님'); await page.keyboard.press('Enter');
   await expect(heart(0)).toHaveAttribute('aria-pressed', 'true');
   expect(await kept()).toEqual([['카페 손님', [ids[0]]]]);
-  // The next heart works with one press while the window of the first is still open, and opens no detail.
+  await expect(panel).toBeHidden();
+  // Nothing is saved by the heart itself, also when the window is left again.
   await heart(1).click();
+  await expect(panel.locator('p')).toHaveText('어느 폴더에 담을까요?'); await expect(panel.locator('[data-fav=off]')).toBeHidden();
+  await page.keyboard.press('Escape'); await expect(panel).toBeHidden();
+  await expect(heart(1)).toHaveAttribute('aria-pressed', 'false'); expect(await kept()).toEqual([['카페 손님', [ids[0]]]]);
+  // The next heart works while the window of another is open. One press on the folder, and it is done.
+  await heart(0).click(); await expect(panel.locator('p')).toHaveText('찜한 매물');
+  await heart(1).click(); await expect(panel.locator('p')).toHaveText('어느 폴더에 담을까요?');
+  await panel.locator('[data-folder]').click(); await expect(panel).toBeHidden(); await expect(heart(1)).toBeFocused();
   await expect(heart(1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(panel.locator('p')).toHaveText('‘카페 손님’ 폴더에 찜했습니다');
   await expect(page.locator('#unifiedDetailDrawerV8.open')).toHaveCount(0);
   expect((await kept())[0][1].slice().sort()).toEqual(ids.slice().sort());
-  // Just kept: another folder takes it over. The same name twice is refused.
-  if (isPhone(info)) { await expect(panel.locator('[data-folder]').first()).toBeHidden(); await panel.locator('[data-fav=pick]').click(); }
+  // A new folder from the same window, chosen instead of the first. The same name twice is refused.
+  await heart(1).click(); await panel.locator('[data-fav=off]').click(); await heart(1).click();
   await panel.locator('[data-fav=new]').click(); await panel.locator('input').fill('카페 손님'); await page.keyboard.press('Enter');
   await expect(panel.locator('p')).toHaveText('같은 이름의 폴더가 있습니다');
   await panel.locator('input').fill('공장 자리'); await page.keyboard.press('Enter');
-  await expect(panel.locator('[aria-pressed=true]')).toHaveText('공장 자리');
+  await expect(panel).toBeHidden(); await expect(heart(1)).toHaveAttribute('aria-pressed', 'true');
   expect(await kept()).toEqual([['카페 손님', [ids[0]]], ['공장 자리', [ids[1]]]]);
-  await page.keyboard.press('Escape'); await expect(panel).toBeHidden(); await expect(heart(1)).toBeFocused();
   // Kept before: opening changes nothing, and it can be in two folders.
   await heart(0).click(); await expect(panel.locator('p')).toHaveText('찜한 매물');
   await panel.locator('[data-folder]', {hasText: '공장 자리'}).click();
@@ -135,12 +141,12 @@ test('a heart that could not be saved stays empty and says so', async ({page}, i
   const heart = page.locator('#list .item > .nv-heart').first(), panel = page.locator('#nvFavorite');
   await page.waitForFunction(() => window.JSV6ListStore);
   await page.evaluate(() => { JSV6ListStore.save('favorite', [{id: 'fav_a', name: '손님', itemKeys: [], createdAt: '2026-01-01', updatedAt: '2026-01-01'}]); JSV6ListStore.save = () => false; });
-  await heart.click();
+  await heart.click(); await panel.locator('[data-folder]').click();
   await expect(panel.locator('p')).toContainText('저장하지 못했습니다');
   await expect(heart).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('a heart pressed before the folders are there is kept as soon as they are', async ({page}, info) => {
+test('a heart pressed before the folders are there asks as soon as they are', async ({page}, info) => {
   await open(page, info);
   const heart = page.locator('#list .item > .nv-heart').first(), panel = page.locator('#nvFavorite'), folder = {id: 'fav_a', name: '손님', itemKeys: [], createdAt: '2026-01-01', updatedAt: '2026-01-01'};
   await page.waitForFunction(() => window.JSV6ListStore);
@@ -149,12 +155,12 @@ test('a heart pressed before the folders are there is kept as soon as they are',
   // The rows still settle at this moment: that does not lose the press.
   await page.evaluate(() => { document.getElementById('list').dispatchEvent(new Event('scroll')); window.dispatchEvent(new Event('resize')); });
   await page.evaluate(() => { window.JSV6ListStore = window.__store; });
-  await expect(panel.locator('p')).toHaveText('‘손님’ 폴더에 찜했습니다'); await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.locator('p')).toHaveText('어느 폴더에 담을까요?'); await panel.locator('[data-folder]').click(); await expect(heart).toHaveAttribute('aria-pressed', 'true');
   // A new device: the window asks for a first folder, then the folders of the account arrive.
-  await page.keyboard.press('Escape'); await page.evaluate(() => JSV6ListStore.save('favorite', []));
+  await expect(panel).toBeHidden(); await page.evaluate(() => JSV6ListStore.save('favorite', []));
   await heart.click(); await expect(panel.locator('input')).toBeVisible();
   await page.evaluate(one => { JSV6ListStore.save('favorite', [one]); }, folder);
-  await expect(panel.locator('input')).toBeHidden(); await expect(panel.locator('p')).toHaveText('담을 폴더를 골라 주세요');
+  await expect(panel.locator('input')).toBeHidden(); await expect(panel.locator('p')).toHaveText('어느 폴더에 담을까요?');
   await panel.locator('[data-folder]').click(); await expect(heart).toHaveAttribute('aria-pressed', 'true');
 });
 

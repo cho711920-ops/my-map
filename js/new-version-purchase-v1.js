@@ -17,6 +17,8 @@
     if ((match = /^(\d+(?:\.\d+)?)(만원|만|원)?$/.exec(text))) return match[2] === '원' ? Number(match[1]) / 10000 : Number(match[1]);
     match = /^(?:(\d+(?:\.\d+)?)억)?(?:(\d+(?:\.\d+)?)천)?(?:(\d+(?:\.\d+)?)백)?(\d+(?:\.\d+)?)?(?:만원|만|원)?$/.exec(text);
     if (!match || !(match[1] || match[2] || match[3])) return null;
+    // "2억5" and "3천5" are said for 2억5천 and 3천5백: ask again instead of adding 5만.
+    if (match[4] && !/만원?$/.test(text) && Number(match[4]) < (match[2] || match[3] ? 10 : 100)) return null;
     return Number((Number(match[1] || 0) * 10000 + Number(match[2] || 0) * 1000 + Number(match[3] || 0) * 100 + Number(match[4] || 0)).toFixed(4));
   }
   function won(value) {
@@ -53,6 +55,8 @@
     var plain = house <= 60000 ? 1 : house <= 90000 ? Math.round((house * 2 / 30000 - 3) * 100) / 100 : 3, rate = [plain, 8, 12][level];
     var main = house * rate / 100, relief = who.first && !who.company && homes === 1 && house > 0 && house <= 120000 ? Math.min(200, main) : 0;
     var education = (house * (level ? 0.4 : plain / 10) + shop * (young ? 1.2 : 0.4)) / 100, rural = (house * (who.big ? [0.2, 0.6, 1][level] : 0) + shop * 0.2) / 100;
+    // 제151조 제1항 제1호: the education tax falls by the same part as the reduced tax.
+    if (relief) education -= house * plain / 1000 * relief / main;
     main += shop * (young ? 0.08 : 0.04);
     return {main: main, education: education, rural: rural, relief: relief, total: main + education + rural - relief, heavy: level > 0,
       houseRate: Math.round((rate + (level ? 0.4 : plain / 10) + (who.big ? [0.2, 0.6, 1][level] : 0)) * 100) / 100, shopRate: young ? 9.4 : 4.6};
@@ -144,7 +148,7 @@
   function taxHtml() {
     return '<div class="nv-buy-tax"><button type="button" data-buy-act="taxOpen" aria-expanded="false" aria-controls="nvPurchaseTax"><span>취득세</span><b data-buy-out="tax"></b><small data-buy-basis></small></button><div id="nvPurchaseTax" hidden>' +
       choice('kind', '건물', [['shop', '상가·건물'], ['mixed', '상가주택'], ['home', '주택']]) + choice('company', '사는 사람', [['', '개인'], ['1', '법인']]) + choice('homes', '이 건물까지 주택 수', [['1', '1채'], ['2', '2채'], ['3', '3채'], ['4', '4채 이상']]) +
-      '<div data-tax-row="share">' + field('share', '건물에서 주택 부분', '%', '예: 60') + '<button type="button" data-buy-act="findShare">대장에서 다시 찾기</button></div><div class="nv-buy-checks">' + check('zone', '조정대상지역') + check('moving', '이사하면서 3년 안에 전 집을 팝니다') + check('young', '과밀억제권역, 설립 5년 안 된 법인') + check('cheap', '주택 공시가격이 <span data-tax-low></span>원 이하') + check('big', '한 가구 전용면적이 85㎡ 초과') + check('first', '생애 처음 사는 집') + '</div>' +
+      '<div data-tax-row="share">' + field('share', '건물에서 주택 부분', '%', '예: 60') + '<button type="button" data-buy-act="findShare">대장에서 다시 찾기</button></div><div class="nv-buy-checks">' + check('zone', '조정대상지역') + check('moving', '이사하면서 2년 안에 전 집을 팝니다') + check('young', '과밀억제권역, 설립 5년 안 된 법인') + check('cheap', '주택 공시가격이 <span data-tax-low></span>원 이하') + check('big', '한 가구 전용면적이 85㎡ 초과') + check('first', '생애 처음 사는 집') + '</div>' +
       '<table><tbody data-tax-lines></tbody></table>' + field('taxRate', '세율 직접 입력', '%') + '<p class="nv-buy-help" data-tax-help></p></div></div>';
   }
 
@@ -212,6 +216,8 @@
     else if (draft().told === 'failed' && who.kind !== 'mixed' && !(draft().own.taxCase || {}).kind) notes.push('건축물대장을 받지 못해 광고에 적힌 용도로 골랐습니다. 다르면 위에서 바꿔 주세요.');
     else if (who.kind === 'mixed') notes.push(draft().share && who.share === draft().share ? '건축물대장에 주택과 상가가 함께 있어 층별 면적으로 나눴습니다. 실제 신고는 시가표준액 비율로 나눕니다.' : '주택 부분은 시가표준액 비율이며, 모르면 면적 비율로 어림해 주세요.');
     if (!shop && who.homes > 1 && !who.company) notes.push('같은 세대의 분양권과 주거용 오피스텔도 주택 수에 들어갑니다.');
+    // 지방세법 시행령 제28조의5, since 2026-10-01.
+    if (rows.moving) notes.push('전 집이 조정대상지역 밖에 있으면 3년 안에 팔면 됩니다.');
     if (rows.cheap) notes.push('재개발·재건축 구역 안의 집은 공시가격이 낮아도 중과됩니다.');
     if (rows.first && who.first) notes.push('12억원 이하 집에 직접 살아야 하고, 3년 안에 세를 놓거나 팔면 감면받은 세금을 다시 냅니다.');
     notes.push('주소에 맞춰 ' + region.name + ' 기준으로 계산했습니다' + (region.zone && !shop ? ' (조정대상지역)' : '') + '. 2026년 12월 법령이며, 계약 전에 구청에서 확인해 주세요.');

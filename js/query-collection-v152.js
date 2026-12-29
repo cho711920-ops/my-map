@@ -295,11 +295,40 @@
         if(options.cache)await options.cache.clear(owner);},
       cachedPoints:function(){return points.size;}};
   }
+  function checkV400(text){
+    var hash=0x811c9dc5;
+    for(var index=0;index<text.length;index++)hash=Math.imul(hash^text.charCodeAt(index),0x01000193);
+    return hash>>>0;
+  }
+  function contentCheckV400(rows){
+    var hash=0;rows.forEach(function(row){hash=Math.imul(hash,31)+checkV400(JSON.stringify(row))|0;});return hash>>>0;
+  }
+  // The short order names a master by the last six characters of its ID (see
+  // query-delta-v400.js). Rebuild the ordinary pairs; every later check applies.
+  function orderV400(base,delta){
+    var short=delta.orderV400,idIndex=base.fields.indexOf('propertyId'),tails=new Map(),full=new Set(),changed=new Set(delta.changedIds),sheet=0;
+    if(typeof short.ids!=='string'||!Array.isArray(short.rows)||!Array.isArray(delta.rows))throw fail('목록 순서를 확인하지 못했습니다.');
+    base.rows.map(function(row){return row[idIndex];}).filter(function(value){return!changed.has(value);})
+      .concat(delta.rows.map(function(row){return row?.[idIndex];})).forEach(function(value){
+        var tail=String(value).slice(-6);full.add(value);tails.set(tail,tails.has(tail)?null:value);
+      });
+    var names=short.ids?short.ids.split('\n'):[];
+    if(names.length!==short.rows.length)throw fail('목록 순서를 확인하지 못했습니다.');
+    var order=names.map(function(name,index){
+      var value=name.length===6?tails.get(name):full.has(name)?name:null;
+      if(!value)throw fail('목록 순서 연결이 다릅니다.');
+      sheet+=short.rows[index];return[value,sheet];
+    });
+    if(checkV400(order.map(function(pair){return pair[0];}).join('\n'))!==short.check)throw fail('목록 순서 연결이 다릅니다.');
+    return order;
+  }
   function applyDeltaV160(base,delta){
     validate(base);
+    var short=delta?.orderV400,limit=short?4096:1024;
+    if(short&&delta.unchanged===false&&Array.isArray(delta.changedIds)&&delta.changedIds.length<=limit)delta=Object.assign({},delta,{order:orderV400(base,delta)});
     if(delta?.ok!==true||delta.version!==160||delta.queryDeltaV160!==true||delta.baseRevision!==base.revision||typeof delta.revision!=='string'||!delta.revision)throw fail('목록 변경 기준이 다릅니다.');
     if(delta.unchanged===true){if(delta.revision!==base.revision)throw fail('동일 목록 기준이 다릅니다.');return base;}
-    if(delta.unchanged!==false||JSON.stringify(delta.fields)!==JSON.stringify(base.fields)||!Array.isArray(delta.changedIds)||delta.changedIds.length>1024||
+    if(delta.unchanged!==false||JSON.stringify(delta.fields)!==JSON.stringify(base.fields)||!Array.isArray(delta.changedIds)||delta.changedIds.length>limit||
       !Array.isArray(delta.rows)||!Array.isArray(delta.missingIds)||!Array.isArray(delta.order)||!Number.isSafeInteger(delta.total)||delta.total<0||delta.total>100000||delta.order.length!==delta.total)throw fail('목록 변경 응답이 완전하지 않습니다.');
     var changes=new Set(delta.changedIds),seen=new Set(),byId=new Map(),idIndex=base.fields.indexOf('propertyId'),rowIndex=base.fields.indexOf('sheetRow');
     if(changes.size!==delta.changedIds.length||Array.from(changes).some(function(value){return !id(value);})||rowIndex<0)throw fail('목록 변경 ID가 다릅니다.');
@@ -313,6 +342,7 @@
     });
     var packet=Object.assign({},base,{revision:delta.revision,rows:rows,total:rows.length,cardProjectionV157:delta.cardProjectionV157,grouping:delta.grouping});
     delete packet.perPropertyOverridesV152;delete packet.numericCatalogV177;delete packet.numericLocalV177;validate(packet);
+    if(short&&short.content!==undefined&&contentCheckV400(rows)!==short.content)throw fail('저장된 목록이 최신 목록과 다릅니다.');
     var catalog=base.numericCatalogV177,patch=delta.numericCatalogDeltaV215;
     if(catalog&&patch){
       if(catalog.revision!==base.revision||catalog.version!==177||catalog.complete!==true||catalog.format!=='row-deltas-v177'||

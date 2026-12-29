@@ -164,6 +164,18 @@ test('private conditional refresh sends no catalog for the same revision and exa
 });
 
 
+test('the short change set reaches past the shared history through the kept record, and only when asked for',async()=>{
+  const hash='sha256-v1:'+'d'.repeat(64),wire=queryWireV151(['M-aaaaaa1','M-bbbbbb2'].map((id,index)=>({propertyId:id,sourceSnapshotKey:hash,sheetRow:index+2,rent:55})),'r9');
+  const state={revision:'r9',history:[{revision:'r8',changeIds:[]},{revision:'r9',changeIds:['M-aaaaaa1']}]},kept={version:400,entries:[{revision:'r1',changeIds:[]},{revision:'r8',changeIds:['M-bbbbbb2']}]};
+  const env={DB:{prepare(){throw Error('No SQL');}},MEDIA:{async get(key){const value=key.endsWith('listings.json')?state:key.includes('query-journal-v400')?kept:wire;
+    return {etag:'e',body:new Blob([JSON.stringify(value)]).stream(),customMetadata:{revision:'r9'}};}}};
+  const ask=async(since,more={})=>(await privateListingQueryV151(new Request('https://internal.invalid/',{method:'POST',body:JSON.stringify({revision:'r9',spec:{},since,fields:wire.fields,...more})}),env,{})).json();
+  const near=await ask('r8',{compactDeltaV400:true});assert.equal(near.orderV400.ids,'aaaaa1\nbbbbb2');assert.deepEqual(near.orderV400.rows,[2,1]);assert.equal(near.orderV400.content,undefined);
+  const far=await ask('r1',{compactDeltaV400:true});assert.deepEqual(far.changedIds,['M-bbbbbb2','M-aaaaaa1']);assert.equal(typeof far.orderV400.content,'number');assert.equal(far.contentRows,undefined);
+  assert.equal((await ask('r1')).completeQuery,true);assert.equal((await ask('r0',{compactDeltaV400:true})).completeQuery,true);
+  assert.deepEqual((await ask('r8')).order,[['M-aaaaaa1',2],['M-bbbbbb2',3]]);
+});
+
 test('v244 pre-fix broad parcel responses never replay from older custom caches in any market',async()=>{
  for(const mode of ['building_sale','lease','land_sale']){
   const spec=querySpecV151({mode,filters:{keyword:'56-29'}}),revision='parcel-cache-v244-'+mode;

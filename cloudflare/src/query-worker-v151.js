@@ -12,6 +12,7 @@ import {querySourceV152} from './query-source-v152.js';
 import {buildSheetSnapshot,buildUnifiedSnapshot} from './bounded-snapshot-build.js';
 import {queryCardMediaV159} from './query-card-media-v159.js';
 import {queryDeltaV160} from './query-delta-v160.js';
+import {compactDeltaV400,keepHistoryV400,longHistoryV400,MAX_CHANGES_V400} from './query-delta-v400.js';
 import {preparedQuerySheetV175,QUERY_SALE_FIELDS_V175} from './query-sheet-v175.js';
 import {preparedQueryTransferV189,queryViewKey} from './query-transfer-v189.js';
 import {preparedNavigationV217} from './query-navigation-v217.js';
@@ -59,13 +60,13 @@ function queryHeadersV152(token){return {'content-type':'application/json; chars
 function body(object){return object.httpMetadata?.contentEncoding==='gzip'?object.body.pipeThrough(new DecompressionStream('gzip')):object.body;}
 async function packetBodyV253(response){return new Response(response.headers.get('content-encoding')==='gzip'?response.body.pipeThrough(new DecompressionStream('gzip')):response.body).json();}
 async function revision(env){const object=await env.MEDIA.get(REVISION);if(!object)throw failure('목록 변경 기록을 확인하지 못했습니다.');return JSON.parse(await new Response(body(object)).text());}
-export function queryChangesV151(state,since) {
+export function queryChangesV151(state,since,limit=1024) {
   if(!state?.revision||!since)throw failure('목록 기준 시각이 없습니다.');
   if(state.revision===since)return [];
   const index=(state.history||[]).findIndex(entry=>entry.revision===since);
   if(index<0)throw failure('목록 변경 범위가 준비되지 않았습니다.');
   const changes=state.history.slice(index+1),ids=[...new Set(changes.flatMap(entry=>entry.changeIds||[]))];
-  if(changes.some(entry=>entry.fullReload)||ids.length>1024)throw failure('전체 목록을 다시 준비해야 합니다.');
+  if(changes.some(entry=>entry.fullReload)||ids.length>limit)throw failure('전체 목록을 다시 준비해야 합니다.');
   return ids;
 }
 export function querySpecV151(raw={}) {
@@ -449,7 +450,14 @@ export async function privateListingQueryV151(request,env,context) {
       const response=await privateListingQueryV151(new Request('https://listing-query.internal/',{method:'POST',body:JSON.stringify({revision:state.revision,compressedAvailabilityV253:true,spec})}),env,context);
       return response.ok?packetBodyV253(response):null;
     };
-    const delta=await queryDeltaV160({state,since:input.since,changes:queryChangesV151,loadPacket});
+    let changes=queryChangesV151,prove=false;
+    if(input.compactDeltaV400===true)try{queryChangesV151(state,input.since);}catch{
+      // Too many changes or too long ago for the ordinary record.
+      const history=await longHistoryV400(env.MEDIA,state).catch(()=>state.history);
+      changes=(current,since)=>queryChangesV151({...current,history},since,MAX_CHANGES_V400);prove=true;
+    }
+    const found=await queryDeltaV160({state,since:input.since,changes,loadPacket,withRows:prove});
+    const delta=input.compactDeltaV400===true?compactDeltaV400(found,prove):found;
     if(delta){
       if(!delta.unchanged&&(await revision(env)).revision!==state.revision)throw failure('목록 변경 중 다시 확인합니다.');
       return Response.json(delta,{headers:{...queryHeadersV152(state.revision),'x-js-query-schema':'readonly-delta-v160'}});
@@ -553,7 +561,11 @@ export async function privateListingQueryV151(request,env,context) {
       loadFull:()=>privateListingQueryV151(new Request('https://listing-query.internal/',{method:'POST',headers:{'x-js-query-cache-wait-v189':'1'},
         body:JSON.stringify({revision:state.revision,spec})}),env,context)});
     if((await revision(env)).revision!==state.revision){await response.body?.cancel();throw failure('초기 목록 조회 중 자료가 갱신되었습니다.');}
-    if(warm){await response.body?.cancel();return new Response(null,{status:204,headers:queryHeadersV152(state.revision)});}
+    if(warm){
+      await response.body?.cancel();
+      if(spec.mode==='lease')await keepHistoryV400(env.MEDIA,state).catch(()=>{});
+      return new Response(null,{status:204,headers:queryHeadersV152(state.revision)});
+    }
     return response;
   }
   const transferMode=request.headers.get('x-js-snapshot-mode');

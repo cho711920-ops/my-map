@@ -330,7 +330,8 @@
     }catch{saved=null;}
     if(account!==owner()||epoch!==storageEpoch())throw new Error('목록 준비 중 저장 상태가 변경되었습니다.');
     if(value.mode!==spec().mode)throw Object.assign(new Error('이전 시장의 목록 준비를 취소했습니다.'),{name:'AbortError'});
-    var params={spec:signature};if(saved){params.since=saved.packet.revision;params.fields=JSON.stringify(saved.packet.fields);}
+    var params={spec:signature};if(saved){params.since=saved.packet.revision;params.fields=JSON.stringify(saved.packet.fields);
+      if(document.documentElement.dataset.ui==='new')params.delta='400';}
     if(value.hideDone!==false&&!value.doneOnly&&!value.gongsilOnly&&!value.newListingDays&&
       !Object.entries(value.filters||{}).some(function(pair){return pair[1]&&pair[0]!=='sortFilter';}))params.navigation='228';
     // Explicit cancellation opts out of the generic data-access deduper. Keep
