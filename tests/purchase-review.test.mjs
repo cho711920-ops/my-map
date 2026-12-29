@@ -85,8 +85,13 @@ test('a first home also saves the education tax on the reduced part, and a half 
 });
 
 test('the VAT of a sale is on the building without its homes, never on the land', () => {
-  const {buildingPart, saleVat} = globalThis.JSPurchaseReviewV1;
+  const {buildingPart, floorKind, splitFloor} = globalThis.JSPurchaseReviewV1;
+  // One floor of two uses counts as two only when the areas written beside them make up the floor.
+  assert.deepEqual(splitFloor({area: 90.45, mainUse: '단독주택', otherUse: '주택(60.59),소매점(29.86)'}).map(one => [floorKind(one), one.area]), [['home', 60.59], ['shop', 29.86]]);
+  for (const otherUse of ['주택(2),점포(1)', '다가구주택(4가구)', '점포 및 주택']) assert.equal(splitFloor({area: 90, mainUse: '단독주택', otherUse}).length, 1);
   assert.equal(buildingPart(100000, 60000, 20000), 25000);
   assert.deepEqual([buildingPart(100000, 0, 20000), buildingPart(null, 1, 1), buildingPart(100000, 60000, null)], [null, null, null]);
-  assert.deepEqual([saleVat(30000, 0), saleVat(30000, 40), saleVat(30000, 100)], [3000, 1800, 0]);
+  // 가장동 45-25: shops 1억 4,247만 on 104.03㎡ of the land, homes published at 6억 6,300만 with their land.
+  assert.equal(buildingPart(180000, 9830, 14247, 66300), 28375); assert.equal(buildingPart(180000, 0, 14247, 66300), 31838);
+  assert.deepEqual([floorKind({mainUse: '다가구주택', otherUse: '제2종근린생활시설(사무소)'}), floorKind({mainUse: '다가구주택', otherUse: '다가구주택(5가구)'}), floorKind({mainUse: '제1종근린생활시설', otherUse: '계단실'})], ['shop', 'home', '']);
 });

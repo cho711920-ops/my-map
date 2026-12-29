@@ -63,21 +63,28 @@
   }
   // VAT of a sale (부가가치세법 제26조, 제29조 제9항, 시행령 제64조): the land bears
   // none and the building 10%, except for its homes. The price is shared out by
-  // the official prices of the land and the building.
-  function buildingPart(price, land, base) { return price > 0 && land > 0 && base > 0 ? Math.round(price * base / (land + base)) : null; }
-  function saleVat(building, homes) { return building * (100 - Math.min(100, homes || 0)) / 1000; }
+  // the official prices: 기준시가 of the building, 공시지가 of the land and, with
+  // homes, 개별주택가격, which holds the land of the homes too (서울행정법원 2017구단2083).
+  function buildingPart(price, land, base, home) { var rest = (land || 0) + (home || 0); return price > 0 && rest > 0 && base > 0 ? Math.round(price * base / (rest + base)) : null; }
   // The part of a building that is homes, from the floors of its register.
   var HOME = /주택|다가구|다세대|아파트|연립|기숙사/;
   var SHOP = /근린|점포|상가|소매|판매|사무|업무|음식|의원|학원|숙박|공장|창고시설/;
+  function floorKind(floor) {
+    var main = clean(floor.mainUse), exact = clean(floor.otherUse), use = main + ' ' + exact;
+    // The exact use of a floor says more than its class: a shop in a "단독주택" is a shop.
+    if (HOME.test(use) && (HOME.test(exact) || !SHOP.test(exact))) return 'home';
+    return !/주차|계단|기계|전기|승강기|물탱크|옥탑/.test(use + ' ' + clean(floor.floorName)) && (SHOP.test(use) || !/지하실|보일러|대피|다락/.test(use)) ? 'shop' : '';
+  }
+  // "주택(60.59), 소매점(29.86)" is one floor of two uses: with the area of each it counts as two.
+  function splitFloor(floor) {
+    var parts = [], size = Number(floor.area) || 0, sum = 0;
+    clean(floor.otherUse).replace(/([^,()\d]+)\(\s*(\d+(?:\.\d+)?)\s*(?:㎡|m2|m²)?\s*\)/g, function(_, name, area) { parts.push(Object.assign({}, floor, {mainUse: '', otherUse: clean(name), area: Number(area)})); sum += Number(area); });
+    return parts.length > 1 && size > 0 && Math.abs(sum - size) <= size * .03 ? parts : [floor];
+  }
   function floorParts(floors) {
-    var home = 0, other = 0;
-    floors.forEach(function(floor) {
-      var main = clean(floor.mainUse), exact = clean(floor.otherUse), use = main + ' ' + exact, size = Number(floor.area) || 0;
-      // The exact use of a floor says more than its class: a shop in a "단독주택" is a shop.
-      if (HOME.test(use) && (HOME.test(exact) || !SHOP.test(exact))) home += size;
-      else if (!/주차|계단|기계|전기|승강기|물탱크|옥탑/.test(use + ' ' + clean(floor.floorName)) && (SHOP.test(use) || !/지하실|보일러|대피|다락/.test(use))) other += size;
-    });
-    return {home: home, other: other};
+    var parts = {home: 0, shop: 0};
+    floors.forEach(function(floor) { var kind = floorKind(floor); if (kind) parts[kind] += Number(floor.area) || 0; });
+    return {home: parts.home, other: parts.shop};
   }
   function homeShare(floors) {
     var part = floorParts(floors);
@@ -107,7 +114,7 @@
     return {tax: tax, interest: interest, empty: empty, need: need, net: net, yield: need > 0 ? net * 12 / need * 100 : null, plain: own > 0 ? before * 12 / own * 100 : null,
       cover: interest > 0 ? ((input.rent || 0) - empty) / interest : null, share: price > 0 ? loan / price * 100 : null, left: need == null || input.funds == null ? null : input.funds - need};
   }
-  global.JSPurchaseReviewV1 = {amount: amount, won: won, totals: totals, regionOf: regionOf, acquisitionTax: acquisitionTax, buildingPart: buildingPart, saleVat: saleVat, homeShare: homeShare, registerKind: registerKind, adKind: adKind, review: review};
+  global.JSPurchaseReviewV1 = {amount: amount, won: won, totals: totals, regionOf: regionOf, acquisitionTax: acquisitionTax, buildingPart: buildingPart, floorKind: floorKind, splitFloor: splitFloor, homeShare: homeShare, registerKind: registerKind, adKind: adKind, review: review};
   if (!global.document || document.documentElement.dataset.ui !== 'new') return;
 
   var root = document.documentElement, panel = null, tab = null, item = null, key = '', drafts = new Map(), watched = null, queued = false, placed = '', shown = '', full = null, small = false;
@@ -139,12 +146,22 @@
     var who = Object.assign({kind: kindOf(), homes: 1, zone: regionOf(item.address).zone, big: !!draft().big}, buyer, draft().own.taxCase);
     who.share = who.share || draft().share; return who;
   }
+  // The official prices the VAT is shared out by. With homes only the part of the shops bears it;
+  // a part of homes written by hand, or no price of the homes, leaves an estimate by the same table.
+  function official(who) {
+    var found = draft().vatFound || {}, mixed = found.mixed;
+    if (who.kind !== 'mixed' || !found.base) return found;
+    if (mixed && who.share === draft().share) return mixed;
+    if (!who.share) return {};
+    var shop = 1 - Math.min(100, who.share) / 100;
+    return {base: Math.round(found.base * shop), land: Math.round(found.land * shop), home: Math.round((found.base + found.land) * (1 - shop)), rough: 'share'};
+  }
   function values() {
     var state = draft(), ad = listed(), own = state.own, who = taxCase();
     function pick(name, fallback) { return Object.hasOwn(own, name) ? own[name] : fallback; }
-    var price = pick('price', ad.price), tax = acquisitionTax(price, who), found = draft().vatFound || {}, land = pick('vatLand', found.land || null), base = pick('vatBase', found.base || null), split = buildingPart(price, land, base);
+    var price = pick('price', ad.price), tax = acquisitionTax(price, who), found = official(who), land = pick('vatLand', found.land == null ? null : found.land), base = pick('vatBase', found.base || null), home = who.kind === 'mixed' ? pick('vatHome', found.home || null) : null, split = who.kind === 'mixed' && !home ? null : buildingPart(price, land, base, home);
     return {ad: ad, who: who, tax: tax, share: who.share, price: price, loan: pick('loan', ad.loan), rate: pick('rate', amount(remembered('localStorage', 'nv-purchase-rate'))), deposit: pick('deposit', ad.deposit), rent: pick('rent', ad.rent),
-      vatWay: pick('vatWay', 'pay'), vatBuilding: pick('vatBuilding', split), vatLand: land, vatBase: base, vatSplit: split, vacancy: pick('vacancy', null), taxRate: pick('taxRate', tax && tax.total / price * 100), funds: amount(remembered('sessionStorage', 'nv-purchase-funds'))};
+      vatWay: pick('vatWay', 'pay'), vatBuilding: pick('vatBuilding', split), vatLand: land, vatBase: base, vatHome: home, vatSplit: split, vacancy: pick('vacancy', null), taxRate: pick('taxRate', tax && tax.total / price * 100), funds: amount(remembered('sessionStorage', 'nv-purchase-funds'))};
   }
   function choice(name, text, options) {
     return '<div class="nv-buy-choice" data-tax-row="' + name + '" role="group" aria-label="' + text + '"><span>' + text + '</span><div>' + options.map(function(one) { return '<button type="button" data-buy-act="tax" data-tax="' + name + '" data-value="' + one[0] + '">' + one[1] + '</button>'; }).join('') + '</div></div>';
@@ -160,7 +177,7 @@
     return '<div class="nv-buy-tax"><button type="button" data-buy-act="vatOpen" aria-expanded="false" aria-controls="nvPurchaseVat"><span>건물 부가세</span><b data-buy-out="vat"></b><small data-vat-basis></small></button><div id="nvPurchaseVat" hidden><div data-vat-part>' +
       '<div class="nv-buy-choice" role="group" aria-label="넘기는 방식"><span>넘기는 방식</span><div><button type="button" data-buy-act="vatWay" data-value="pay">일반 매매</button><button type="button" data-buy-act="vatWay" data-value="take">임대사업 통째로</button></div></div>' +
       '<div data-vat-sum><table><tbody data-vat-lines></tbody></table>' + field('vatBuilding', '매매가 중 건물값', '만원', '예: 3억') + '<div class="nv-buy-row" role="group" aria-label="매매가에서 건물값 비율">' + [20, 30, 40, 50].map(function(share) { return '<button type="button" data-buy-act="vatShare" data-vat-share="' + share + '">' + share + '%</button>'; }).join('') + '</div>' +
-      '<button type="button" data-buy-act="vatFind">다시 찾기</button><details><summary>기준시가 직접 고치기</summary><div class="nv-buy-grid">' + field('vatLand', '땅 공시지가 합계', '만원') + field('vatBase', '건물 기준시가', '만원') + '</div></details></div></div><p class="nv-buy-help" data-vat-help></p></div></div>';
+      '<button type="button" data-buy-act="vatFind">다시 찾기</button><details><summary>기준시가 직접 고치기</summary><div class="nv-buy-grid">' + field('vatLand', '땅 공시지가 합계', '만원') + field('vatBase', '건물 기준시가', '만원') + field('vatHome', '주택 공시가격 (땅 포함)', '만원') + '</div></details></div></div><p class="nv-buy-help" data-vat-help></p></div></div>';
   }
 
   function field(name, text, unit, hint) {
@@ -237,20 +254,22 @@
   // The buyer gets this money back, so it stays out of the cash a purchase needs.
   var UNFOUND = {failed: '건축물대장이나 공시지가를 받지 못했습니다', unit: '구분상가는 건물값을 직접 넣어 주세요', register: '건축물대장이 없습니다', area: '건축물대장에 면적이 없습니다', year: '건축물대장에 준공일이 없습니다', structure: '건축물대장의 구조를 알 수 없습니다', land: '땅 면적이나 공시지가가 없습니다'};
   function drawVat(now) {
-    var state = draft(), found = state.vatFound || {}, kind = now.who.kind, home = kind === 'home', take = now.vatWay === 'take', homes = kind === 'mixed' ? now.share : 0, missing = kind === 'mixed' && !homes, own = Object.hasOwn(state.own, 'vatBuilding'), over = now.price > 0 && now.vatBuilding > now.price;
-    var vat = home || take ? 0 : now.vatBuilding > 0 && !missing && !over ? saleVat(now.vatBuilding, homes) : null, looking = state.vatLooking && now.vatBuilding == null;
+    var state = draft(), found = state.vatFound || {}, kind = now.who.kind, home = kind === 'home', take = now.vatWay === 'take', mixed = kind === 'mixed', used = official(now.who), own = Object.hasOwn(state.own, 'vatBuilding'), missing = mixed && !own && !now.share, name = mixed ? '상가 건물값' : '건물값', over = now.price > 0 && now.vatBuilding > now.price;
+    var vat = home || take ? 0 : now.vatBuilding > 0 && !over ? now.vatBuilding / 10 : null, looking = state.vatLooking && now.vatBuilding == null;
     out('[data-buy-out=vat]').textContent = vat == null ? '-' : vat ? won(vat) : '없음';
-    out('[data-vat-basis]').textContent = home ? '주택' : take ? '임대사업을 통째로 넘김 (포괄양수도)' : now.vatBuilding == null ? (looking ? '건축물대장과 공시지가로 계산하는 중' : !now.price ? '매매가를 넣어 주세요' : UNFOUND[found.missing] || '건물값을 넣으면 계산합니다') : over ? '건물값이 매매가보다 큽니다' : missing ? (state.sharing ? '주택 비율을 찾는 중' : '취득세에서 주택 비율을 먼저 넣어 주세요') : (own ? '직접 넣은 건물값 ' : '건물값 ') + won(now.vatBuilding) + '의 10%' + (homes ? ', 주택 ' + percent(homes) + ' 뺌' : '');
+    out('[data-vat-basis]').textContent = home ? '주택' : take ? '임대사업을 통째로 넘김 (포괄양수도)' : missing && !looking && now.price && found.base ? (state.sharing ? '주택 비율을 찾는 중' : '취득세에서 주택 비율을 먼저 넣어 주세요') : now.vatBuilding == null ? (looking ? '건축물대장과 공시지가로 계산하는 중' : !now.price ? '매매가를 넣어 주세요' : UNFOUND[found.missing] || name + '을 넣으면 계산합니다') : over ? name + '이 매매가보다 큽니다' : (own ? '직접 넣은 ' : '') + name + ' ' + won(now.vatBuilding) + '의 10%';
+    [['vatBuilding', '매매가 중 ' + name], ['vatLand', mixed ? '상가 땅 공시지가' : '땅 공시지가 합계'], ['vatBase', mixed ? '상가 건물 기준시가' : '건물 기준시가']].forEach(function(one) { out('[data-buy=' + one[0] + ']').closest('label').firstElementChild.textContent = one[1]; });
+    out('[data-buy=vatHome]').closest('label').hidden = !mixed;
     out('[data-vat-part]').hidden = home; out('[data-vat-sum]').hidden = take; out('[data-vat-sum] .nv-buy-row').hidden = now.vatSplit != null || looking; out('[data-buy-act=vatFind]').hidden = found.missing !== 'failed' || !!state.vatLooking;
     panel.querySelectorAll('[data-buy-act=vatWay]').forEach(function(button) { button.setAttribute('aria-pressed', String(button.dataset.value === now.vatWay)); });
     panel.querySelectorAll('[data-vat-share]').forEach(function(button) { button.disabled = !now.price; button.setAttribute('aria-pressed', String(!!now.price && now.vatBuilding === Math.round(now.price * button.dataset.vatShare / 100))); });
     function line(name, value) { return '<tr><th>' + name + '</th><td>' + value + '</td></tr>'; }
-    out('[data-vat-lines]').innerHTML = now.vatSplit == null ? '' : line('땅 공시지가 합계', won(now.vatLand)) + line('건물 기준시가', won(now.vatBase)) + line('건물이 차지하는 비율', percent(now.vatBase / (now.vatLand + now.vatBase) * 100));
+    out('[data-vat-lines]').innerHTML = now.vatSplit == null ? '' : line(mixed ? '상가 건물 기준시가' : '건물 기준시가', won(now.vatBase)) + line(mixed ? '상가 땅 공시지가' : '땅 공시지가 합계', now.vatLand ? won(now.vatLand) : '없음') + (mixed ? line('주택 공시가격 (땅 포함)', won(now.vatHome)) : '') + line(mixed ? '상가 건물이 차지하는 비율' : '건물이 차지하는 비율', percent(now.vatBase / ((now.vatLand || 0) + (now.vatHome || 0) + now.vatBase) * 100));
     var apart = own && now.vatSplit && now.vatBuilding && Math.abs(now.vatBuilding - now.vatSplit) >= now.vatSplit * .3;
     out('[data-vat-help]').textContent = home ? '세를 놓던 주택은 팔 때 부가세가 없습니다. 새로 지어 파는 85㎡ 넘는 주택은 다를 수 있습니다.' :
       take ? '세입자와 보증금까지 임대사업을 그대로 넘겨받으면 부가세가 없습니다. 계약서에 포괄양수도라고 적고, 요건이 맞는지 세무사에게 먼저 확인해 주세요.' :
-      (apart ? '넣은 건물값이 기준시가로 나눈 값과 30% 이상 차이 납니다. 세무서는 기준시가로 나눈 ' + won(now.vatSplit) + '으로 계산할 수 있습니다. ' : '') +
-      (now.vatSplit != null && found.base && !own ? '건축물대장과 공시지가에 국세청 ' + global.JSBuildingStandardV1.YEAR + '년 계산표를 적용한 값입니다. ' : '') + '땅에는 부가세가 없고 건물값에만 붙습니다. 매매가와 별도로 준비해야 하지만, 일반과세자로 등록하면 돌려받을 수 있어 실투자금에는 넣지 않았습니다. 계약 전에 세무사에게 확인해 주세요.';
+      (apart ? '넣은 ' + name + '이 기준시가로 나눈 값과 30% 이상 차이 납니다. 세무서는 기준시가로 나눈 ' + won(now.vatSplit) + '으로 계산할 수 있습니다. ' : '') +
+      (now.vatSplit != null && found.base && !own ? '건축물대장과 공시지가에 국세청 ' + global.JSBuildingStandardV1.YEAR + '년 계산표를 적용한 값입니다. ' + (new Date().getFullYear() > global.JSBuildingStandardV1.YEAR ? '새해 계산표로 바꾸기 전이라 실제와 조금 다를 수 있습니다. ' : '') + (mixed ? used.rough === 'share' ? '주택 부분은 면적 비율로 어림했습니다. ' : used.rough ? '주택 공시가격을 받지 못해 주택 부분은 어림한 값입니다. ' : '주택 부분은 공시된 개별주택가격으로 뺐습니다. ' : '') + (mixed && used.vague ? '한 층에 주택과 상가가 함께 적힌 대장이라 상가 면적을 확인해 주세요. ' : '') : '') + '땅' + (mixed ? '과 주택' : '') + '에는 부가세가 없고 ' + name + '에만 붙습니다. 계약서에 부가세 별도라고 적지 않으면 매매가에 포함된 것으로 볼 수 있습니다. 매매가와 별도로 준비해야 하지만, 일반과세자로 등록하면 돌려받을 수 있어 실투자금에는 넣지 않았습니다. 계약 전에 세무사에게 확인해 주세요.';
   }
   // The register of a building is asked for once; the tax and the VAT both read it.
   function registerOf(state, address) {
@@ -259,7 +278,7 @@
         var pnu = parcel.pnu, query = new URLSearchParams({action: 'buildingRegister', mode: 'full', sigunguCd: pnu.slice(0, 5), bjdongCd: pnu.slice(5, 10), platGbCd: pnu[10] === '2' ? '1' : '0', bun: pnu.slice(11, 15), ji: pnu.slice(15), address: parcel.address});
         return global.fetch('/api/data?' + query, {credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(120000)}).then(function(response) { return response.json(); }).then(function(data) {
           if (!data.ok || !registerKind(data.buildings || []).floors && (data.endpointErrors || []).length) throw Error('register');
-          return {pnu: pnu, buildings: data.buildings || []};
+          return {pnu: pnu, buildings: (data.buildings || []).map(function(one) { return Object.assign({}, one, {floors: (one.floors || []).reduce(function(all, floor) { return all.concat(splitFloor(floor)); }, [])}); })};
         });
       }); });
       state.register.catch(function() { state.register = null; });
@@ -268,6 +287,12 @@
   }
   function twice(job) { return job().catch(function() { return new Promise(function(done) { global.setTimeout(done, 1500); }).then(job); }); }
   function isUnit() { return UNITS.indexOf(global.JSListingTradeV1.normalizedSaleCategory(item)) >= 0; }
+  // A building with homes: the shops by the table of the tax office and the land the price of the homes leaves.
+  function mixedParts(told, price, size, last) {
+    var part = price && price.plot != null ? 1 - price.plot : told.shop.share, land = Math.round(size * part * last.wonPerM2 / 10000), all = Math.round(size * last.wonPerM2 / 10000);
+    return {base: told.shop.base, land: land, home: price ? Math.round(price.won / 10000) : told.base - told.shop.base + all - land, rough: price ? '' : 'price',
+      vague: told.vague, landTold: '㎡당 ' + last.wonPerM2.toLocaleString('ko-KR') + '원 × ' + (Math.round(size * part * 100) / 100).toLocaleString('ko-KR') + '㎡ (' + last.baseYear + '년)', baseTold: '상가 면적 ' + percent(Math.round(told.shop.share * 1000) / 10) + ', ' + told.built[0] + '년 준공', homeTold: price ? price.year + '년 개별주택가격' : '공시가격이 없어 어림한 값'};
+  }
   // The official prices of the land and the building, for each building that stays open.
   function findVat() {
     var state = draft(), name = key, asked = item, address = item.address, site = Number((global.JSListingTradeV1.saleSummary(item) || {}).landAreaM2) || 0;
@@ -277,10 +302,10 @@
     registerOf(state, address).then(function(got) {
       return twice(function() {
         return global.fetch('/api/data?' + new URLSearchParams({action: 'saleLandPriceHistory', pnu: got.pnu}), {credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(45000)}).then(function(response) { return response.json(); }).then(function(data) {
-          var last = global.JSLandPriceHistoryV39.validate(data, got.pnu).records.slice(-1)[0], told = global.JSBuildingStandardV1.standard(got.buildings, last.wonPerM2, new Date().getFullYear());
+          var last = global.JSLandPriceHistoryV39.validate(data, got.pnu).records.slice(-1)[0], told = global.JSBuildingStandardV1.standard(got.buildings, last.wonPerM2, new Date().getFullYear(), floorKind), homes = (told.vague = got.buildings.some(function(one) { return (one.floors || []).some(function(floor) { var exact = clean(floor.otherUse); return HOME.test(exact.replace(/다중주택\(|단독주택\(/g, '')) && /근린|점포|소매|사무|음식/.test(exact); }); }), told.shop) ? global.JSBuildingStandardV1.readHomePrice(got.pnu, new Date().getFullYear()).catch(function() { return null; }) : null;
           if (told.missing) return told;
           // A register without its site leaves the land of the advertisement, then that of the parcel.
-          return Promise.resolve(told.site || site || global.JSSalePublicReviewV6.landForComparison(asked).then(function(land) { return Number(land.areaM2) || 0; }, function() { return 0; })).then(function(size) { return !size ? {missing: 'land'} : {base: told.base, land: Math.round(size * last.wonPerM2 / 10000), landTold: '㎡당 ' + last.wonPerM2.toLocaleString('ko-KR') + '원 × ' + size.toLocaleString('ko-KR') + '㎡ (' + last.baseYear + '년)', baseTold: '연면적 ' + Math.round(told.area).toLocaleString('ko-KR') + '㎡, ' + told.built[0] + '년 준공'}; });
+          return Promise.resolve(told.site || site || global.JSSalePublicReviewV6.landForComparison(asked).then(function(land) { return Number(land.areaM2) || 0; }, function() { return 0; })).then(function(size) { return Promise.resolve(homes).then(function(price) { return !size ? {missing: 'land'} : {mixed: told.shop && mixedParts(told, price, size, last), base: told.base, land: Math.round(size * last.wonPerM2 / 10000), landTold: '㎡당 ' + last.wonPerM2.toLocaleString('ko-KR') + '원 × ' + size.toLocaleString('ko-KR') + '㎡ (' + last.baseYear + '년)', baseTold: '연면적 ' + Math.round(told.area).toLocaleString('ko-KR') + '㎡, ' + told.built[0] + '년 준공'}; }); });
         });
       });
     }).catch(function() { return {missing: 'failed'}; }).then(function(got) { state.vatFound = got; state.vatLooking = false; if (name === key) { drawFields(document.activeElement); drawResult(); } });
@@ -314,7 +339,7 @@
     answer.textContent = result.left == null ? '넣으면 바로 비교합니다' : result.left >= 0 ? (result.left ? won(result.left) + ' 남아요' : '자금이 딱 맞아요') : won(-result.left) + ' 부족해요';
     out('[data-buy-act=borrow]').hidden = !(result.left < 0);
     drawTax(now, result); drawVat(now);
-    var seen = state.vatFound || {}, big = {price: now.price, deposit: now.deposit, funds: now.funds, vatBuilding: now.vatBuilding, vatLand: now.vatLand, vatBase: now.vatBase}, told = {share: now.share && now.share === state.share ? '건축물대장 층별 면적으로 계산' : now.share ? '직접 넣은 비율' : state.sharing ? '건축물대장에서 찾는 중입니다. 처음 보는 건물은 1분쯤 걸립니다.' : {home: '건축물대장에는 주택만 있습니다', shop: '건축물대장에는 상가만 있습니다', empty: '건축물대장에 층별 면적이 없습니다', failed: '건축물대장을 받지 못했습니다'}[state.told] || '', taxRate: '', vatLand: Object.hasOwn(state.own, 'vatLand') ? null : seen.landTold, vatBase: Object.hasOwn(state.own, 'vatBase') ? null : seen.baseTold, vacancy: result.empty ? '월 ' + won(result.empty) + ' 뺌' : '',
+    var seen = official(now.who), big = {vatHome: now.vatHome, price: now.price, deposit: now.deposit, funds: now.funds, vatBuilding: now.vatBuilding, vatLand: now.vatLand, vatBase: now.vatBase}, told = {share: now.share && now.share === state.share ? '건축물대장 층별 면적으로 계산' : now.share ? '직접 넣은 비율' : state.sharing ? '건축물대장에서 찾는 중입니다. 처음 보는 건물은 1분쯤 걸립니다.' : {home: '건축물대장에는 주택만 있습니다', shop: '건축물대장에는 상가만 있습니다', empty: '건축물대장에 층별 면적이 없습니다', failed: '건축물대장을 받지 못했습니다'}[state.told] || '', taxRate: '', vatLand: Object.hasOwn(state.own, 'vatLand') ? null : seen.landTold, vatBase: Object.hasOwn(state.own, 'vatBase') ? null : seen.baseTold, vatHome: Object.hasOwn(state.own, 'vatHome') ? null : seen.homeTold, vacancy: result.empty ? '월 ' + won(result.empty) + ' 뺌' : '',
       loan: now.loan ? (now.loan >= 10000 ? won(now.loan) + ', ' : '') + '매매가의 ' + (result.share == null ? '-' : Math.round(result.share) + '%') : '', rate: result.cover != null && now.rent != null ? '월세가 이자의 ' + result.cover.toLocaleString('ko-KR', {maximumFractionDigits: 1}) + '배' : ''};
     panel.querySelectorAll('[data-buy-note]').forEach(function(note) { var name = note.dataset.buyNote; note.textContent = told[name] != null ? told[name] : big[name] >= 10000 ? won(big[name]) : ''; });
     panel.querySelectorAll('[data-share]').forEach(function(button) { button.disabled = !now.price; button.setAttribute('aria-pressed', String(!!now.price && now.loan === Math.round(now.price * button.dataset.share / 100))); });
@@ -375,6 +400,8 @@
     var state = draft(), who = Object.assign(taxCase(), one);
     // The kind and the part of homes are kept only when chosen by hand.
     state.own.taxCase = Object.assign({}, state.own.taxCase, {company: who.company, homes: who.homes, first: who.first}, one);
+    // With homes the official prices are those of the shops alone, so what was written for the other kind goes.
+    if (one.kind) ['vatBuilding', 'vatLand', 'vatBase', 'vatHome'].forEach(function(name) { delete state.own[name]; });
     delete state.own.taxRate; remembered('sessionStorage', 'nv-purchase-buyer', JSON.stringify({company: who.company, homes: who.homes, first: who.first}));
     changed(state); findShare(); findVat(); drawFields(document.activeElement); drawResult();
   }

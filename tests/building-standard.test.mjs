@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import '../js/new-version-standard-v1.js';
 
-const {structure, useOf, place, left, unit, standard} = globalThis.JSBuildingStandardV1;
+const {structure, useOf, place, left, unit, standard, homePrice} = globalThis.JSBuildingStandardV1;
 
 test('the tables are those of the notice of the tax office', () => {
   // 제9조: the first and the last band, and both sides of a border.
@@ -39,4 +39,34 @@ test('the floors of every building of a lot are added up, and what is missing is
   assert.equal(standard([{...house, approvalDate: ''}], 1, 2026).missing, 'year'); assert.equal(standard([{...house, registerType: '집합 · 표제부'}], 1, 2026).missing, 'unit'); assert.equal(standard([], 1, 2026).missing, 'register');
   assert.equal(standard([{...house, structure: '', floors: [{area: 10}]}], 1, 2026).missing, 'structure'); assert.equal(standard([{...house, floors: []}], 1, 2026).missing, 'area');
   assert.equal(standard([{...house, floors: [], totalArea: 200, mainUse: '제2종근린생활시설'}], 1500000, 2026).base, 10140);
+});
+
+test('every use and structure the notice prints apart is found apart', () => {
+  const uses = [['운수시설', '여객자동차터미널', 120], ['창고시설', '물류터미널', 75], ['관광휴게시설', '휴게소', 110], ['제2종근린생활시설', '휴게음식점', 95], ['숙박시설', '게스트하우스', 120], ['숙박시설', '다중생활시설', 105], ['제2종근린생활시설', '고시원', 95],
+    ['위락시설', '무도학원', 90], ['판매시설', '대형마트', 125], ['운동시설', '볼링장', 125], ['문화및집회시설', '관람장', 105], ['노유자시설', '고아원', 85], ['자동차관련시설', '정비공장', 67], ['자동차관련시설', '운전학원', 75], ['공장', '공장', 78], ['발전시설', '발전소', 90], ['묘지관련시설', '화장시설', 130], ['동물및식물관련시설', '관리사', 70]];
+  for (const [main, other, index] of uses) assert.equal(useOf(main, other, main), index, main + ' ' + other);
+  const small = [['소매점', '소매점(69.60), 일반음식점(52.38), 사무소(40.0)', 95], ['체육도장', '체육도장', 95], ['기타종교집회장', '종교집회장', 95], ['다중생활시설', '고시원(7호)', 95], ['노래연습장', '노래연습장', 105], ['청소년게임제공업소', '청소년전자유기장', 105], ['사무소', '업무시설(사무실)', 115], ['골프연습장', '운동시설(골프연습장)', 105], ['여관', '여관', 112], ['일반음식점', '근,생(일반음식점)', 95], ['학원', '무도학원', 90]];
+  for (const [main, other, index] of small) assert.equal(useOf(main, other, '제2종근린생활시설'), index, main + ' ' + other);
+  const kinds = [['일반목구조', '경량목구조', 115, 50], ['일반목구조', '목조', 100, 40], ['기타', '와이어패널조', 90, 40], ['벽돌구조', '흙벽돌조', 60, 30], ['트러스구조', '', 95, 40], ['기타콘크리트구조', '', 100, 50], ['보강콘크리트조', '', 95, 40]];
+  for (const [name, words, index, years] of kinds) assert.deepEqual(structure(name, words), {index, years}, name + ' ' + words);
+});
+
+test('a register that misses a floor counts the area of its building', () => {
+  const house = {registerType: '일반 · 일반건축물', siteArea: 200, totalArea: 400, approvalDate: '20030510', structure: '철근콘크리트구조', floors: [{area: 100, mainUse: '소매점', otherUse: '소매점'}]};
+  assert.deepEqual([standard([house], 1500000, 2026).area, standard([house], 1500000, 2026).base], [400, 20280]);
+});
+
+test('the shops of a building with homes carry their part of the stairs', () => {
+  const floor = (area, use) => ({area, mainUse: use, otherUse: use, structure: '철근콘크리트구조'}), kindOf = one => ({소매점: 'shop', 다가구주택: 'home'})[one.mainUse] || '';
+  const house = {registerType: '일반 · 일반건축물', siteArea: 200, approvalDate: '20030510', floors: [floor(100, '소매점'), floor(300, '다가구주택'), floor(40, '계단실')]};
+  // 507,000원 for shops, 534,000원 for homes; the 40㎡ of stairs follow the homes and a quarter of them goes to the shops.
+  const told = standard([house], 1500000, 2026, kindOf); assert.deepEqual(told.shop, {base: Math.round((100 * 507000 + 40 * 534000 / 4) / 10000), share: .25});
+  assert.equal(standard([{...house, floors: [floor(100, '소매점')]}], 1500000, 2026, kindOf).shop, undefined); assert.equal(standard([house], 1500000, 2026).shop, undefined);
+});
+
+test('the published price of the homes counts each house once, by its last word', () => {
+  const one = (more) => ({stdrYear: '2026', bildRegstrEsntlNo: '1', dongCode: '1', housePc: '300000000', calcPlotAr: '95.02', ladRegstrAr: '120.3', lastUpdtDt: '2026-05-21', ...more}), told = (...field) => homePrice({indvdHousingPrices: {field}});
+  assert.deepEqual(told(one({lastUpdtDt: '2026-11-05', housePc: '310000000'}), one()), {won: 310000000, plot: 95.02 / 120.3, year: 2026});
+  assert.deepEqual(told(one({calcPlotAr: '60'}), one({dongCode: '2', calcPlotAr: '60.3'})), {won: 600000000, plot: 1, year: 2026});
+  assert.equal(told(one({ladRegstrAr: '0'})).plot, null); assert.equal(told(one({housePc: '0'})), null); assert.equal(homePrice({response: {totalCount: '0'}}), null);
 });
