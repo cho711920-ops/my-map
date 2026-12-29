@@ -1040,7 +1040,7 @@
           measureFilterPaintV220(view);
         }
         if(passivePaint)afterEditorPaintV345(paintPublishedView);else paintPublishedView();
-        if(!flags.cached&&view.fresh&&availabilityBaseSpecV259(view.spec))setTimeout(function(){if(controller?.snapshot()===view)prepareAvailabilityV259();},1000);
+        if(!flags.cached&&view.fresh&&availabilityBaseSpecV259(view.spec)){var prepareLaterV259=function(){if(controller?.snapshot()===view)prepareAvailabilityV259();};if(global.JSNewVersionV1?.whenQuiet)global.JSNewVersionV1.whenQuiet(prepareLaterV259);else setTimeout(prepareLaterV259,1000);}
         global.JSLocalMetricsV1?.markFirstData();signalFavorites();
       },error:function(error,hasData){global.isLoadingSheet=false;global.jsInitialFullListingsLoadingV1=false;
         freshness(hasData?'unverified':'error');

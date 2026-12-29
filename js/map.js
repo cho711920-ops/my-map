@@ -1691,19 +1691,26 @@ function scheduleMapIdleRefreshV638() {
     );
 
     if (!hasPinnedClusterList && typeof showList === "function") {
-      /*
-       * 지도 이동 때 화면에 이미 있던 카드 DOM을 재사용합니다.
-       * 준공년도 배지가 조회된 카드는 다시 "-"로 돌아가지 않습니다.
-       */
-      window.jsReuseListCardsOnNextRenderV6521 = true;
-      var administrativeItems = getAdministrativeListItemsV6570(jsLastRenderedItemsV639);
-      showList(administrativeItems);
+      var showMovedList = function() {
+        // A cluster chosen in the meantime has drawn its own list.
+        if (jsPinnedClusterSelectionV6515 || selectedGroupKey || multiClusterMode && (selectedGroupKeys || []).length > 0) return;
+        /*
+         * 지도 이동 때 화면에 이미 있던 카드 DOM을 재사용합니다.
+         * 준공년도 배지가 조회된 카드는 다시 "-"로 돌아가지 않습니다.
+         */
+        window.jsReuseListCardsOnNextRenderV6521 = true;
+        var administrativeItems = getAdministrativeListItemsV6570(jsLastRenderedItemsV639);
+        showList(administrativeItems);
 
-      var statusElement = document.getElementById("status");
-      if (statusElement) {
-        statusElement.innerHTML = getAdministrativeListStatusV6570(administrativeItems) ||
-          ("현재 지도 매물 " + jsLastRenderedItemsV639.length + "개");
-      }
+        var statusElement = document.getElementById("status");
+        if (statusElement) {
+          statusElement.innerHTML = getAdministrativeListStatusV6570(administrativeItems) ||
+            ("현재 지도 매물 " + jsLastRenderedItemsV639.length + "개");
+        }
+      };
+      // Drawing the cards holds the page, and with it the new pictures of the map.
+      if (window.JSNewVersionV1?.afterTiles) window.JSNewVersionV1.afterTiles(showMovedList);
+      else showMovedList();
     }
   };
   jsMapIdleUsesFrameV308 = typeof window !== "undefined" && typeof window.requestAnimationFrame === "function" &&

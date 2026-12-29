@@ -7,6 +7,7 @@
 
   var icons = {
     favorite: '<path d="M6 4h12v16l-6-4.5L6 20z"/>',
+    lease: '<circle cx="8" cy="15.5" r="4"/><path d="m11 12.5 8.5-8.5M16 7.5l3 3"/>',
     capacity: '<path d="M5 3h14v18H5zM8.5 7h7M8.5 12h.5M12 12h.5M15.5 12h.5M8.5 16.5h.5M12 16.5h.5M15.5 16.5h.5"/>',
     add: '<path d="M12 5v14M5 12h14"/>',
     operations: '<path d="M4 20h16M7 20v-8M12 20V5M17 20v-5"/>',
@@ -30,6 +31,7 @@
   var actions = {
     favorite: function() { call('openUnifiedFavoritesV7'); },
     capacity: function() { byId('buildCapacityBtn').click(); },
+    lease: function() { global.JSLeaseCalculatorV1.open(); },
     add: function() { call('openQuickAddModal'); },
     operations: function() { call('openOperationsCenter', 'dashboard'); },
     parcel: function() { document.querySelector('.top-parcel-lookup-v1').click(); },
@@ -79,7 +81,7 @@
     if (!wrap || byId('nvRail')) return;
     var rail = document.createElement('nav');
     rail.id = 'nvRail'; rail.setAttribute('aria-label', '주 메뉴');
-    rail.innerHTML = item('favorite', '찜') + item('capacity', '신축규모') + item('parcel', '토지조회') + '<i></i>' +
+    rail.innerHTML = item('favorite', '찜') + item('capacity', '신축규모') + item('lease', '임대계산') + item('parcel', '토지조회') + '<i></i>' +
       item('add', '등록') + item('operations', '운영센터') + item('basic', '기본버전') + item('logout', '로그아웃');
     var work = document.createElement('div');
     work.id = 'nvWork';
@@ -114,6 +116,7 @@
       var nameList = function() {
         var said = /^선택한 매물 ([\d,]+개)$/.exec(title.textContent);
         if (said && count.dataset.pending === 'false' && Number(said[1].replace(/\D/g, '')) > 1 && Number(said[1].replace(/\D/g, '')) === Number(count.dataset.listingCount)) title.textContent = '현재 지도 매물 ' + said[1];
+        tellHeld(count, title);
       };
       var titleWatch = new MutationObserver(nameList);
       titleWatch.observe(title, {childList: true}); titleWatch.observe(count, {attributes: true, attributeFilter: ['data-pending', 'data-listing-count']}); nameList();
@@ -171,6 +174,44 @@
       }
     });
     seen.forEach(function(one) { one.node.toggleAttribute('data-nv-over', one.over); });
+  }
+
+  // After a move the clusters are drawn at once. The list follows as soon as the
+  // new pictures of the map are on the screen, or a moment later if they are late.
+  var waitingList = null;
+  function afterTiles(job) {
+    var events = global.kakao.maps.event, map = global.map, timer = 0, done = false;
+    if (waitingList) waitingList();
+    function stop() { done = true; global.clearTimeout(timer); events.removeListener(map, 'tilesloaded', loaded); waitingList = null; }
+    function run() { if (!done) { stop(); job(); } }
+    function loaded() { global.requestAnimationFrame(function() { global.setTimeout(run, 0); }); }
+    waitingList = stop;
+    events.addListener(map, 'tilesloaded', loaded); timer = global.setTimeout(run, 120);
+  }
+
+  // The lists with finished contracts are several megabytes. Opening "보기" asks for
+  // them at once; otherwise they wait until the page has been left alone, so that
+  // they do not take the line from the map and the photos of a page just opened.
+  var touched = 0;
+  ['pointerdown', 'pointerup', 'wheel', 'keydown'].forEach(function(name) { global.addEventListener(name, function() { touched = Date.now(); }, {capture: true, passive: true}); });
+  function whenQuiet(job, after) {
+    var from = Date.now();
+    (function look() {
+      var left = Math.max(from + (after || 15000), touched + 4000) - Date.now();
+      if (document.visibilityState === 'hidden') left = Math.max(left, 2000);
+      if (left > 0) global.setTimeout(look, left); else job();
+    })();
+  }
+
+  // Held listings are counted in the list, but the map leaves them out until the
+  // closest scale. Saying how many explains why its numbers add up to less.
+  function tellHeld(badge, title) {
+    function held(rows) { return rows.filter(function(row) { return row && row.state === '보류'; }).length; }
+    function mark(node, count) { if (count) node.dataset.nvHeld = '보류 ' + count.toLocaleString('ko-KR') + '개 포함'; else node.removeAttribute('data-nv-held'); }
+    var rows = global.jsLastRenderedItemsV639 || [], listed = global.visibleListItems || [];
+    var total = badge.dataset.pending === 'false' && Number(badge.dataset.listingCount) === rows.length ? held(rows) : 0, small = byId('jsPhoneMapListV2');
+    mark(badge, total); if (small) mark(small, total);
+    mark(title, title.textContent === '현재 지도 매물 ' + listed.length.toLocaleString('ko-KR') + '개' ? held(listed) : 0);
   }
 
   // A region label must not lie under a button of the map or on another label.
@@ -739,7 +780,7 @@
     review.list = steadyWidth(review.list); review.nvSteady = true;
   }
 
-  global.JSNewVersionV1 = {markFloor: markFloor, banner: banner, arrangeRegions: arrangeRegions, positionDetail: positionDetail, isPhone: phone};
+  global.JSNewVersionV1 = {markFloor: markFloor, banner: banner, arrangeRegions: arrangeRegions, afterTiles: afterTiles, whenQuiet: whenQuiet, positionDetail: positionDetail, isPhone: phone};
   build();
   watchScale();
   steadyRows();
