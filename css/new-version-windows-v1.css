@@ -1221,6 +1221,7 @@
     > span { font-size: 14px; }
     > strong { display: block; margin-top: 2px; color: var(--nv-sun); font: 800 34px/1.25 var(--js-app-font); word-break: keep-all; }
     > p { margin-top: 4px; color: #dbe8e2; font-size: 13.5px; }
+    > .nv-estate-off { color: #fff; font-weight: 600; }
   }
   .nv-estate-bar { display: flex; gap: 2px; height: 14px; margin-top: 18px; border-radius: 7px; overflow: hidden; i { display: block; min-width: 0; } }
   :is(i, div)[data-part="tax"] { --part: var(--nv-sun); }
@@ -1238,6 +1239,8 @@
   [data-tone="short"] { color: var(--nv-red); }
   .nv-estate-note { margin-top: 10px; color: var(--nv-sub); font-size: 13px; line-height: 1.6; }
   article .nv-estate-note { margin: -4px 0 10px; }
+  .nv-estate-flat:not([hidden]) { margin-bottom: 10px; }
+  article .nv-estate-choice:not([hidden]) { margin-bottom: 12px; }
   article [data-estate-row="price"] { grid-column: 1 / -1; .nv-estate-input { height: 50px; input { font-size: 19px; } } }
   .nv-estate-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; button { padding: 0 2px; } }
   [data-estate-sells]:not([hidden]) { margin-bottom: 14px; }

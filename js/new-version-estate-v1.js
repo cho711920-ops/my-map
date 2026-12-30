@@ -86,7 +86,27 @@
     var after = estate(who, all, {real: all.real - price, loan: all.loan - pos(one.loan) + short, deposit: all.deposit - pos(one.deposit), money: money});
     return {price: price, sale: tax, cash: cash, money: money, after: after, entry: acquireByDeath(all.official - pos(one.official))};
   }
-  global.JSEstateCalculatorV1 = {progressive: progressive, financial: financial, giftTax: giftTax, inherit: inherit, instalments: instalments, acquireByDeath: acquireByDeath, acquireByGift: acquireByGift, saleTax: saleTax, officialValue: officialValue, sums: sums, gifted: gifted, sold: sold, open: open};
+  // '크로바아파트 101동 1302호' or '둔산동 909 14동 1502호': the place, the 동 and the 호.
+  function flatOf(text) {
+    var got = text.match(/^(.*?\S)\s+(?:제?(\d{1,4}|[A-Za-z가-힣])\s*동\s*)?(?:제?\s*)([A-Za-z가-힣]?\s*-?\d{1,4})\s*호$/) || text.match(/^(.*[^\s동리가산])\s+(\d{1,4})-(\d{3,4})$/);
+    return got ? {place: got[1], dong: got[2] || '', ho: got[3]} : {place: text, dong: '', ho: ''};
+  }
+  // The flat asked for among those with its number; without a 동 only when no other 동 has that number.
+  function pickFlat(rows, dong, ho, name) {
+    var found = rows.filter(function(one) { return one.ho === name(ho); }), dongs = found.map(function(one) { return one.dong; }), exact = found.filter(function(one) { return one.dong === name(dong); });
+    if (exact.length === 1) return {flat: exact[0]};
+    if (found.length === 1 && (!name(dong) || !found[0].dong)) return {flat: found[0]};
+    dongs = dongs.filter(function(one, index) { return one && dongs.indexOf(one) === index; }).sort(function(a, b) { return a.localeCompare(b, 'ko', {numeric: true}); });
+    if (!found.length || !dongs.length) return {told: '그 동·호수를 찾지 못했습니다. 다시 확인해 주세요.'};
+    return {told: name(ho) + '호가 있는 동은 ' + dongs.slice(0, 12).join(', ') + (dongs.length > 12 ? ' 등' : '') + '입니다. 동을 넣어 주세요.'};
+  }
+  // What was taken off, in one line under the tax.
+  function takenOff(now, alone, won) {
+    if (now.cut > 0 && now.base > 0) return '공제 한도까지 ' + won(now.deducted) + '을 뺀 금액';
+    var off = [[alone ? '기초공제' : now.lump > 50000 ? '기초·인적공제' : '일괄공제', now.lump], ['배우자공제', now.spouse], ['금융재산공제', now.money], ['같이 산 집 공제', now.live]].filter(function(one) { return one[1] > 0; });
+    return off.map(function(one) { return one[0] + ' ' + won(one[1]); }).join(', ') + (now.tax ? '을 뺀 금액' : '을 빼면 낼 세금이 없습니다.');
+  }
+  global.JSEstateCalculatorV1 = {flatOf: flatOf, pickFlat: pickFlat, takenOff: takenOff, progressive: progressive, financial: financial, giftTax: giftTax, inherit: inherit, instalments: instalments, acquireByDeath: acquireByDeath, acquireByGift: acquireByGift, saleTax: saleTax, officialValue: officialValue, sums: sums, gifted: gifted, sold: sold, open: open};
   if (!global.document || document.documentElement.dataset.ui !== 'new') return;
 
   var dialog = null, buildings = [], state = {spouse: true, children: 2, view: 'now', sell: 0}, shown = '', made = 0;
@@ -112,7 +132,7 @@
       '<section><h3>현금</h3>' + field('money', '예금·주식·보험', '만원', '예: 2억') + '</section>' +
       '<details class="nv-estate-more"><summary>더 정확하게</summary><div class="nv-estate-pair">' + field('other', '그 밖의 재산', '만원', '자동차, 회원권 등') + field('spouseGets', '배우자가 받을 재산', '만원', '법정 몫') + field('giftKids', '10년 안에 자녀에게 준 것', '만원', '합계') + field('giftSpouse', '10년 안에 배우자에게 준 것', '만원', '합계') + field('funeral', '장례비', '만원', '500') + field('live', '같이 산 집 공제', '만원', '최대 6억') + field('more', '미성년·장애인 등 공제', '만원', '합계') + '</div></details></div>' +
       '<div class="nv-estate-result">' + choice('view', '무엇을 볼지', [['now', '그대로 상속'], ['gift', '미리 증여'], ['sell', '일부 매각']]) +
-      '<section data-estate-view="now"><div class="nv-estate-answer" aria-live="polite"><span>예상 상속세</span><strong data-estate-out="tax"></strong><p data-estate-out="range"></p><div class="nv-estate-bar" aria-hidden="true"><i data-part="tax"></i><i data-part="entry"></i><i data-part="left"></i></div><dl data-estate-list="parts"></dl></div>' +
+      '<section data-estate-view="now"><div class="nv-estate-answer" aria-live="polite"><span>예상 상속세</span><strong data-estate-out="tax"></strong><p class="nv-estate-off" data-estate-out="off"></p><p data-estate-out="range"></p><div class="nv-estate-bar" aria-hidden="true"><i data-part="tax"></i><i data-part="entry"></i><i data-part="left"></i></div><dl data-estate-list="parts"></dl></div>' +
       '<p class="nv-estate-cash" data-estate-out="cash"></p><p class="nv-estate-note" data-estate-out="years"></p><details><summary>계산 내역</summary><table><tbody data-estate-lines></tbody></table></details></section>' +
       '<section data-estate-view="gift"><h3>자녀에게 얼마를 줄까요?</h3>' + field('give', '지금 증여할 금액', '만원', '예: 5억') + '<div class="nv-estate-steps" role="group" aria-label="증여할 금액 고르기">' + [['10000', '1억'], ['30000', '3억'], ['50000', '5억'], ['100000', '10억']].map(function(one) { return '<button type="button" data-estate-give="' + one[0] + '">' + one[1] + '</button>'; }).join('') + '</div><div data-estate-out="gift"></div><p class="nv-estate-note" data-estate-out="giftTold"></p></section>' +
       '<section data-estate-view="sell"><h3>어느 부동산을 팔까요?</h3><div class="nv-estate-choice" role="group" aria-label="팔 부동산" data-estate-sells></div><div class="nv-estate-pair">' + field('cost', '산 금액과 들어간 비용', '만원', '예: 8억') + field('held', '갖고 있던 기간', '년', '예: 12') + '</div><div data-estate-out="sell"></div><p class="nv-estate-note" data-estate-out="sellTold"></p></section>' +
@@ -128,46 +148,98 @@
       if (button.dataset.estateSet) { state[button.dataset.estateSet] = button.dataset.estateSet === 'spouse' ? !!button.dataset.value : button.dataset.value; draw(); return; }
       if (button.dataset.estateGive) { input('give').value = Number(button.dataset.estateGive).toLocaleString('ko-KR'); draw(); return; }
       if (button.dataset.estateSell) { state.sell = Number(button.dataset.estateSell); draw(); return; }
+      if (button.dataset.estatePick) { var here = buildingOf(button), picked = here.picks[Number(button.dataset.estatePick)]; here.address = picked.name; here.lot = {from: picked.name, at: picked.address}; put(here, 'address', picked.name); look(here); return; }
       if (button.dataset.estateAct) acts[button.dataset.estateAct](button);
     });
     dialog.addEventListener('input', function(event) {
       event.stopPropagation(); var one = buildingOf(event.target), name = event.target.dataset.building;
-      if (one && name === 'address') { one.address = event.target.value; one.asked = (one.asked || 0) + 1; one.looking = false; one.told = ''; if (one.found) { one.found = false; one.official = null; put(one, 'official', ''); } }
+      // Another address or another flat: the price found for the one before goes.
+      if (one && (name === 'address' || event.target.dataset.flat)) {
+        one.asked = (one.asked || 0) + 1; one.looking = false; one.told = ''; if (one.found) { one.found = false; one.official = null; put(one, 'official', ''); }
+        if (event.target.dataset.flat) one[event.target.dataset.flat] = event.target.value.trim(); else { one.address = event.target.value; one.flat = one.picks = null; one.home = false; flat(one, '', ''); }
+      }
       else if (one) { var value = amount(event.target.value); one[name] = value; if (name === 'official') { one.found = false; one.told = ''; } }
       draw();
     });
     // Nothing here is saved, so the back button must not ask about unsaved entries.
     dialog.addEventListener('change', function(event) {
-      event.stopPropagation(); var node = event.target, value = node.dataset.building !== 'address' && amount(node.value);
+      event.stopPropagation(); var node = event.target, place = node.dataset.building === 'address' || !!node.dataset.flat, value = !place && amount(node.value);
       if (value && node.dataset.estate !== 'held') node.value = value.toLocaleString('ko-KR');
-      if (node.dataset.building === 'address') look(buildingOf(node));
+      if (place) look(buildingOf(node));
     });
-    dialog.addEventListener('keydown', function(event) { if (event.key === 'Enter' && event.target.dataset.building === 'address') { event.preventDefault(); look(buildingOf(event.target)); } });
+    dialog.addEventListener('keydown', function(event) { if (event.key === 'Enter' && (event.target.dataset.building === 'address' || event.target.dataset.flat)) { event.preventDefault(); look(buildingOf(event.target)); } });
   }
   function input(name) { return dialog.querySelector('[data-estate="' + name + '"]'); }
   function boxOf(one) { return dialog.querySelector('[data-estate-building="' + one.id + '"]'); }
   function buildingOf(node) { var box = node.closest('[data-estate-building]'); return box && buildings.find(function(one) { return String(one.id) === box.dataset.estateBuilding; }); }
   function put(one, name, value) { boxOf(one).querySelector('[data-building="' + name + '"]').value = value; }
+  function flat(one, dong, ho) { one.dong = dong; one.ho = ho; boxOf(one).querySelector('[data-flat=dong]').value = dong; boxOf(one).querySelector('[data-flat=ho]').value = ho; }
   function addBuilding(from) {
-    var one = Object.assign({id: ++made, address: '', price: null, official: null, loan: null, deposit: null, rent: null, told: ''}, from), box = document.createElement('article');
+    var one = Object.assign({id: ++made, address: '', price: null, official: null, loan: null, deposit: null, rent: null, told: '', dong: '', ho: ''}, from), box = document.createElement('article');
     buildings.push(one); box.dataset.estateBuilding = one.id;
-    box.innerHTML = '<div class="nv-estate-place"><input type="text" autocomplete="off" data-building="address" aria-label="부동산 주소" placeholder="주소 (예: 가장동 45-25)"><button type="button" data-estate-act="find">공시가격 찾기</button><button type="button" data-estate-act="remove" aria-label="이 부동산 빼기">×</button></div><p class="nv-estate-note" data-building-told role="status"></p><div class="nv-estate-pair">' +
+    box.innerHTML = '<div class="nv-estate-place"><input type="text" autocomplete="off" data-building="address" aria-label="부동산 주소" placeholder="주소나 아파트 이름"><button type="button" data-estate-act="find">공시가격 찾기</button><button type="button" data-estate-act="remove" aria-label="이 부동산 빼기">×</button></div><p class="nv-estate-note" data-building-told role="status"></p><div class="nv-estate-choice" role="group" aria-label="어느 곳인지 고르기" data-estate-picks hidden></div>' +
+      '<div class="nv-estate-pair nv-estate-flat" hidden>' + [['dong', '동', '없으면 비움'], ['ho', '호수', '예: 1302']].map(function(name) { return '<label><span>' + name[1] + '</span><span class="nv-estate-input"><input type="text" autocomplete="off" data-flat="' + name[0] + '" placeholder="' + name[2] + '"><em>' + name[1][0] + '</em></span></label>'; }).join('') + '</div><div class="nv-estate-pair">' +
       field('price', '시세', '만원', '예: 15억', 'data-building') + field('official', '공시가격', '만원', '주소로 찾기', 'data-building') + field('loan', '대출', '만원', '없으면 비움', 'data-building') + field('deposit', '보증금 합계', '만원', '없으면 비움', 'data-building') + field('rent', '월세 합계', '만원', '없으면 비움', 'data-building') + '</div>';
     dialog.querySelector('[data-estate-buildings]').append(box);
     ['price', 'official', 'loan', 'deposit', 'rent'].forEach(function(name) { if (one[name]) put(one, name, Number(one[name]).toLocaleString('ko-KR')); });
     put(one, 'address', one.address); return one;
   }
-  var WHY = {unit: '구분상가나 호실은 공시가격을 직접 넣어 주세요.', area: '건축물대장에 면적이 없습니다. 공시가격을 직접 넣어 주세요.', year: '건축물대장에 준공일이 없습니다. 공시가격을 직접 넣어 주세요.', structure: '건축물대장의 구조를 알 수 없습니다. 공시가격을 직접 넣어 주세요.', land: '땅 면적이나 공시지가가 없습니다. 공시가격을 직접 넣어 주세요.', failed: '공시가격을 받지 못했습니다. 주소를 확인하고 다시 눌러 주세요.'};
+  var WHY = {unit: '구분상가나 오피스텔 호실은 공시가격을 직접 넣어 주세요.', ho: '동과 호수를 넣으면 공시가격을 찾습니다.', pick: '어느 곳인지 골라 주세요.', place: '그 이름의 아파트나 빌라를 찾지 못했습니다. 지번 주소로 넣어 주세요 (예: 둔산동 909).', area: '건축물대장에 면적이 없습니다. 공시가격을 직접 넣어 주세요.', year: '건축물대장에 준공일이 없습니다. 공시가격을 직접 넣어 주세요.', structure: '건축물대장의 구조를 알 수 없습니다. 공시가격을 직접 넣어 주세요.', land: '땅 면적이나 공시지가가 없습니다. 공시가격을 직접 넣어 주세요.', failed: '공시가격을 받지 못했습니다. 주소를 확인하고 다시 눌러 주세요.'};
+  // The lots a text can mean: a lot number is one, a road address or the name of a block of flats is asked of the map.
+  function locate(text) {
+    var parse = global.JSParcelExternalLinksV1.parseAddress; if (parse(text)) return Promise.resolve([{name: text, address: text}]);
+    var services = global.kakao && global.kakao.maps && global.kakao.maps.services, road = /[로길]\s*\d/.test(text), name = text.replace(/^대전(?:광역시|시)?\s*/, '');
+    var query = /^(서울|부산|대구|인천|광주|울산|세종|경기|강원|충북|충남|충청|전북|전남|전라|경북|경남|경상|제주)|^\S+[시군]\s/.test(name) ? name : '대전 ' + name;
+    return new Promise(function(resolve, reject) {
+      global.setTimeout(function() { reject(Error('map')); }, 8000);
+      function done(rows, status) {
+        if (status !== services.Status.OK && status !== services.Status.ZERO_RESULT) { reject(Error('map')); return; }
+        var seen = {}, places = (status === services.Status.OK ? rows : []).map(function(row) { return road ? {name: text, address: String(row.address && row.address.address_name || '')} : {name: String(row.place_name || ''), address: /주거시설/.test(row.category_name) ? String(row.address_name || '') : ''}; })
+          .filter(function(one) { var fresh = one.address && parse(one.address) && !seen[one.address]; seen[one.address] = true; return fresh; });
+        function plain(value) { return value.replace(/\s|아파트$/g, ''); }
+        var same = places.filter(function(one) { return plain(one.name) === plain(name); }); resolve(same.length === 1 ? same : places.slice(0, 4));
+      }
+      if (road) new services.Geocoder().addressSearch(query, done); else new services.Places().keywordSearch(query, done);
+    });
+  }
+  // Each flat has a published price of its own, its land included.
+  function flatPrice(one) {
+    var standard = global.JSBuildingStandardV1, home = one.flat; if (!one.ho) return Promise.resolve({missing: 'ho'});
+    return standard.readFlats(home.pnu, home.year, {hoNm: one.ho.replace(/\s*호$/, ''), numOfRows: 1000}).then(function(got) {
+      // Some small ones write A 302 for the flat; their whole list is short.
+      return got.total || home.total > 1000 ? got : standard.readFlats(home.pnu, home.year, {numOfRows: 1000});
+    }).then(function(got) {
+      var hit = pickFlat(got.rows, one.dong, one.ho, standard.flatName), it = hit.flat; if (!it) return hit;
+      return {home: true, total: Math.round(it.won / 10000), told: it.year + '년 공동주택가격입니다. ' + it.name + (it.dong ? ' ' + it.dong + '동' : '') + ' ' + it.ho + '호, 전용 ' + it.area + '㎡.'};
+    });
+  }
+  function officialOf(one, text, stale) {
+    if (one.flat) return flatPrice(one);
+    return (one.lot && one.lot.from === text ? Promise.resolve([{address: one.lot.at}]) : locate(text)).then(function(places) {
+      if (stale()) return {};
+      if (places.length !== 1) { one.picks = places; return {missing: places.length ? 'pick' : 'place'}; }
+      var lot = places[0].address, year = new Date().getFullYear(); one.lot = {from: text, at: lot};
+      return global.JSParcelExternalLinksV1.resolve(lot).then(function(parcel) {
+        return global.JSBuildingStandardV1.readFlats(parcel.pnu, year).then(function(got) { return got.total ? {pnu: parcel.pnu, total: got.total, year: got.rows.length ? got.rows[0].year : year} : null; }, function() { return null; });
+      }).then(function(home) {
+        if (stale()) return {};
+        if (!home) return global.JSPurchaseReviewV1.officialPrice(lot);
+        one.flat = home; one.home = true; return flatPrice(one);
+      });
+    });
+  }
   function look(one) {
     var address = one && one.address.trim(); if (!address || one.looking || one.official != null) return;
+    var parts = flatOf(address); if (parts.ho && !one.ho) flat(one, parts.dong, parts.ho);
     // Another address typed meanwhile, or a price written by hand, makes this answer an old one.
-    var asked = one.asked = (one.asked || 0) + 1; one.looking = true; one.told = '공시가격을 찾는 중입니다. 처음 보는 건물은 1분쯤 걸립니다.'; draw();
-    global.JSPurchaseReviewV1.officialPrice(address).catch(function() { return {missing: 'failed'}; }).then(function(got) {
-      if (one.asked !== asked || buildings.indexOf(one) < 0) return;
-      one.looking = false;
+    var asked = one.asked = (one.asked || 0) + 1; one.looking = true; one.picks = null; one.told = one.flat ? '공시가격을 찾는 중입니다.' : '공시가격을 찾는 중입니다. 처음 보는 건물은 1분쯤 걸립니다.'; draw();
+    function stale() { return one.asked !== asked || buildings.indexOf(one) < 0; }
+    officialOf(one, parts.place, stale).catch(function() { return {missing: 'failed'}; }).then(function(got) {
+      if (stale()) return;
+      one.looking = false; if (got.home) one.home = true;
       if (got.total > 0 && one.official == null) { one.official = got.total; one.found = true; put(one, 'official', got.total.toLocaleString('ko-KR')); one.told = got.told; }
-      else one.told = one.official == null ? WHY[got.missing] || WHY.failed : '';
-      draw();
+      else one.told = one.official == null ? got.told || WHY[got.missing] || WHY.failed : '';
+      var box = boxOf(one), next = got.missing === 'ho' && box.querySelector('.nv-estate-place').contains(document.activeElement); draw(); if (next) box.querySelector('[data-flat=dong]').focus();
     });
   }
   var acts = {
@@ -201,7 +273,8 @@
     dialog.querySelectorAll('[data-estate]').forEach(function(node) { var value = check(node); typed[node.dataset.estate] = value; if (Number.isNaN(value) && !/give|cost|held/.test(node.dataset.estate)) wrong = true; });
     buildings.forEach(function(one) {
       var box = boxOf(one); box.querySelectorAll('label [data-building]').forEach(function(node) { if (Number.isNaN(check(node))) wrong = true; });
-      var note = box.querySelector('[data-building-told]'); note.textContent = one.told; note.hidden = !note.textContent;
+      var note = box.querySelector('[data-building-told]'); note.textContent = one.told; note.hidden = !note.textContent; box.querySelector('.nv-estate-flat').hidden = !one.flat;
+      var picks = box.querySelector('[data-estate-picks]'); picks.hidden = !(one.picks && one.picks.length); picks.innerHTML = (one.picks || []).map(function(place, index) { return '<button type="button" data-estate-pick="' + index + '">' + esc(place.name + ' (' + place.address.split(' ').slice(-2).join(' ') + ')') + '</button>'; }).join('');
       box.querySelector('[data-estate-act=find]').disabled = !!one.looking; box.querySelector('[data-estate-act=remove]').hidden = buildings.length < 2;
     });
     var who = Object.assign({}, typed, {spouse: state.spouse, children: state.children}), all = sums(buildings), ready = !wrong && all.real + pos(typed.money) + pos(typed.other) > 0;
@@ -215,7 +288,7 @@
   }
   function drawNow(now, who, all, entry, need, wrong) {
     var bar = dialog.querySelector('.nv-estate-bar'), list = dialog.querySelector('[data-estate-list]'), rows = dialog.querySelector('[data-estate-lines]'), cash = out('cash');
-    say('tax', !now ? '-' : now.tax ? about(now.tax) : '없음'); say('jump', out('tax').textContent); bar.hidden = list.hidden = !now; rows.closest('details').hidden = !now; cash.hidden = !now;
+    say('tax', !now ? '-' : now.tax ? about(now.tax) : '없음'); say('jump', out('tax').textContent); say('off', now ? takenOff(now, state.spouse && !state.children, won) : ''); bar.hidden = list.hidden = !now; rows.closest('details').hidden = !now; cash.hidden = !now;
     if (!now) { say('range', wrong ? '빨간 숫자를 다시 적어 주세요.' : '부동산 시세부터 넣어 주세요.'); say('years', ''); return; }
     var low = estate(who, Object.assign({}, all, {real: all.real * .9})), high = estate(who, Object.assign({}, all, {real: all.real * 1.1})), left = pos(now.net - need), money = pos(who.money), whole = need + left || 1, plan = instalments(now.tax);
     say('range', all.real && high.tax ? '시세가 10% 낮으면 ' + (low.tax ? about(low.tax) : '없음') + ', 높으면 ' + about(high.tax) : '');
@@ -242,7 +315,7 @@
     var one = buildings[state.sell] || buildings[0], picks = dialog.querySelector('[data-estate-sells]'), box = out('sell');
     picks.innerHTML = buildings.length < 2 ? '' : buildings.map(function(row, index) { return '<button type="button" data-estate-sell="' + index + '" aria-pressed="' + (row === one) + '">' + esc(row.address.trim() || '부동산 ' + (index + 1)) + '</button>'; }).join('');
     picks.hidden = buildings.length < 2; picks.previousElementSibling.textContent = buildings.length < 2 ? '이 부동산을 지금 팔면' : '어느 부동산을 팔까요?';
-    var ask = !now ? '부동산과 가족을 먼저 넣어 주세요.' : !(one.price > 0) ? '팔 부동산의 시세를 먼저 넣어 주세요.' : Number.isNaN(typed.cost) || Number.isNaN(typed.held) ? '숫자를 다시 적어 주세요.' : typed.cost == null || typed.held == null ? '산 금액과 갖고 있던 기간을 넣으면 비교합니다.' : '';
+    var ask = !now ? '부동산과 가족을 먼저 넣어 주세요.' : one.home ? '주택은 1세대 1주택이면 양도세가 없거나 크게 줄어, 여기서는 비교하지 않습니다. 세무사에게 확인해 주세요.' : !(one.price > 0) ? '팔 부동산의 시세를 먼저 넣어 주세요.' : Number.isNaN(typed.cost) || Number.isNaN(typed.held) ? '숫자를 다시 적어 주세요.' : typed.cost == null || typed.held == null ? '산 금액과 갖고 있던 기간을 넣으면 비교합니다.' : '';
     say('sellTold', ask || '상가·건물·사업용 토지 기준입니다. 주택은 다르고, 농사를 직접 짓지 않은 농지나 빈 땅은 세율이 10%p 높습니다. 상속받은 뒤 6개월 안에 팔면 판 금액이 상속 평가액이 되어 양도세가 거의 없습니다. 급하지 않으면 두 방법을 세무사와 비교해 주세요.');
     if (ask) { box.textContent = ''; return; }
     var got = sold(who, all, one, typed.cost, typed.held), after = got.after.tax + got.entry, short = after - got.money, gain = need - got.sale.tax - after;

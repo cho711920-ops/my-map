@@ -313,7 +313,7 @@
     return registerOf({}, address).then(function(got) {
       var kind = registerKind(got.buildings), homes = kind.told === 'home' && !kind.units ? global.JSBuildingStandardV1.readHomePrice(got.pnu, year).catch(function() { return null; }) : null;
       return Promise.resolve(homes).then(function(price) {
-        if (price) return {total: Math.round(price.won / 10000), told: price.year + '년 개별주택가격을 넣었습니다 (땅 포함).'};
+        if (price) return {home: true, total: Math.round(price.won / 10000), told: price.year + '년 개별주택가격을 넣었습니다 (땅 포함).'};
         return twice(function() { return pricesOf(got, asked, 0); }).then(function(found) {
           if (found.missing === 'register') return Promise.all([landPrice(got.pnu), lotSize(asked)]).then(function(all) { var land = Math.round(all[1] * all[0].wonPerM2 / 10000); return land ? {total: land, told: '건축물대장이 없어 땅값만 넣었습니다 (' + all[0].baseYear + '년 공시지가).'} : {missing: 'land'}; });
           if (found.missing) return found;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import '../js/new-version-estate-v1.js';
+import '../js/new-version-standard-v1.js';
 
 const {progressive, financial, giftTax, inherit, instalments, acquireByDeath, acquireByGift, saleTax, officialValue, sums, gifted, sold} = globalThis.JSEstateCalculatorV1;
 // Funeral costs of 500만원 always count, so the published examples, which leave them out, get them on top.
@@ -92,4 +93,26 @@ test('giving and selling are set against leaving it all', () => {
   assert.ok(gift.soon > gift.late); assert.ok(Math.abs(gift.soon - 200000 * 2 / 3 * .0316 + giftTax(50000, 0).tax * 2 - plain.tax) < 1);
   const sale = sold(who, all, one, 100000, 15);
   assert.equal(sale.cash, 300000 - sale.sale.tax - 30000); assert.equal(sale.entry, 0); assert.equal(Math.round(sale.after.total), Math.round(10000 + sale.cash));
+});
+
+test('a flat is read out of what was typed', () => {
+  const read = text => Object.values(globalThis.JSEstateCalculatorV1.flatOf(text));
+  assert.deepEqual(read('둔산동 909 14동 1502호'), ['둔산동 909', '14', '1502']); assert.deepEqual(read('크로바아파트 101동1302호'), ['크로바아파트', '101', '1302']); assert.deepEqual(read('크로바아파트 101-1302'), ['크로바아파트', '101', '1302']);
+  assert.deepEqual(read('갈마동 264-7 302호'), ['갈마동 264-7', '', '302']); assert.deepEqual(read('둔산동 유엔빌리지 A 302호'), ['둔산동 유엔빌리지', '', 'A 302']); assert.deepEqual(read('현대빌라 가동 201호'), ['현대빌라', '가', '201']);
+  for (const lot of ['가장동 45-25', '둔산동 909-1302', '둔산동 산 12-345', '둔산로 201', '크로바아파트']) assert.deepEqual(read(lot), [lot, '', '']);
+});
+
+test('the flat is chosen only when it is certain', () => {
+  const {pickFlat} = globalThis.JSEstateCalculatorV1, name = globalThis.JSBuildingStandardV1.flatName, row = (dong, ho) => ({dong, ho}), many = [row('14', '1502'), row('2', '1502'), row('14', '1501')];
+  assert.equal(pickFlat(many, '14동', '1502호', name).flat, many[0]); assert.equal(pickFlat(many, '', '1501', name).flat, many[2]);
+  assert.equal(pickFlat(many, '', '1502', name).told, '1502호가 있는 동은 2, 14입니다. 동을 넣어 주세요.'); assert.match(pickFlat(many, '3', '1501', name).told, /동은 14입니다/); assert.match(pickFlat(many, '14', '99', name).told, /찾지 못했습니다/);
+  const small = [row('', 'A302'), row('', 'B302')]; assert.equal(pickFlat(small, '', 'a 302', name).flat, small[0]); assert.equal(pickFlat(small, '1', 'B302', name).flat, small[1]);
+});
+
+test('the line under the tax names what was taken off', () => {
+  const {takenOff} = globalThis.JSEstateCalculatorV1, won = value => Math.round(value) + '만원', read = (who, alone) => takenOff(inherit(who), alone, won);
+  assert.equal(read({real: 200000, spouse: true, children: 2, spouseGets: 80000}), '일괄공제 50000만원, 배우자공제 80000만원을 뺀 금액');
+  assert.equal(read({real: 90000, spouse: true, children: 1}), '일괄공제 50000만원, 배우자공제 50000만원을 빼면 낼 세금이 없습니다.'.replace('배우자공제 50000', '배우자공제 ' + Math.round(inherit({real: 90000, spouse: true, children: 1}).spouse)));
+  assert.match(read({real: 400000, spouse: true, children: 0}, true), /^기초공제 20000만원, 배우자공제 300000만원을/); assert.match(read({real: 200000, money: 50000, children: 1}), /^일괄공제 50000만원, 금융재산공제 10000만원을/);
+  assert.equal(read({real: 70500, children: 1, giftKids: 50000, live: 60000}), '공제 한도까지 75000만원을 뺀 금액');
 });

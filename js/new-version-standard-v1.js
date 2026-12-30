@@ -99,25 +99,41 @@
     var lot = Number(rows[0].ladRegstrAr) || 0, plot = sum('calcPlotAr');
     return {won: sum('housePc'), plot: lot > 0 && plot > 0 ? Math.min(1, plot / lot) : null, year: year};
   }
-  // VWorld answers browsers only, by a script; it runs in a frame that cannot reach this page.
+  // The names of a 동 or 호 as they are compared: 305동 and 305, A 302 and a302호 are the same.
+  function flatName(value) { return String(value == null ? '' : value).replace(/[\s-]/g, '').replace(/^제(?=\d)/, '').replace(/[동호]$/, '').replace(/^0+(?=\d)/, '').toUpperCase(); }
+  // 공동주택가격 of a lot. A flat comes once for each time it was published, so the last one counts.
+  function flats(data) {
+    var told = data && data.apartHousingPrices, last = {};
+    [].concat(told && told.field || []).forEach(function(one) {
+      var row = {name: String(one.aphusNm || ''), dong: flatName(one.dongNm), ho: flatName(one.hoNm), area: Number(one.prvuseAr) || 0, won: Number(one.pblntfPc) || 0, year: Number(one.stdrYear) || 0, at: String(one.lastUpdtDt || '')}, key = [row.name, row.dong, row.ho].join('|');
+      if (row.won > 0 && (!last[key] || row.at >= last[key].at)) last[key] = row;
+    });
+    return {total: Number(told && told.totalCount) || 0, rows: Object.values(last)};
+  }
+  function readFlats(pnu, year, more) {
+    function ask(of) { return askVworld('getApartHousingPriceAttr', 'apartHousingPrices', Object.assign({pnu: pnu, stdrYear: of, numOfRows: 1}, more)).then(flats); }
+    return ask(year).then(function(got) { return got.total ? got : ask(year - 1); });
+  }
   function readHomePrice(pnu, year) {
+    function ask(of) { return askVworld('getIndvdHousingPriceAttr', 'indvdHousingPrices', {pnu: pnu, stdrYear: of, numOfRows: 50}).then(homePrice); }
+    // The price of a year is published at the end of April; until then the last one stands.
+    return ask(year).then(function(got) { return got || ask(year - 1); });
+  }
+  // VWorld answers browsers only, by a script; it runs in a frame that cannot reach this page.
+  function askVworld(service, root, query) {
     return global.fetch('/api/vworld-config', {credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000)}).then(function(response) { return response.json(); }).then(function(config) {
       if (!config.key) throw Error('vworld');
-      function ask(of) {
-        var url = new URL('https://api.vworld.kr/ned/data/getIndvdHousingPriceAttr'), told = {pnu: pnu, stdrYear: of, numOfRows: 50, pageNo: 1, format: 'json', key: config.key, domain: config.domain, callback: 'answer'};
+        var url = new URL('https://api.vworld.kr/ned/data/' + service), told = Object.assign({}, query, {pageNo: 1, format: 'json', key: config.key, domain: config.domain, callback: 'answer'});
         Object.keys(told).forEach(function(name) { url.searchParams.set(name, told[name]); });
         return new Promise(function(resolve, reject) {
           var frame = document.createElement('iframe'), timer = global.setTimeout(function() { finish(); }, 12000);
-          function finish(data) { global.clearTimeout(timer); global.removeEventListener('message', receive); frame.remove(); if (data && (data.indvdHousingPrices || data.response && String(data.response.totalCount) === '0')) resolve(data); else reject(Error('vworld')); }
+          function finish(data) { global.clearTimeout(timer); global.removeEventListener('message', receive); frame.remove(); if (data && (data[root] || data.response && String(data.response.totalCount) === '0')) resolve(data); else reject(Error('vworld')); }
           function receive(event) { if (event.source === frame.contentWindow) finish(event.data); }
           global.addEventListener('message', receive); frame.hidden = true; frame.setAttribute('sandbox', 'allow-scripts');
           frame.srcdoc = '<script>function answer(d){parent.postMessage(d,' + JSON.stringify(global.location.origin) + ')}<\/script><script src="' + url.href.replace(/&/g, '&amp;') + '" onerror="answer(null)"><\/script>';
           document.body.append(frame);
         });
-      }
-      // The price of a year is published at the end of April; until then the last one stands.
-      return ask(year).then(homePrice).then(function(got) { return got || ask(year - 1).then(homePrice); });
     });
   }
-  global.JSBuildingStandardV1 = {YEAR: YEAR, structure: structure, useOf: useOf, place: place, left: left, unit: unit, standard: standard, homePrice: homePrice, readHomePrice: readHomePrice};
+  global.JSBuildingStandardV1 = {YEAR: YEAR, structure: structure, useOf: useOf, place: place, left: left, unit: unit, standard: standard, homePrice: homePrice, readHomePrice: readHomePrice, flatName: flatName, flats: flats, readFlats: readFlats};
 })(typeof window === 'undefined' ? globalThis : window);

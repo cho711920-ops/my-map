@@ -70,3 +70,11 @@ test('the published price of the homes counts each house once, by its last word'
   assert.deepEqual(told(one({calcPlotAr: '60'}), one({dongCode: '2', calcPlotAr: '60.3'})), {won: 600000000, plot: 1, year: 2026});
   assert.equal(told(one({ladRegstrAr: '0'})).plot, null); assert.equal(told(one({housePc: '0'})), null); assert.equal(homePrice({response: {totalCount: '0'}}), null);
 });
+
+test('the prices of flats: each once, by its last publication', () => {
+  const {flats, flatName} = globalThis.JSBuildingStandardV1, one = more => ({stdrYear: '2026', aphusNm: '수정타운', dongNm: '14', hoNm: '1502', prvuseAr: '71.7', pblntfPc: '189000000', lastUpdtDt: '2026-05-14', ...more});
+  assert.deepEqual(['305동', '305', ' 제305동', 'A 302', 'a302호', '비-101', '0101', '', null].map(flatName), ['305', '305', '305', 'A302', 'A302', '비101', '101', '', '']);
+  const got = flats({apartHousingPrices: {totalCount: '4', field: [one(), one({lastUpdtDt: '2026-11-20', pblntfPc: '190000000'}), one(), one({hoNm: '1501', pblntfPc: '0'})]}});
+  assert.deepEqual(got, {total: 4, rows: [{name: '수정타운', dong: '14', ho: '1502', area: 71.7, won: 190000000, year: 2026, at: '2026-11-20'}]});
+  assert.deepEqual(flats({response: {totalCount: '0'}}), {total: 0, rows: []});
+});
