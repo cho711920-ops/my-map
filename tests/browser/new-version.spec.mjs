@@ -501,14 +501,14 @@ test('the map tools continue the rail under the land lookup, and unused menus ar
     return;
   }
   const shown = () => page.locator('#nvRail button').evaluateAll(all => all.filter(one => one.offsetWidth).map(one => one.textContent));
-  expect(await shown()).toEqual(['찜', '신축규모', '임대계산', '토지조회', '등록', '운영센터', '로그아웃']);
+  expect(await shown()).toEqual(['찜', '상속세', '신축규모', '임대계산', '토지조회', '등록', '운영센터', '로그아웃']);
   await expect(page.locator('#mapMoreBtnV249')).toBeHidden();
   // Nothing folds the list away here, so the rail needs no button to bring it back.
   await expect(page.locator('#mapListCloseV1')).toBeHidden();
   // A narrower window has no switch in the top row, so the rail offers it, whole even when the window is low.
   await page.setViewportSize({width: 1100, height: 560});
   await expect(page.locator('#nvBasic')).toBeHidden();
-  expect(await shown()).toEqual(['찜', '신축규모', '임대계산', '토지조회', '등록', '운영센터', '기본버전', '로그아웃']);
+  expect(await shown()).toEqual(['찜', '상속세', '신축규모', '임대계산', '토지조회', '등록', '운영센터', '기본버전', '로그아웃']);
   expect(await page.locator('#nvRail [data-nv=logout]').evaluate(node => node.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
   await page.evaluate(() => { document.querySelector('.top-parcel-lookup-v1').onclick = () => { window.__parcel = true; }; });
   await page.locator('#nvRail [data-nv=parcel]').click();

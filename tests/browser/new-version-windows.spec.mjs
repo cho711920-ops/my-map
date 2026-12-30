@@ -392,9 +392,9 @@ test('an order is one choice with one tick, in plain words, for sales too', asyn
 test('the menu of a phone keeps the conditions found nowhere else and drops the second way to the folders', async ({page}, info) => {
   test.skip(!isPhone(info), 'the menu belongs to a phone');
   await open(page, info); await page.locator('[data-mobile-view=more]').click();
-  const items = page.locator('.jsm-more-grid-v1 > button:visible'); await expect(items).toHaveCount(7);
+  const items = page.locator('.jsm-more-grid-v1 > button:visible'); await expect(items).toHaveCount(8);
   await expect(page.locator('.jsm-more-grid-v1 [data-mobile-action=favorites]')).toBeHidden(); await expect(page.locator('.jsm-bottom-nav-v1 [data-mobile-view=favorites]')).toBeVisible();
-  expect(new Set(await items.locator('svg').evaluateAll(all => all.map(one => one.innerHTML))).size).toBe(7);
+  expect(new Set(await items.locator('svg').evaluateAll(all => all.map(one => one.innerHTML))).size).toBe(8);
   await page.locator('.jsm-more-grid-v1 [data-mobile-action=filter]').click(); await expect(page.locator('.v6-detail-sheet')).toBeVisible();
 });
 

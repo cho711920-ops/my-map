@@ -293,6 +293,37 @@
     return {base: told.shop.base, land: land, home: price ? Math.round(price.won / 10000) : told.base - told.shop.base + all - land, rough: price ? '' : 'price',
       vague: told.vague, landTold: '㎡당 ' + last.wonPerM2.toLocaleString('ko-KR') + '원 × ' + (Math.round(size * part * 100) / 100).toLocaleString('ko-KR') + '㎡ (' + last.baseYear + '년)', baseTold: '상가 면적 ' + percent(Math.round(told.shop.share * 1000) / 10) + ', ' + told.built[0] + '년 준공', homeTold: price ? price.year + '년 개별주택가격' : '공시가격이 없어 어림한 값'};
   }
+  // The newest 공시지가 of a lot, for a ㎡.
+  function landPrice(pnu) {
+    return global.fetch('/api/data?' + new URLSearchParams({action: 'saleLandPriceHistory', pnu: pnu}), {credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(45000)}).then(function(response) { return response.json(); }).then(function(data) { return global.JSLandPriceHistoryV39.validate(data, pnu).records.slice(-1)[0]; });
+  }
+  function lotSize(asked) { return global.JSSalePublicReviewV6.landForComparison(asked).then(function(land) { return Number(land.areaM2) || 0; }, function() { return 0; }); }
+  function pricesOf(got, asked, site) {
+    return landPrice(got.pnu).then(function(last) {
+      var told = global.JSBuildingStandardV1.standard(got.buildings, last.wonPerM2, new Date().getFullYear(), floorKind), homes = (told.vague = got.buildings.some(function(one) { return (one.floors || []).some(function(floor) { var exact = clean(floor.otherUse); return HOME.test(exact.replace(/다중주택\(|단독주택\(/g, '')) && /근린|점포|소매|사무|음식/.test(exact); }); }), told.shop) ? global.JSBuildingStandardV1.readHomePrice(got.pnu, new Date().getFullYear()).catch(function() { return null; }) : null;
+      if (told.missing) return told;
+      // A register without its site leaves the land of the advertisement, then that of the parcel.
+      return Promise.resolve(told.site || site || lotSize(asked)).then(function(size) { return Promise.resolve(homes).then(function(price) { return !size ? {missing: 'land'} : {mixed: told.shop && mixedParts(told, price, size, last), base: told.base, land: Math.round(size * last.wonPerM2 / 10000), landTold: '㎡당 ' + last.wonPerM2.toLocaleString('ko-KR') + '원 × ' + size.toLocaleString('ko-KR') + '㎡ (' + last.baseYear + '년)', baseTold: '연면적 ' + Math.round(told.area).toLocaleString('ko-KR') + '㎡, ' + told.built[0] + '년 준공'}; }); });
+    });
+  }
+  // What the state says a whole lot is worth, in 만원: homes by their published price, the rest by the
+  // land and the table of the tax office. An empty lot counts for its land.
+  function officialPrice(address) {
+    var asked = {address: address}, year = new Date().getFullYear();
+    return registerOf({}, address).then(function(got) {
+      var kind = registerKind(got.buildings), homes = kind.told === 'home' && !kind.units ? global.JSBuildingStandardV1.readHomePrice(got.pnu, year).catch(function() { return null; }) : null;
+      return Promise.resolve(homes).then(function(price) {
+        if (price) return {total: Math.round(price.won / 10000), told: price.year + '년 개별주택가격을 넣었습니다 (땅 포함).'};
+        return twice(function() { return pricesOf(got, asked, 0); }).then(function(found) {
+          if (found.missing === 'register') return Promise.all([landPrice(got.pnu), lotSize(asked)]).then(function(all) { var land = Math.round(all[1] * all[0].wonPerM2 / 10000); return land ? {total: land, told: '건축물대장이 없어 땅값만 넣었습니다 (' + all[0].baseYear + '년 공시지가).'} : {missing: 'land'}; });
+          if (found.missing) return found;
+          var part = found.mixed, sum = part ? part.base + part.land + part.home : found.base + found.land;
+          return {total: sum, told: '공시가격은 ' + (part ? '상가 ' + won(part.base + part.land) + ', 주택 ' + won(part.home) + (part.rough ? ' (어림)' : '') : '땅 ' + won(found.land) + ', 건물 ' + won(found.base)) + '입니다.'};
+        });
+      });
+    });
+  }
+  global.JSPurchaseReviewV1.officialPrice = officialPrice;
   // The official prices of the land and the building, for each building that stays open.
   function findVat() {
     var state = draft(), name = key, asked = item, address = item.address, site = Number((global.JSListingTradeV1.saleSummary(item) || {}).landAreaM2) || 0;
@@ -300,14 +331,7 @@
     if (isUnit()) { state.vatFound = {missing: 'unit'}; return; }
     state.vatLooking = true;
     registerOf(state, address).then(function(got) {
-      return twice(function() {
-        return global.fetch('/api/data?' + new URLSearchParams({action: 'saleLandPriceHistory', pnu: got.pnu}), {credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(45000)}).then(function(response) { return response.json(); }).then(function(data) {
-          var last = global.JSLandPriceHistoryV39.validate(data, got.pnu).records.slice(-1)[0], told = global.JSBuildingStandardV1.standard(got.buildings, last.wonPerM2, new Date().getFullYear(), floorKind), homes = (told.vague = got.buildings.some(function(one) { return (one.floors || []).some(function(floor) { var exact = clean(floor.otherUse); return HOME.test(exact.replace(/다중주택\(|단독주택\(/g, '')) && /근린|점포|소매|사무|음식/.test(exact); }); }), told.shop) ? global.JSBuildingStandardV1.readHomePrice(got.pnu, new Date().getFullYear()).catch(function() { return null; }) : null;
-          if (told.missing) return told;
-          // A register without its site leaves the land of the advertisement, then that of the parcel.
-          return Promise.resolve(told.site || site || global.JSSalePublicReviewV6.landForComparison(asked).then(function(land) { return Number(land.areaM2) || 0; }, function() { return 0; })).then(function(size) { return Promise.resolve(homes).then(function(price) { return !size ? {missing: 'land'} : {mixed: told.shop && mixedParts(told, price, size, last), base: told.base, land: Math.round(size * last.wonPerM2 / 10000), landTold: '㎡당 ' + last.wonPerM2.toLocaleString('ko-KR') + '원 × ' + size.toLocaleString('ko-KR') + '㎡ (' + last.baseYear + '년)', baseTold: '연면적 ' + Math.round(told.area).toLocaleString('ko-KR') + '㎡, ' + told.built[0] + '년 준공'}; }); });
-        });
-      });
+      return twice(function() { return pricesOf(got, asked, site); });
     }).catch(function() { return {missing: 'failed'}; }).then(function(got) { state.vatFound = got; state.vatLooking = false; if (name === key) { drawFields(document.activeElement); drawResult(); } });
   }
   // Reads the floors of the register for each building that stays open, since the

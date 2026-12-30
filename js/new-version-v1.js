@@ -8,6 +8,7 @@
   var icons = {
     favorite: '<path d="M6 4h12v16l-6-4.5L6 20z"/>',
     lease: '<circle cx="8" cy="15.5" r="4"/><path d="m11 12.5 8.5-8.5M16 7.5l3 3"/>',
+    estate: '<circle cx="8" cy="7.5" r="3"/><circle cx="17" cy="9.5" r="2.3"/><path d="M2.5 19.5c0-4 2.2-6.500 5.500-6.500s5.500 2.500 5.500 6.500M15.500 14.600c3.300-.8 6 1.200 6 4.900"/>',
     capacity: '<path d="M5 3h14v18H5zM8.5 7h7M8.5 12h.5M12 12h.5M15.5 12h.5M8.5 16.5h.5M12 16.5h.5M15.5 16.5h.5"/>',
     add: '<path d="M12 5v14M5 12h14"/>',
     operations: '<path d="M4 20h16M7 20v-8M12 20V5M17 20v-5"/>',
@@ -31,6 +32,7 @@
   var actions = {
     favorite: function() { call('openUnifiedFavoritesV7'); },
     capacity: function() { byId('buildCapacityBtn').click(); },
+    estate: function() { global.JSEstateCalculatorV1.open(); },
     lease: function() { global.JSLeaseCalculatorV1.open(); },
     add: function() { call('openQuickAddModal'); },
     operations: function() { call('openOperationsCenter', 'dashboard'); },
@@ -81,7 +83,7 @@
     if (!wrap || byId('nvRail')) return;
     var rail = document.createElement('nav');
     rail.id = 'nvRail'; rail.setAttribute('aria-label', '주 메뉴');
-    rail.innerHTML = item('favorite', '찜') + item('capacity', '신축규모') + item('lease', '임대계산') + item('parcel', '토지조회') + '<i></i>' +
+    rail.innerHTML = item('favorite', '찜') + item('estate', '상속세') + item('capacity', '신축규모') + item('lease', '임대계산') + item('parcel', '토지조회') + '<i></i>' +
       item('add', '등록') + item('operations', '운영센터') + item('basic', '기본버전') + item('logout', '로그아웃');
     var work = document.createElement('div');
     work.id = 'nvWork';
