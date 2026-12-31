@@ -11,7 +11,9 @@ const plain = text => text.replace(/\d{4}[-.]\s?\d{1,2}[-.]\s?\d{1,2}[ T]*|(?:�
   // /new writes "12억 4,000만원", "/" writes "12억4,000만원": the amounts themselves are compared.
   .replace(/억 (?=\d)/g, '억').trim();
 // A chart draws as many axis labels as its width allows, so pictures are left out.
-const read = locator => locator.evaluate(node => { const copy = node.cloneNode(true); copy.querySelectorAll('svg,script,style').forEach(one => one.remove()); return copy.textContent; }).then(plain);
+// What only the new page draws beside the same words: it is left out by name, so that everything else is still compared.
+  const added = '.nv-graph, .nv-today, .nv-where, .nv-town, .nv-outcome, .nv-can, .nv-people-bar, .nv-match-key, .nv-hold-steps, .nv-hold-say, .nv-drop, .nv-walk, .nv-visit-sum, button.nv-copy, .nv-fill-say, .nv-paper-graph, .reg-diff, label:has([data-nv-report-graph])';
+  const read = locator => locator.evaluate((node, added) => { const copy = node.cloneNode(true); copy.querySelectorAll('svg,script,style,' + added).forEach(one => one.remove()); return copy.textContent; }, added).then(plain);
 // Writes without the values that differ in every run.
 const body = write => JSON.stringify(write, (key, value) => /^(?:requestId|expectedRevision|savedAt|updatedAt|createdAt|at|clientTime|id)$/.test(key) ? undefined : typeof value === 'string' ? value.replace(/127\.0\.0\.1:\d+/g, 'host').replace(/\d{4}-\d{2}-\d{2}[ T][\d:.]+Z?/g, 'time') : value).replace(/fav_[a-z0-9]+_[a-z0-9]+/g, 'folder').replace(/"folder":\d{13}/g, '"folder":"time"');
 
@@ -123,9 +125,9 @@ const steps = {
     return seen;
   },
   'operations: history': async t => { await t.call('openOperationsCenter', 'history'); await t.page.waitForTimeout(1200); return t.text('.operations-panel:not([hidden]):nth-of-type(n+2)'); },
-  'operations: users': async t => { await t.call('openOperationsCenter', 'users'); await t.page.waitForTimeout(1200); return t.page.locator('.operations-center-dialog').evaluate(node => node.textContent).then(plain); },
+  'operations: users': async t => { await t.call('openOperationsCenter', 'users'); await t.page.waitForTimeout(1200); return read(t.page.locator('.operations-center-dialog')); },
   'map kinds': async t => { const seen = []; for (const name of ['위성', '지적편집도', '지형 보기', '일반']) { await t.press('button', new RegExp('^\\s*' + name)); await t.page.waitForTimeout(150); seen.push(await t.page.evaluate(() => map.getMapTypeId())); } return seen; },
-  'distance': async t => { await t.call('toggleDistanceMeasureV657'); for (const spot of spots) await mapClick(t.page, spot); await t.call('completeMapMeasureV657'); return t.page.locator('#mapMeasureStatusV657, [id^="mapMeasureStatus"]').first().evaluate(node => node.textContent).then(plain); },
+  'distance': async t => { await t.call('toggleDistanceMeasureV657'); for (const spot of spots) await mapClick(t.page, spot); await t.call('completeMapMeasureV657'); return read(t.page.locator('#mapMeasureStatusV657, [id^="mapMeasureStatus"]').first()); },
   'radius search': async t => { await t.call('startRadiusMeasureV657', 500); await mapClick(t.page, spots[0]); await t.page.waitForTimeout(900); return [(await t.ids()).slice(0, 4), await t.page.locator('#mapListingCountV825').getAttribute('data-listing-count')]; },
   'drawn border': async t => { await t.call('togglePolygonSearchV661'); for (const spot of spots) await mapClick(t.page, spot); await t.call('completeMapMeasureV657'); await t.page.waitForTimeout(900); return [(await t.ids()).slice(0, 4), await t.page.locator('#mapListingCountV825').getAttribute('data-listing-count')]; },
   'facilities nearby': async t => {

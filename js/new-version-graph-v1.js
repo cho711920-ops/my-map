@@ -109,6 +109,7 @@
       else { var sale = engine.sold(who, all, see.one, see.typed.cost, see.typed.held); rows = [['그대로 상속', see.need], ['팔고 상속', sale.sale.tax + sale.after.tax + sale.entry]]; }
       ways(box, rows, about, Math.min.apply(null, rows.map(function(row) { return row[1]; })));
     });
+    if (global.JSDrawV1) global.JSDrawV1.estate(dialog, see);
   }
 
   // ---- Lease: the seesaw, the 5% mark, the ten years ----
@@ -137,6 +138,7 @@
       }; box.draw();
     }, true);
     years.hidden = see.kind !== 'shop';
+    if (global.JSDrawV1) global.JSDrawV1.lease(dialog, see);
     follow(dialog, see);
   }
   // On a phone the answer can lie below the fields: its line stays in sight until it is reached.
@@ -201,11 +203,12 @@
     var flow = slot(panel.querySelector('[data-buy-lines]').closest('details'), 'flow', '내 돈은 얼마나 드나요?', null, true), all = (now.price || 0) + result.tax;
     flow.hidden = !(now.price > 0) || !(result.need > 0);
     if (!flow.hidden) ways(flow, [['매매가와 취득세', all, 0, all, all, '#143d34'], ['보증금으로 덜고', now.deposit || 0, (all - (now.deposit || 0)) / all, now.deposit || 0, all, '#7fb5a3'], ['대출로 덜고', now.loan || 0, result.need / all, now.loan || 0, all, '#f08e54'], ['내 돈', result.need, 0, result.need, all, '#ffcd2e']].filter(function(row) { return row[1] > 0; }), won);
+    if (global.JSDrawV1) global.JSDrawV1.buy(panel, see);
   }
 
   // ---- The size of a new building: floors that pile up, and how much of the advertised land was counted ----
   var piled = {land: 0, floors: []}, advertised = null;
-  function ad(item) { advertised = {address: String(item.address || '').trim(), areaM2: Number(global.JSListingTradeV1.saleSummary(item).landAreaM2) || 0}; }
+  function ad(item) { advertised = {address: String(item.address || '').trim(), areaM2: Number(global.JSListingTradeV1.saleSummary(item).landAreaM2) || 0, price: Number(item.salePrice == null ? item.sale_price : item.salePrice) || 0}; }
   function tower(floors, land, open) {
     var count = floors.length, tall = Math.max(4, Math.min(34, 220 / count)), size = 150, middle = 200, ground = 25 + tall * count + 14 + size / 2, wide = Math.max.apply(null, floors), text = '', fresh = 0, same = piled.land === land, keys = [];
     function path(fill, d, more) { return '<path fill="' + fill + '" d="' + d + '"' + (more || '') + '/>'; }
@@ -236,6 +239,8 @@
     var box = node('div', 'nv-graph'); box.dataset.graph = 'tower'; box.innerHTML = tower(main.floors, told.landArea, /필로티/.test(asked.park)); box.append(node('p', '', '땅과 층의 넓이를 비율대로 그렸습니다. 실제 모양은 설계에 따라 다릅니다.')); areas.after(box);
     // On a phone the window is opened with the address only: the detail left the advertised size here.
     var note = Array.from(out.querySelectorAll('.bc-note')).find(function(one) { return /^광고 면적은 [\d,.]+평/.test(one.textContent); }), used = Number(asked.land) / (asked.unit === '평' ? 1 : core.m2PerPyeong), ad = note ? Number(/^광고 면적은 ([\d,.]+)평/.exec(note.textContent)[1].replace(/,/g, '')) : advertised && advertised.address === String(asked.address || '').trim() ? advertised.areaM2 / core.m2PerPyeong : 0;
+    // The advertised price is of the whole land only when the whole of it was counted.
+    if (global.JSDrawV1) global.JSDrawV1.capacity(out, asked, told, advertised && advertised.address === String(asked.address || '').trim() && ad > 0 && Math.abs(ad - used) < .5 ? advertised.price : 0);
     if (!(ad > 0) || !(used > 0) || Math.abs(ad - used) < .5) return;
     var part = node('div', 'nv-graph'); part.dataset.graph = 'parcel'; part.append(node('h4', '', used < ad ? '광고 땅 중 이 지번만 계산했습니다' : '이 지번이 광고보다 넓습니다'));
     ways(part, [['계산한 땅', used], ['광고에 적힌 땅', ad]], function(value) { return value.toLocaleString('ko-KR', {maximumFractionDigits: 1}) + '평'; }, used); out.prepend(part);
@@ -430,5 +435,5 @@
   new MutationObserver(function(seen) { seen.forEach(function(one) { one.addedNodes.forEach(look); }); }).observe(document.body, {childList: true}); Array.from(document.body.children).forEach(look);
   [operations, sheet].forEach(function(one) { (function start(tried) { if (!one() && tried < 150) global.setTimeout(function() { start(tried + 1); }, 100); })(0); });
 
-  global.JSGraphV1 = {estate: estate, lease: lease, buy: buy, detail: detail, past: past, register: register, ad: ad, changes: changes, merge: merge, capacity: capacityWindow, heart: heart};
+  global.JSGraphV1 = {parts: {moves: moves, esc: esc, node: node, won: won, about: about, percent: percent, plain: plain, set: set, tick: tick, flash: flash, slot: slot, chart: chart, slide: slide, range: range, ways: ways}, estate: estate, lease: lease, buy: buy, detail: detail, past: past, register: register, ad: ad, changes: changes, merge: merge, capacity: capacityWindow, heart: heart};
 })(window);

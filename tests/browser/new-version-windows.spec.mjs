@@ -455,7 +455,7 @@ test('the edit window of a sale has headings, and a size shown short is not chan
   const spot = key => dialog.locator('[data-sale-edit=' + key + ']').evaluate(node => { const box = node.getBoundingClientRect(); return box.top * 1e4 + box.left; }), spots = []; for (const key of ['salePrice', 'totalDeposit', 'monthlyIncome', 'landlordPhone', 'tenantPhone', 'memo', 'name', 'landAreaM2', 'state', 'loanAmount']) spots.push(await spot(key));
   expect(spots).toEqual([...spots].sort((a, b) => a - b)); expect(await dialog.locator('.sale-edit-grid-v1 > *').evaluateAll(all => all.filter(one => !one.style.order).length)).toBe(0);
   const rent = dialog.locator('[data-sale-edit=monthlyIncome]').locator('..'); await expect(rent).toHaveAttribute('data-unit', '만원'); await dialog.locator('[data-sale-edit=monthlyIncome]').fill('12000'); await expect(rent).not.toHaveAttribute('data-unit'); await expect(rent.locator('small')).toHaveText('1억 2,000만원'); await dialog.locator('[data-sale-edit=monthlyIncome]').fill('');
-  await dialog.locator('[data-sale-edit-cancel]').click(); await page.locator('#list [onclick*="openPropertyEdit"]').first().click(); await expect(size).toBeVisible();
+  await dialog.locator('[data-sale-edit-cancel]').click(); await page.locator('.nv-unsaved').getByRole('button', {name: '저장 안 하고 닫기'}).click(); await page.locator('#list [onclick*="openPropertyEdit"]').first().click(); await expect(size).toBeVisible();
   await expect(dialog.locator('.sale-edit-notice-v1')).toBeHidden(); expect(await dialog.locator('[data-sale-money-preview][data-empty=true]:visible').count()).toBe(0);
   const whole = await size.inputValue(), shown = () => size.evaluate(node => [node.parentElement.dataset.word, getComputedStyle(node).color]);
   expect(whole).toMatch(/\.\d{3,}$/); expect(await shown()).toEqual([String(Math.round(whole * 100) / 100), 'rgba(0, 0, 0, 0)']);
@@ -709,7 +709,7 @@ test('looking at the advertisement goes in three steps and sends what was seen',
 test('without an advertisement to open the window says why it cannot be finished', async ({page}, info) => {
   await page.route(/action=operationsQualityHolds/, async route => { const got = await route.fetch(), data = await got.json(); data.rows.forEach(row => row.sources.forEach(source => { source.active = false; })); await route.fulfill({response: got, json: data}); });
   await manage(page, info, 'collections'); await page.locator('#operationsCollectionsPanel .operations-quality-item:visible > button').click(); const form = page.locator('#operationsQualityReviewForm');
-  await expect(form.locator('.nv-hold-now + p')).toHaveAttribute('data-word', /확인을 마칠 수 없습니다/); await expect(form.locator('.nv-hold-open')).toBeDisabled();
+  await expect(form.locator('.nv-hold-steps + p')).toHaveAttribute('data-word', /확인을 마칠 수 없습니다/); await expect(form.locator('.nv-hold-open')).toBeDisabled();
 });
 
 test('listings whose advertisement went away tell place and price first', async ({page}, info) => {
@@ -790,7 +790,7 @@ test('the sheet of a sale starts with the place and the price, and paper gets no
   const dialog = page.locator('#saleWorkbenchDialogV1'), print = dialog.getByRole('button', {name: '인쇄하기'}), place = dialog.locator('article > header > p'), price = dialog.locator('article > header > strong'); await expect(print).toBeVisible();
   expect((await print.boundingBox()).height).toBeGreaterThanOrEqual(44); expect((await place.boundingBox()).y).toBeLessThan((await price.boundingBox()).y); expect((await price.boundingBox()).y).toBeLessThan((await dialog.locator('h4').first().boundingBox()).y);
   // Only one wording of a line is seen; the words of the app stay in the page.
-  await expect(dialog.locator('.sale-report-controls-v8 label')).toHaveCSS('font-size', '0px'); await expect(dialog.locator('.sale-report-controls-v8 label')).toHaveAttribute('data-word', '내가 적어 둔 메모도 넣기'); await expect(dialog.locator('[data-report-status]')).toBeHidden();
+  await expect(dialog.locator('.sale-report-controls-v8 label[data-word]')).toHaveCSS('font-size', '0px'); await expect(dialog.locator('.sale-report-controls-v8 label[data-word]')).toHaveAttribute('data-word', '내가 적어 둔 메모도 넣기'); await expect(dialog.locator('[data-report-status]')).toBeHidden();
   await expect(dialog.locator('dt').first()).toHaveText('광고 대지면적'); await expect(dialog.locator('dt').first()).toHaveAttribute('data-word', '대지면적'); await inside(page); await page.screenshot({path: info.outputPath('sheet.png')});
   await dialog.locator('[data-report-include-note]').check(); await expect(dialog.locator('[data-report-status]')).toBeVisible(); await expect(dialog.locator('[data-report-status]')).toContainText('메모');
   await page.emulateMedia({media: 'print'}); await expect(print).toBeHidden(); await expect(dialog.locator(':scope > header')).toBeHidden(); await expect(place).toBeVisible(); await expect(dialog.locator('[data-nv-none]').first()).toBeHidden(); expect(errors).toEqual([]);
@@ -905,8 +905,8 @@ test('the history is a list by day, and one field finds a place in it', async ({
 });
 
 test('people come first, each with what they may do, and the form for a new one opens when asked', async ({page}, info) => {
-  const errors = await manage(page, info, 'users', () => {}), panel = page.locator('#operationsUsersPanel'), row = panel.locator('.operations-user-list-v1 article'), form = panel.locator('.operations-user-form-v1:not(.operations-local-user-form-v1)'), add = panel.locator('.nv-user-add'), can = at => row.nth(at).locator('[data-user-role]').locator('..').locator('span'); await expect(row).toHaveCount(4);
-  await expect(can(1)).toHaveAttribute('data-word', '매물을 고치고, 되돌리고, 사람을 추가할 수 있습니다'); await expect(can(2)).toHaveAttribute('data-word', '매물을 고칠 수 있고, 사람은 추가할 수 없습니다'); await row.nth(2).locator('select').selectOption('viewer'); await expect(can(2)).toHaveAttribute('data-word', '보기만 하고 고칠 수 없습니다');
+  const errors = await manage(page, info, 'users', () => {}), panel = page.locator('#operationsUsersPanel'), row = panel.locator('.operations-user-list-v1 article'), form = panel.locator('.operations-user-form-v1:not(.operations-local-user-form-v1)'), add = panel.locator('.nv-user-add'), can = at => row.nth(at).locator('.nv-can > li[data-on]'); await expect(row).toHaveCount(4);
+  await expect(can(1)).toHaveText(['매물 보기 됨', '매물 고치기 됨', '되돌리기 됨', '사람 추가 됨']); await expect(can(2)).toHaveText(['매물 보기 됨', '매물 고치기 됨']); await row.nth(2).locator('select').selectOption('viewer'); await expect(can(2)).toHaveText(['매물 보기 됨']);
   await expect(form).toBeHidden(); expect((await row.last().boundingBox()).y).toBeLessThan((await add.boundingBox()).y); await add.click(); await expect(form.locator('[name=email]')).toBeFocused(); await expect(add).toHaveAttribute('aria-expanded', 'true'); await inside(page); await add.click(); await expect(form).toBeHidden(); expect(errors).toEqual([]);
 });
 

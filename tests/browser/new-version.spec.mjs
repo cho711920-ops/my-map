@@ -549,7 +549,8 @@ test('the map tools continue the rail under the land lookup, and unused menus ar
   await inView('measure'); await inView('mapType'); expect(await windows()).toEqual(['#saleMapViewsV3']);
   const rows = await page.locator('#saleMapViewsV3 button:visible').evaluateAll(all => all.map(one => one.getBoundingClientRect()).map(box => [box.left, box.top, box.width]));
   expect(rows.length).toBeGreaterThan(2);
-  expect(rows.every((row, n) => row[0] === rows[0][0] && row[2] === rows[0][2] && (!n || row[1] > rows[n - 1][1]))).toBe(true);
+  // Pictures, two in a row, all of one width.
+  expect(rows.every((row, n) => row[0] === rows[n % 2][0] && row[2] === rows[0][2] && row[1] === rows[n - n % 2][1] && (n < 2 || row[1] > rows[n - 2][1]))).toBe(true); expect(rows[1][0]).toBeGreaterThanOrEqual(rows[0][0] + rows[0][2]);
   await inView(); expect(await windows()).toEqual(['#mapQuickPopoverView']);
   await page.locator('#mapQuickPopoverView [data-nv=mapType]').click(); await page.locator('.nv-around-btn').click(); expect(await windows()).toEqual(['.nv-around > .map-quick-layer-tools']);
   await inView('mapType'); await inView('measure'); expect(await windows()).toEqual(['#mapQuickPopoverMeasureV243']);

@@ -30,7 +30,7 @@
     // The window opened from the menu takes the form with it: ask for it back.
     if (loaded === key && card.firstElementChild) return;
     var wanted = key, facts = global.JSListingTradeV1.saleSummary(item);
-    loaded = key;
+    loaded = key; if (global.JSGraphV1) global.JSGraphV1.ad(item);
     global.openBuildCapacity(String(item.address || ''), {host: card, advertised: {landAreaM2: Number(facts.landAreaM2) || null, zoning: facts.zoning},
       wanted: function() { var still = key === wanted && !card.hidden; if (!still) loaded = ''; return still; }});
   }

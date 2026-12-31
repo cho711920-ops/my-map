@@ -80,6 +80,7 @@
         word(before, old); word(after, now); line.toggleAttribute('data-nv-first', before.textContent === '없음');
       });
     });
+    if (global.JSOfficeV1) global.JSOfficeV1.people(panel);
   }
   function learn() {
     if (names) return; names = new Map();
@@ -100,7 +101,7 @@
     var access = global.JSDataAccessV6; if (!access) return false;
     global.JSDataAccessV6 = Object.freeze(Object.assign({}, access, {read: function(action, params) {
       var asked = access.read.apply(access, arguments);
-      asked.then(function(data) { if (action === 'operationsQualityHolds') holds = data; if (action === 'collectionStatus') { over = true; quiet(); } }, function(error) {
+      asked.then(function(data) { if (action === 'operationsQualityHolds') holds = data; if (action === 'collectionStatus') { over = true; if (global.JSOfficeV1) global.JSOfficeV1.keep(data, params); quiet(); } }, function(error) {
         var told = String(error && error.message || '');
         // Another page that failed with the same words is told as well.
         if (action === 'collectionStatus') { failed = told; over = false; } else if (told === failed) failed = '';
@@ -147,11 +148,10 @@
       word(label, text.replace(/^같은매물 · 기존 (\d+)번 · /, function(_, number) { return (listed.length > 1 ? number + '번과 ' : '') + '같아 보임 · '; }).replace(/^다른매물 · /, '달라 보임 · ').replace(/^직접확인 · /, '직접 비교 · ').replace(/^복수 후보 .*/, '비슷한 매물이 여러 개 · 지금 있는 매물에서 하나를 고르세요')); values(one);
     });
     [['merge', '같은 매물입니다'], ['create', '다른 매물입니다'], ['hold', '나중에 볼게요']].forEach(function(one) { word(panel.querySelector('.review-action-buttons .' + one[0]), one[1]); });
+    if (global.JSOfficeV1) global.JSOfficeV1.compare(panel);
   }
 
   // ---- Who may come in ----
-  // What the server lets each of them do (canEdit, canManageUsers).
-  var CAN = {admin: '매물을 고치고, 되돌리고, 사람을 추가할 수 있습니다', member: '매물을 고칠 수 있고, 사람은 추가할 수 없습니다', viewer: '보기만 하고 고칠 수 없습니다'};
   function users() {
     var panel = byId('operationsUsersPanel'), top = panel && panel.querySelector('.operations-admin-toolbar'); if (!top) return;
     panel.querySelectorAll('.operations-user-section-title-v1').forEach(function(one) {
@@ -160,14 +160,14 @@
       word(one.querySelector('span'), own ? 'Google 대신 아이디와 비밀번호로 들어올 때 씁니다. 찜과 임장 기록은 그대로입니다' : '구글 이메일을 넣으면 그 계정으로 로그인합니다');
       if (own || one.querySelector('button')) return;
       // The fields come when somebody is to be added.
-      var open = document.createElement('button'), form = one.nextElementSibling, role = form.elements.role, can = document.createElement('p'); open.type = 'button'; open.className = 'nv-user-add'; can.className = 'nv-user-can';
-      var show = function(on) { form.hidden = !on; one.toggleAttribute('data-nv-open', on); word(open, on ? '접기' : '추가하기'); open.setAttribute('aria-label', on ? '새 사람 추가 접기' : '새 사람 추가하기'); open.setAttribute('aria-expanded', String(on)); }, tell = function() { word(can, CAN[role.value] || ''); };
-      open.addEventListener('click', function() { show(form.hidden); if (!form.hidden) form.elements.email.focus(); }); role.addEventListener('change', tell); form.addEventListener('reset', function() { global.setTimeout(tell, 0); }); form.append(can); one.append(open); tell(); show(false);
+      var open = document.createElement('button'), form = one.nextElementSibling, role = form.elements.role; open.type = 'button'; open.className = 'nv-user-add';
+      var show = function(on) { form.hidden = !on; one.toggleAttribute('data-nv-open', on); word(open, on ? '접기' : '추가하기'); open.setAttribute('aria-label', on ? '새 사람 추가 접기' : '새 사람 추가하기'); open.setAttribute('aria-expanded', String(on)); }, tell = function() { if (global.JSOfficeV1) global.JSOfficeV1.rights(form, role.value); };
+      open.addEventListener('click', function() { show(form.hidden); if (!form.hidden) form.elements.email.focus(); }); role.addEventListener('change', tell); form.addEventListener('reset', function() { global.setTimeout(tell, 0); }); one.append(open); tell(); show(false);
     });
     panel.querySelectorAll('article').forEach(function(row) {
       var on = row.querySelector('.operations-user-active-v1 input'), save = row.querySelector('button'), role = row.querySelector('[data-user-role]'), fixed = row.querySelector('small'), before = '';
       function now() { return JSON.stringify([].map.call(row.querySelectorAll('input, select'), function(one) { return one.type === 'checkbox' ? one.checked : one.value; })); }
-      function tell() { word(row.querySelector('.operations-user-active-v1 span'), on.checked ? '들어올 수 있음' : '막아 둠'); if (role) word(role.parentElement.querySelector('span'), CAN[role.value] || ''); row.toggleAttribute('data-nv-changed', now() !== before); }
+      function tell() { word(row.querySelector('.operations-user-active-v1 span'), on.checked ? '들어올 수 있음' : '막아 둠'); if (role) { word(role.parentElement.querySelector('span'), ''); if (global.JSOfficeV1) global.JSOfficeV1.rights(row, role.value); } row.toggleAttribute('data-nv-changed', now() !== before); }
       var mine = !!role && role.dataset.userRole.trim().toLowerCase() === String(global.JSAuthenticatedAccountEmail || '').trim().toLowerCase();
       word(fixed, mine ? '내 계정' : '고정된 계정'); row.toggleAttribute('data-nv-mine', mine && !!fixed && on.checked); word(save, '저장하기'); before = now(); tell();
       row.addEventListener('input', tell); row.addEventListener('change', tell);
@@ -219,7 +219,7 @@
     more.type = 'button'; more.className = 'nv-source-more';
     function show(on) { card.toggleAttribute('data-nv-open', on); more.dataset.word = on ? '접기' : '나머지 숫자 보기'; more.setAttribute('aria-expanded', String(on)); more.setAttribute('aria-label', name + (on ? ' 숫자 접기' : ' 나머지 숫자 보기')); }
     more.addEventListener('click', function() { var on = !card.hasAttribute('data-nv-open'); if (on) opened.add(name); else opened.delete(name); show(on); });
-    grid.append(check); grid.after(more); show(opened.has(name));
+    grid.append(check); grid.after(more); if (global.JSOfficeV1) global.JSOfficeV1.outcome(card); show(opened.has(name));
   }
   // The reasons a collector gives, in words of the office.
   function reason(text) {
@@ -255,7 +255,7 @@
       var table = document.createElement('div'); table.className = 'nv-day-seen'; table.setAttribute('role', 'table'); table.setAttribute('aria-label', '어느 구까지 살펴봤나요?');
       var line = function(cells) { var row = document.createElement('div'); row.setAttribute('role', 'row'); cells.forEach(function(one) { var cell = document.createElement('span'); cell.setAttribute('role', 'cell'); if (one[0]) { cell.dataset.word = one[0]; cell.setAttribute('aria-label', one[0]); } if (one[1]) cell.dataset.state = one[1]; row.append(cell); }); table.append(row); };
       line([['']].concat(rows[0][1].map(function(one) { return [one[0]]; }))); rows.forEach(function(row) { line([[row[0]]].concat(row[1].map(function(one) { return COVERED[one[1]]; }))); });
-      over.setAttribute('data-nv-told', ''); over.before(table);
+      over.setAttribute('data-nv-told', ''); over.before(table); if (global.JSOfficeV1) global.JSOfficeV1.day(box, rows, COVERED);
     }
     var more = document.createElement('button'), warned = Array.from(runs.querySelectorAll('td[colspan]')).some(function(one) { return /⚠/.test(one.textContent); }); more.type = 'button'; more.className = 'nv-day-more';
     function show(on) { box.toggleAttribute('data-nv-runs', on); more.dataset.word = on ? '수집 기록 접기' : '수집 기록 하나씩 보기'; more.setAttribute('aria-expanded', String(on)); more.setAttribute('aria-label', more.dataset.word); }
@@ -281,7 +281,7 @@
       word(one, lines.filter(function(line) { return !/^완전수집 [YN]/.test(line); }).map(function(line) { line = line.replace(/^최근 범위 1회 결과 · /, ''); var at = clock(line); return at ? line.replace(/^\d{4}\.\d+\.\d+\.? \d+:\d+/, at.said) : guidance(line); }).join('\n'));
     });
     panel.querySelectorAll('.collection-source-card').forEach(function(one) { brief(one); });
-    var day = panel.querySelector('.collection-day-summary'); if (day) daily(day);
+    var day = panel.querySelector('.collection-day-summary'); if (day) daily(day); if (global.JSOfficeV1) global.JSOfficeV1.sources(panel);
   }
 
   // ---- Listings kept off the map until somebody looked, and old records cleared away ----
@@ -374,6 +374,7 @@
     see.type = 'button'; see.className = 'nv-hold-open'; see.dataset.word = '광고 열기'; see.setAttribute('aria-label', '고른 광고 새 창으로 열기'); see.disabled = !ads.length; choice.closest('p').append(see);
     see.addEventListener('click', function() { if (choice.reportValidity()) global.open(choice.value, '_blank', 'noopener,noreferrer'); });
     word(form.querySelector('button[type=submit]'), row.blocksPublication ? '지도에 다시 보이기' : '확인 마치기');
+    if (global.JSOfficeV1) global.JSOfficeV1.steps(form);
   }
 
   // ---- Listings whose advertisement went away ----
@@ -436,7 +437,7 @@
         word(label, kind.replace(/\(.*\)$/, '')); line.dataset.before = side(sides[0]); line.dataset.after = side(sides[1]);
       });
     });
-    if (mails) learn();
+    if (mails) learn(); if (global.JSOfficeV1) global.JSOfficeV1.timeline(modal);
   }
 
   // ---- The frame of the center: its title is the page that is open ----
@@ -493,7 +494,7 @@
     selling();
     box('qaRaw').classList.add('nv-raw'); raw.placeholder = '광고 글을 붙여넣고 글로 채우기를 누르면 아래 칸이 채워집니다'; word(box('qaRoom').querySelector('label'), '층 · 호실'); word(box('qaArea').querySelector('label'), '면적'); word(owner.querySelector('label'), '임대인 전화'); word(byId('qaTenantPhone').parentElement.querySelector('label'), '세입자 전화'); byId('qaMemo').placeholder = '예: 열쇠는 옆 가게';
     byId('qaState').options[0].label = '계약가능';
-    var read = document.createElement('button'); read.type = 'button'; read.className = 'nv-add-read'; read.setAttribute('aria-label', '글로 채우기'); read.addEventListener('click', function() { first.click(); }); raw.after(read);
+    var read = document.createElement('button'); read.type = 'button'; read.className = 'nv-add-read'; read.setAttribute('aria-label', '글로 채우기'); read.addEventListener('click', function() { if (global.JSTouchV1) global.JSTouchV1.fill(grid, read, function() { first.click(); }); else first.click(); }); raw.after(read);
     return true;
   }
 

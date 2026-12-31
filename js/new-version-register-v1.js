@@ -121,7 +121,7 @@
     place.className = 'reg-place'; title.after(place); told.className = 'reg-told'; again.before(told);
     jump.className = 'reg-jump'; jump.hidden = true; jump.setAttribute('role', 'group'); jump.setAttribute('aria-label', '대장에서 바로 가기'); body.before(jump);
     function named() { var text = again.textContent === '최신조회' ? '새로 받기' : '받는 중'; word(again, text); again.setAttribute('aria-label', text); }
-    new MutationObserver(named).observe(again, {childList: true}); named();
+    new MutationObserver(named).observe(again, {childList: true}); named(); again.addEventListener('click', function() { asked = held; });
     // While another building is being looked up nothing of the last one stays.
     new MutationObserver(function() { if (body.querySelector('.reg-source')) return; parts = []; jump.hidden = true; word(place, ''); word(told, ''); }).observe(body, {childList: true});
     body.addEventListener('scroll', function() { where(body); }, {passive: true});
@@ -147,6 +147,32 @@
     word(modal.querySelector('.reg-told'), day ? (Number(day[1]) === new Date().getFullYear() ? '' : day[1] + '년 ') + Number(day[2]) + '월 ' + Number(day[3]) + '일에 받은 자료' : '');
   }
 
+  // ---- Received again: what became another since the last time ----
+  var held = null, asked = null, before = null;
+  function whole(ctx) { return !ctx.loading && !ctx.data.partial && !ctx.data.incomplete && !ctx.data.refreshDeferred; }
+  function sheetOf(ctx, show) { return show === 'recap' ? recapPage(ctx) : show === 'unit' ? unitPage(ctx) : titlePage(ctx); }
+  function compare(body, ctx, show) {
+    if (asked && asked.token !== ctx.token) asked = null; if (before && before.token !== ctx.token) before = null;
+    if (whole(ctx)) { if (asked && asked.data !== ctx.data) { before = asked; asked = null; } held = ctx; }
+    var sheet = body.querySelector('.reg-sheet'); if (!before || !sheet || !whole(ctx)) return;
+    // The same building and the same room, drawn from what was here before.
+    var name = nameOf(ctx.building, ctx.buildings.indexOf(ctx.building)), old = Object.assign({}, before), at = before.buildings.findIndex(function(one, index) { return nameOf(one, index) === name; }); if (at < 0) return;
+    old.building = before.buildings[at]; old.recap = (before.data.recaps || [])[0];
+    if (show === 'unit') old.unit = (before.data.units || []).find(function(one) { return one.roomName === ctx.unit.roomName && one.dongName === ctx.unit.dongName && one.floorName === ctx.unit.floorName; });
+    if (show === 'unit' && !old.unit || show === 'recap' && !old.recap) return;
+    var was = document.createElement('div'), many = 0, seen = {}; was.innerHTML = sheetOf(old, show);
+    function note(cell, text) { many += 1; cell.setAttribute('data-nv-new', ''); if (text == null) return; var one = document.createElement('s'); one.textContent = text.trim() || '빈칸'; cell.append(one); }
+    function key(cell) { return cell.querySelector('span').textContent; }
+    var cells = Array.from(was.querySelectorAll('.reg-cell'));
+    sheet.querySelectorAll('.reg-cell').forEach(function(cell) { var label = key(cell), nth = seen[label] = (seen[label] || 0) + 1, one = cells.filter(function(other) { return key(other) === label; })[nth - 1], value = cell.querySelector('b'); if (one && one.querySelector('b').textContent !== value.textContent) note(value, one.querySelector('b').textContent); });
+    var tables = was.querySelectorAll('table');
+    sheet.querySelectorAll('table').forEach(function(table, index) {
+      var rows = Array.from(table.tBodies[0].rows), gone = tables[index] ? Array.from(tables[index].tBodies[0].rows) : []; function words(row) { return row.textContent; }
+      if (rows.length === gone.length) rows.forEach(function(row, line) { if (row.cells.length === gone[line].cells.length) Array.from(row.cells).forEach(function(cell, place) { var other = gone[line].cells[place].textContent; if (cell.textContent !== other) note(cell, other); }); else note(row); });
+      else { var left = gone.map(words); rows.forEach(function(row) { var place = left.indexOf(words(row)); if (place < 0) note(row); else left.splice(place, 1); }); many += rows.length < gone.length && !table.querySelector('[data-nv-new]') ? 1 : 0; }
+    });
+    var say = document.createElement('p'); say.className = 'reg-diff'; say.setAttribute('role', 'status'); say.textContent = many ? '전에 받은 대장과 ' + many + '곳이 다릅니다. 노란 칸을 보세요' : '전에 받은 대장과 같습니다'; if (many) say.setAttribute('data-many', ''); sheet.before(say);
+  }
   function draw(body, ctx) {
     var recap = (ctx.data.recaps || [])[0], units = ctx.data.units || [], found = listed(ctx);
     ctx.recap = recap;
@@ -169,6 +195,7 @@
       (page ? '<article class="reg-sheet" data-reg-page="' + show + '">' + page + '</article>' : '') +
       '<p class="reg-source"><b>미제공</b>은 국토교통부 공개 자료에 없는 칸입니다. “없음”이라는 뜻이 아니니, 위반건축물 표시·소유자·변동사항은 계약 전에 발급본으로 확인해 주세요.<br>' + esc(ctx.data.source || '국토교통부 건축물대장정보') + ' · 조회 ' + esc(ctx.data.queriedAt || '-') + '</p>';
     if (global.JSGraphV1) global.JSGraphV1.register(body, ctx, show);
+    compare(body, ctx, show);
     ways(body, ctx, show);
     body.querySelectorAll('[data-reg-view]').forEach(function(button) { button.addEventListener('click', function() { view = button.dataset.regView; ctx.redraw(); body.scrollTop = 0; body.querySelector('[data-reg-view][aria-pressed="true"]').focus({preventScroll: true}); }); });
     body.querySelectorAll('[data-reg-unit]').forEach(function(button) { button.addEventListener('click', function() { view = 'unit'; ctx.choose(Number(button.dataset.regUnit)); body.scrollTop = 0; }); });

@@ -326,6 +326,7 @@
     page.querySelectorAll(':scope > p').forEach(function(one) { if (one.textContent === '이 상세창에서 조회한 공적자료가 없습니다.') { word(one, '아직 조회한 대장이 없습니다. 상세 화면에서 대장을 조회한 뒤 다시 열면 여기에 들어갑니다.'); one.setAttribute('data-nv-none', ''); one.previousElementSibling.setAttribute('data-nv-none', ''); } });
     // What the window is made of needs no line; what happens to the memo does.
     var tell = function() { word(said, said.textContent === '현재 선택한 원본과 이 상세창에서 조회한 자료만 사용합니다.' ? '' : null); }; new MutationObserver(tell).observe(said, {childList: true, characterData: true, subtree: true}); tell();
+    if (global.JSDrawV1) global.JSDrawV1.report(dialog);
   }
 
   // ---- The official price of a lot: how much it is, and how much it rose ----
