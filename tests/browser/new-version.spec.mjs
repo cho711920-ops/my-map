@@ -1420,7 +1420,7 @@ test('a computer window as narrow as a phone wears the new design too', async ({
   test.skip(isPhone(info), 'phones are covered above');
   await page.setViewportSize({width: 520, height: 860});
   await page.goto(origin + '/new'); await page.locator('#list .item').first().waitFor({state: 'attached'});
-  for (const part of ['.jsm-app-header-v1', '.jsm-bottom-nav-v1']) await expect(page.locator(part)).toHaveCSS('background-color', 'rgb(20, 61, 52)');
+  for (const part of ['.jsm-app-header-v1', '.jsm-bottom-nav-v1']) await expect(page.locator(part)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await page.locator('.jsm-bottom-nav-v1 button', {hasText: '매물'}).click();
   await expect(page.locator('#listToolbar')).toBeVisible();
   expect((await page.locator('#listToolbar').boundingBox()).height).toBeLessThan(64);

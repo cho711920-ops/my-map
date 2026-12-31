@@ -112,8 +112,10 @@ test('the heart asks for the folder first, and one press on a folder keeps the l
   // The next heart works while the window of another is open. One press on the folder, and it is done.
   await heart(0).click(); await expect(panel.locator('p')).toHaveText('찜한 매물');
   await heart(1).click(); await expect(panel.locator('p')).toHaveText('어느 폴더에 담을까요?');
-  await panel.locator('[data-folder]').click(); await expect(panel).toBeHidden(); await expect(heart(1)).toBeFocused();
-  await expect(heart(1)).toHaveAttribute('aria-pressed', 'true');
+  const from = Date.now(); await panel.locator('[data-folder]').click(); await expect(heart(1)).toHaveAttribute('aria-pressed', 'true', {timeout: 1000});
+  // The folder wears its own heart, and the window goes by itself about two seconds later.
+  await expect(panel.locator('[data-folder][data-nv-loved] > i')).toBeVisible(); await expect(panel.locator('p')).toContainText('폴더에 담았습니다');
+  await expect(panel).toBeHidden(); expect(Date.now() - from).toBeGreaterThan(1900); await expect(heart(1)).toBeFocused();
   await expect(page.locator('#unifiedDetailDrawerV8.open')).toHaveCount(0);
   expect((await kept())[0][1].slice().sort()).toEqual(ids.slice().sort());
   // A new folder from the same window, chosen instead of the first. The same name twice is refused.
@@ -401,14 +403,18 @@ test('the menu of a phone keeps the conditions found nowhere else and drops the 
 test('the operations center begins with what waits for a person, with the same numbers', async ({page}, info) => {
   await open(page, info); await page.waitForFunction(() => window.openOperationsCenter); await page.evaluate(() => openOperationsCenter('dashboard'));
   const cards = page.locator('.operations-stat-card'); await expect(cards).toHaveCount(6);
-  const read = await cards.evaluateAll(all => all.map(card => ({top: card.getBoundingClientRect().top, left: card.getBoundingClientRect().left, was: card.querySelector('span').textContent, now: getComputedStyle(card.querySelector('span'), '::after').content, size: getComputedStyle(card.querySelector('em') || card.querySelector('span')).fontSize, value: card.querySelector('strong').offsetWidth})).sort((a, b) => a.top - b.top || a.left - b.left));
-  expect(read.map(one => one.was)).toEqual(['검증 대기', '거래확인 후보', '활성 통합매물', '수집 원본', '변경 이력', '최근 자동정리']);
-  expect(read.map(one => one.now)).toEqual(['"같은 매물인지 볼 것"', '"거래된 것 같은 매물"', '"전체 매물"', '"모아온 광고"', '"고친 기록"', isPhone(info) ? '"정리한 중복"' : '"자동으로 정리한 중복"']);
+  // The two that wait for a person are the rings at the top; the cards with the same numbers are not shown a second time.
+  const jobs = page.locator('.nv-today [data-job]'), todo = page.locator('.operations-stat-card[data-nv-todo]'); await expect(jobs).toHaveCount(2); await expect(todo).toHaveCount(2);
+  await expect(jobs.locator('b')).toHaveText(['같은 매물인지 볼 것', '거래된 것 같은 매물']); for (const at of [0, 1]) { await expect(todo.nth(at)).toBeHidden(); await expect(jobs.nth(at)).toBeVisible(); }
+  const digits = texts => texts.map(text => text.replace(/\D/g, '')); expect(digits(await jobs.locator('strong').allTextContents())).toEqual(digits(await todo.locator('strong').allTextContents()));
+  const read = await cards.evaluateAll(all => all.filter(card => card.offsetWidth).map(card => ({top: card.getBoundingClientRect().top, left: card.getBoundingClientRect().left, was: card.querySelector('span').textContent, now: getComputedStyle(card.querySelector('span'), '::after').content, size: getComputedStyle(card.querySelector('em') || card.querySelector('span')).fontSize, value: card.querySelector('strong').offsetWidth})).sort((a, b) => a.top - b.top || a.left - b.left));
+  expect(read.map(one => one.was)).toEqual(['활성 통합매물', '수집 원본', '변경 이력', '최근 자동정리']); expect(read[0].top).toBeGreaterThan((await jobs.last().boundingBox()).y);
+  expect(read.map(one => one.now)).toEqual(['"전체 매물"', '"모아온 광고"', '"고친 기록"', isPhone(info) ? '"정리한 중복"' : '"자동으로 정리한 중복"']);
   for (const one of read) { expect(one.size).toBe('0px'); expect(one.value).toBeGreaterThan(0); }
   // The live numbers have six digits: the name beside them stays on one line.
   await cards.locator('strong').evaluateAll(all => all.forEach(one => { one.textContent = '350,832'; }));
   expect((await cards.locator('span').evaluateAll(all => all.map(one => one.offsetHeight))).filter(one => one > 34)).toEqual([]);
-  await cards.filter({hasText: '검증 대기'}).click(); await expect(page.locator('#operationsReviewsPanel')).toBeVisible();
+  await jobs.first().click(); await expect(page.locator('#operationsReviewsPanel')).toBeVisible();
 });
 
 test('the edit window of a phone names its units and shows a whole phone number', async ({page}, info) => {

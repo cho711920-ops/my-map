@@ -5,7 +5,7 @@
   'use strict';
   if (document.documentElement.dataset.ui !== 'new' || global.JSFavoriteHeartV1) return;
   var HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3C8.2 17.4 3.500 13.700 3.500 9.300 3.500 6.600 5.500 4.700 8 4.700c1.700 0 3.200.9 4 2.300.8-1.400 2.300-2.300 4-2.300 2.500 0 4.500 1.900 4.500 4.600 0 4.400-4.700 8.100-8.500 11z"/></svg>';
-  var panel = null, heart = null, row = null, fresh = false, empty = false, waiting = 0;
+  var panel = null, heart = null, row = null, fresh = false, empty = false, waiting = 0, loved = '', shown = false, leaving = 0;
 
   function phone() { return !!(global.JSNewVersionV1 && global.JSNewVersionV1.isPhone()); }
   function folders() { var store = global.JSV6ListStore, lists = store && store.load('favorite'); return Array.isArray(lists) ? lists : []; }
@@ -28,8 +28,8 @@
     try { saved = !!store && store.save('favorite', next) !== false; } catch (error) { console.error('찜 저장 실패', error); }
     // Only a list that shows one folder changes its rows.
     if (saved && global.favoriteOnly && typeof global.applyFilter === 'function') global.applyFilter();
-    // The heart answers when it really turned red or empty, not when the folders were asked for.
-    if (saved && pressed && global.JSGraphV1 && paint(pressed, item) !== was) global.JSGraphV1.heart(pressed, !was);
+    // The photo answered the press already, so it only turns red here; the folder is what moves now.
+    if (saved && pressed && !paint(pressed, item) && was && global.JSGraphV1) global.JSGraphV1.heart(pressed, false);
     return saved;
   }
 
@@ -70,7 +70,7 @@
     panel.addEventListener('click', function(event) {
       var button = event.target.closest('button'); if (!button || !row) return;
       if (button.dataset.folder) choose(button.dataset.folder);
-      else if (button.dataset.fav === 'new') naming(true);
+      else if (button.dataset.fav === 'new') { stay(); naming(true); }
       else if (button.dataset.fav === 'off') { if (save(row, function() { return false; })) close(true); else say('저장하지 못했습니다. 다시 눌러 주세요.'); }
     });
     panel.querySelector('form').addEventListener('submit', function(event) { event.preventDefault(); create(); });
@@ -83,26 +83,35 @@
     var box = panel.querySelector('div'), lists = folders(), focused = document.activeElement && document.activeElement.dataset.folder;
     box.replaceChildren.apply(box, lists.map(function(folder) {
       var button = document.createElement('button'); button.type = 'button'; button.dataset.folder = String(folder.id);
-      button.textContent = folder.name; button.setAttribute('aria-pressed', String(holds(folder, row))); return button;
+      button.textContent = folder.name; button.setAttribute('aria-pressed', String(holds(folder, row)));
+      if (loved === String(folder.id) && holds(folder, row)) { var sign = document.createElement('i'); sign.innerHTML = HEART; if (shown) sign.setAttribute('data-still', ''); shown = true; button.append(sign); button.setAttribute('data-nv-loved', ''); }
+      return button;
     }));
     if (focused) { var again = Array.prototype.find.call(box.children, function(one) { return one.dataset.folder === focused; }); if (again) again.focus({preventScroll: true}); }
     panel.toggleAttribute('data-none', !lists.some(function(folder) { return holds(folder, row); }));
   }
+  // Kept: the folder shows its heart, and two seconds later the window goes by itself.
+  function kept(id, name) {
+    loved = id; shown = false; naming(false); draw(); say('‘' + name + '’ 폴더에 담았습니다'); place(); fresh = false;
+    var at = panel.querySelector('[data-nv-loved]'); if (at) at.scrollIntoView({block: 'nearest'});
+    stay(); leaving = setTimeout(function() { close(panel.contains(document.activeElement)); }, 2000);
+  }
+  function stay() { clearTimeout(leaving); leaving = 0; }
   function choose(id) {
     var folder = folders().find(function(one) { return String(one.id) === id; }); if (!folder) return;
     var had = holds(folder, row), name = '‘' + folder.name + '’ 폴더';
     // In no folder yet: the press on a folder is all there is to do. A listing kept
     // before can be in several folders, so there each one is switched alone.
+    stay(); loved = '';
     if (!save(row, function(one, has) { return one === folder ? !had : has; })) { say('저장하지 못했습니다. 다시 눌러 주세요.'); return; }
-    if (fresh) close(true); else say(name + (had ? '에서 뺐습니다' : '에 담았습니다'));
+    if (had) { draw(); say(name + '에서 뺐습니다'); } else kept(id, folder.name);
   }
   function create() {
     var input = panel.querySelector('input'), name = input.value.trim(), id = 'fav_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
     if (!name) { say('폴더 이름을 적어 주세요'); input.focus(); return; }
     if (folders().some(function(one) { return String(one.name || '').trim() === name; })) { say('같은 이름의 폴더가 있습니다'); input.focus(); return; }
     if (!save(row, function(one, has) { return has; }, {id: id, name: name})) { say('저장하지 못했습니다. 다시 눌러 주세요.'); return; }
-    if (fresh) { close(true); return; }
-    naming(false); say('‘' + name + '’ 폴더에 담았습니다'); place();
+    kept(id, name);
   }
 
   // Beside the list, over the map: the hearts of the next rows stay in reach. A
@@ -117,7 +126,7 @@
   function open(button, item, keyboard) {
     if (!panel) build();
     if (heart) heart.removeAttribute('aria-expanded');
-    heart = button; row = item; fresh = empty = false; clearTimeout(waiting); waiting = 0;
+    heart = button; row = item; fresh = empty = false; clearTimeout(waiting); waiting = 0; stay(); loved = '';
     // The rows stand a moment before the store of folders: the press is carried out when it is there.
     if (!global.JSV6ListStore) {
       panel.hidden = false; naming(false); panel.querySelector('div').replaceChildren(); panel.setAttribute('data-wait', ''); say('찜 폴더를 불러오는 중입니다'); place();
@@ -134,7 +143,7 @@
   }
   function close(back) {
     if (!row) return;
-    var last = heart; clearTimeout(waiting); waiting = 0; panel.hidden = true; row = heart = null; last.removeAttribute('aria-expanded');
+    var last = heart; clearTimeout(waiting); waiting = 0; stay(); loved = ''; panel.hidden = true; row = heart = null; last.removeAttribute('aria-expanded');
     if (back && last.isConnected) last.focus({preventScroll: true});
   }
 
@@ -144,7 +153,9 @@
     if (!button) return;
     event.preventDefault(); event.stopImmediatePropagation();
     if (!item || button.parentNode.inert) return;
-    if (button === heart) close(); else open(button, item, event.detail === 0);
+    if (button === heart) { close(); return; }
+    open(button, item, event.detail === 0);
+    if (global.JSGraphV1) global.JSGraphV1.heart(button, true);
   }, true);
   document.addEventListener('pointerdown', function(event) { if (row && !panel.contains(event.target) && !(event.target.closest && event.target.closest('.nv-heart'))) close(); }, true);
   document.addEventListener('keydown', function(event) {

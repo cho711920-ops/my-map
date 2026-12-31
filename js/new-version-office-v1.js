@@ -164,6 +164,7 @@
       var done = job.first - job.left, part = job.left ? job.first ? done / job.first : 0 : 1;
       return '<button type="button" data-job="' + index + '"' + (job.left ? '' : ' data-done') + '><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26"/><circle class="nv-ring-on" cx="32" cy="32" r="26" pathLength="100" style="--at:' + part * 100 + '"/>' + (job.left ? '' : '<path d="m21 33 8 8 15-17"/>') + '</svg><span><b>' + job.name + '</b><strong>' + (job.left ? plain(job.left) + '건 남음' : '다 봤습니다') + '</strong><small>' + (done > 0 ? '오늘 ' + plain(done) + '건 줄었습니다' : job.left ? '줄어드는 만큼 동그라미가 찹니다' : '새로 생기면 알려 드립니다') + '</small></span></button>'; }).join('') + '</div>';
     press(box, '[data-job]', 'data-job', function(at) { jobs[at].card.click(); }); panel.prepend(box);
+    jobs.forEach(function(job) { job.card.setAttribute('data-nv-asked', ''); }); var grid = panel.querySelector('.operations-stat-grid'), todo = panel.querySelectorAll('[data-nv-todo]'); if (grid && Array.from(todo).every(function(card) { return card.hasAttribute('data-nv-asked'); })) grid.setAttribute('data-nv-asked', '');
     var ads = cards['수집 원본']; if (!ads || ads.querySelector('.nv-where')) return; var where = node('div', 'nv-where'), ask = node('button', '', '어디 광고인지 보기'); ask.type = 'button'; ads.append(where);
     if (status && Array.isArray(status.sources) && shares(where, status.sources)) return; where.append(ask);
     ask.addEventListener('click', function() {

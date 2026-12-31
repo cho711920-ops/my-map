@@ -19,7 +19,7 @@
   .lease-filter-tools-v308::-webkit-scrollbar { display: none; }
   .lease-filter-tools-v308 > button { flex: 1 0 auto; width: auto; min-width: 0; height: 38px; min-height: 38px; padding: 0 13px; box-shadow: inset 0 0 0 1px var(--nv-line); font-size: 14px; letter-spacing: 0; white-space: nowrap; }
   .lease-filter-tools-v308 > button.is-applied { box-shadow: none; }
-  .lease-filter-tools-v308 > [data-lease-reset] { position: sticky; right: -10px; flex: 0 0 48px; width: 48px; padding: 0; border-radius: 0; background: #fff; box-shadow: -8px 0 8px -6px rgb(20 61 52 / .2); }
+  .lease-filter-tools-v308 > [data-lease-reset] { position: sticky; right: -10px; flex: 0 0 48px; width: 48px; padding: 0; border-radius: 0; background: #fff; box-shadow: -8px 0 8px -6px rgb(17 24 21 / .2); }
 }
 /* A list of favourites has its own head. */
 .js-phone-app-v2[data-js-phone-favorites="true"] .lease-map-filters-v308 { display: none; }
@@ -35,7 +35,7 @@
   #mapQuickTools :is(.map-quick-group-divider-v1, .map-quick-location-gap-v243, .nv-around-btn, #mapQuickListBtn, #multiClusterBtn) { display: none; }
   #mapQuickTools :is(.map-quick-tool-wrap, .nv-around, .map-quick-layer-tools) { display: contents; }
   #mapQuickTools .map-quick-tools-inner { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; width: auto; height: auto; max-height: none; margin: 0; padding: 0; overflow: visible; }
-  #mapQuickTools .map-quick-tool-btn:not([hidden]) { flex: none; width: 46px; min-width: 46px; max-width: none; height: 46px; min-height: 46px; margin: 0; padding: 0; justify-content: center; border: 0; border-radius: 23px; box-shadow: 0 2px 8px rgb(20 61 52 / .28); }
+  #mapQuickTools .map-quick-tool-btn:not([hidden]) { flex: none; width: 46px; min-width: 46px; max-width: none; height: 46px; min-height: 46px; margin: 0; padding: 0; justify-content: center; border: 0; border-radius: 10px; box-shadow: 0 2px 8px rgb(17 24 21 / .28); }
   #mapQuickTools .map-quick-tool-btn > svg { flex: none; width: 21px; height: 21px; margin: 0; }
   #mapQuickTools .map-quick-tool-btn > span { flex: none; font: 600 12px/1.25 var(--js-app-font); }
   /* Closed: the tools button, street view and my place, and whatever is switched on. */
@@ -50,17 +50,17 @@
   }
   /* Open: every tool with its name. */
   #mapQuickTools[data-nv-open] {
-    .map-quick-tools-inner { display: grid; grid-template-columns: repeat(3, 84px); gap: 8px; box-sizing: border-box; max-height: calc(100dvh - var(--jsm-header-height) - var(--jsm-nav-height) - 20px); padding: 8px 12px 12px; border-radius: 18px; background: #fff; box-shadow: 0 10px 34px rgb(20 61 52 / .32); overflow-y: auto; overscroll-behavior: contain; }
+    .map-quick-tools-inner { display: grid; grid-template-columns: repeat(3, 84px); gap: 8px; box-sizing: border-box; max-height: calc(100dvh - var(--jsm-header-height) - var(--jsm-nav-height) - 20px); padding: 8px 12px 12px; border-radius: 10px; background: #fff; box-shadow: 0 10px 34px rgb(17 24 21 / .32); overflow-y: auto; overscroll-behavior: contain; }
     .map-quick-tool-btn:not([hidden]) { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 84px; height: 66px; border-radius: 12px; background: var(--nv-paper); color: var(--nv-ink); box-shadow: none; }
     .map-quick-tool-btn:is(.on, [aria-pressed="true"]):not([hidden]) { background: var(--nv-go); color: #fff; }
     .map-quick-tool-btn > span { position: static; width: auto; max-width: 78px; opacity: 1; overflow: visible; text-align: center; white-space: normal; }
-    .nv-tools-btn:not([hidden]) { order: -1; grid-column: 1 / -1; flex-direction: row; justify-content: space-between; width: 100%; height: 44px; min-height: 44px; padding: 0 4px 0 6px; background: none; > span { max-width: none; font-size: 16px; font-weight: 800; } }
+    .nv-tools-btn:not([hidden]) { order: -1; grid-column: 1 / -1; flex-direction: row; justify-content: space-between; width: 100%; height: 44px; min-height: 44px; padding: 0 4px 0 6px; background: none; > span { max-width: none; font-size: 16px; font-weight: 700; } }
     .map-quick-popover:not([hidden]) { position: static; display: grid; gap: 2px; grid-column: 1 / -1; width: auto; min-width: 0; max-width: none; height: auto; max-height: none; margin: 0; padding: 6px; border: 0; border-radius: 12px; background: var(--nv-paper); box-shadow: none; overflow: visible; transform: none; }
     .map-quick-popover::before, .map-quick-section-v243 { display: none; }
     /* What the map does, what lies around, and the rest in one line at the end.
        A small menu opens under the row of its button. */
     .map-quick-tool-btn > span { font-size: 14px; max-width: 84px; }
-    .nv-tools-head { display: block; order: 10; grid-column: 1 / -1; margin: 2px 2px -2px; font-style: normal; &::after { content: attr(data-word); color: var(--nv-sub); font: 800 14px/1.4 var(--js-app-font); } }
+    .nv-tools-head { display: block; order: 10; grid-column: 1 / -1; margin: 2px 2px -2px; font-style: normal; &::after { content: attr(data-word); color: var(--nv-sub); font: 700 14px/1.4 var(--js-app-font); } }
     #mapQuickViewBtn { order: 11; }
     #saleMapViewsBtnV45 { order: 12; }
     #mapRoadviewSelectBtn { order: 13; }
@@ -83,7 +83,7 @@
     &::before { content: "어떤 매물을 볼까요"; display: block; position: static; width: auto; height: auto; padding: 6px 12px 2px; border: 0; background: none; box-shadow: none; color: var(--nv-sub); font: 700 14px/1.4 var(--js-app-font); transform: none; }
     > [role="switch"] { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 16px; &::before, &::after { content: none; } }
     > [role="switch"] > span[data-word] { font-size: 0; &::after { content: attr(data-word); font-size: 16px; } }
-    > [role="switch"][aria-checked="true"] { font-weight: 800; &::after { content: ""; position: static; flex: none; width: 12px; height: 6px; margin: 0 3px 4px 0; border: solid currentColor; border-width: 0 0 2.5px 2.5px; border-radius: 0; background: none; box-shadow: none; transform: rotate(-45deg); } }
+    > [role="switch"][aria-checked="true"] { font-weight: 700; &::after { content: ""; position: static; flex: none; width: 12px; height: 6px; margin: 0 3px 4px 0; border: solid currentColor; border-width: 0 0 2.5px 2.5px; border-radius: 0; background: none; box-shadow: none; transform: rotate(-45deg); } }
     > #mapQuickTodayBtn { margin-top: 5px; box-shadow: 0 -3px 0 var(--nv-paper), 0 -4px 0 var(--nv-line); }
   }
     .map-quick-popover button { min-height: 44px; }
@@ -137,7 +137,7 @@
   #list .item-memo-panel { margin: 2px 0 10px; padding: 12px 14px 8px; border: 0; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px var(--nv-line); }
   #list .item-memo-content { color: var(--nv-ink); font: 500 15px/1.6 var(--js-app-font); }
   #list .item-memo-actions { gap: 8px; margin-top: 6px; }
-  #list .item-memo-actions button { height: 40px; min-height: 40px; padding: 0 16px; border: 1.5px solid var(--nv-edge); border-radius: 20px; background: #fff; color: var(--nv-ink); box-shadow: none; font: 700 14px/1 var(--js-app-font); }
+  #list .item-memo-actions button { height: 40px; min-height: 40px; padding: 0 16px; border: 1px solid var(--nv-edge); border-radius: 10px; background: #fff; color: var(--nv-ink); box-shadow: none; font: 700 14px/1 var(--js-app-font); }
   #list .item-memo-actions .memo-add-btn { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
 }
 
@@ -147,9 +147,9 @@
 :root:not(.js-phone-app-v2) #mapQuickTools .map-quick-tools-inner > :is(.map-quick-tool-btn.nv-tools-btn, .nv-tools-head) { display: none; }
 .js-phone-app-v2[data-nv-pulling] #sidebar { transition: none; }
 .js-phone-app-v2[data-nv-half]:not([data-nv-split])[data-jsm-mobile-view="list"] {
-  #sidebar { top: var(--nv-half, 44dvh); border-radius: 18px 18px 0 0; box-shadow: 0 -6px 24px rgb(20 61 52 / .28); transform: translateY(var(--nv-pull, 0px)); }
+  #sidebar { top: var(--nv-half, 44dvh); border-radius: 10px 18px 0 0; box-shadow: 0 -6px 24px rgb(17 24 21 / .28); transform: translateY(var(--nv-pull, 0px)); }
   #listToolbar.list-toolbar { display: none; }
-  #nvSheet { flex: none; position: relative; display: flex; align-items: flex-end; justify-content: space-between; width: 100%; height: 46px; padding: 0 16px 8px; border: 0; border-bottom: 1px solid var(--nv-line); background: #fff; color: var(--nv-ink); font: 800 16px/1.3 var(--js-app-font); touch-action: none; cursor: grab;
+  #nvSheet { flex: none; position: relative; display: flex; align-items: flex-end; justify-content: space-between; width: 100%; height: 46px; padding: 0 16px 8px; border: 0; border-bottom: 1px solid var(--nv-line); background: #fff; color: var(--nv-ink); font: 700 16px/1.3 var(--js-app-font); touch-action: none; cursor: grab;
     &::before { content: ""; position: absolute; top: 7px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: #aab9b1; }
     > span { color: var(--nv-go); font: 700 14px/1.3 var(--js-app-font); }
   }
@@ -172,14 +172,14 @@
   .unified-group-records-v55 { margin: 0 18px; padding: 14px 0; border: 0; border-top: 1px solid var(--nv-line); border-radius: 0; background: none; }
   .unified-group-records-v55 > summary { color: var(--nv-ink); font: 700 15px/1.6 var(--js-app-font); }
   .unified-detail-originals-v8 { margin: 0 18px; padding: 16px 0 8px; border: 0; border-top: 1px solid var(--nv-line); border-radius: 0; background: none; }
-  .unified-detail-originals-v8 h4 { margin: 0 0 8px; color: var(--nv-ink); font: 800 16px/1.4 var(--js-app-font); }
+  .unified-detail-originals-v8 h4 { margin: 0 0 8px; color: var(--nv-ink); font: 700 16px/1.4 var(--js-app-font); }
   .unified-original-row-v8 { width: 100%; margin: 0; padding: 8px; border: 0; border-radius: 10px; background: none; box-shadow: none; text-align: left; }
   .unified-original-row-v8.selected { background: var(--nv-pale); }
   .unified-original-thumb-v8 { border: 0; border-radius: 8px; background: var(--nv-paper); }
   /* "길찾기" at the bottom does the same. */
   .unified-detail-utility-actions-v8 > [data-wide-action-v26="navigation"] { display: none; }
   /* Small signs, so that the photo is seen; the place to press stays large. */
-  .unified-detail-photo-nav-v8 { width: 56px; min-width: 56px; font-size: 24px; &::before { width: 36px; height: 36px; border: 0; background: rgb(20 61 52 / .55); } }
+  .unified-detail-photo-nav-v8 { width: 56px; min-width: 56px; font-size: 24px; &::before { width: 36px; height: 36px; border: 0; background: rgb(17 24 21 / .55); } }
   .unified-detail-photo-nav-v8.prev { left: 0; }
   .unified-detail-photo-nav-v8.next { right: 0; }
 }
@@ -200,10 +200,10 @@
   .jsm-bottom-nav-v1 button[data-mobile-view="map"] span, .jsm-bottom-nav-v1 button[data-mobile-view="list"] span { font-size: 0; &::after { font: 600 12px var(--js-app-font); } }
   .jsm-bottom-nav-v1 button[data-mobile-view="map"] span::after { content: "지도 크게"; }
   .jsm-bottom-nav-v1 button[data-mobile-view="list"] span::after { content: "지도와 목록"; }
-  .jsm-bottom-nav-v1 button.active span::after { font-weight: 800; }
+  .jsm-bottom-nav-v1 button.active span::after { font-weight: 700; }
   /* Only half of the screen is covered, so the rest stays usable. */
   .jsm-app-header-v1, .jsm-bottom-nav-v1 { visibility: visible; }
-  #unifiedDetailDrawerV8 { inset: var(--jsm-header-height) 0 var(--jsm-nav-height) auto; z-index: 9940; width: var(--nv-list); height: auto; box-shadow: 0 0 24px rgb(20 61 52 / .24); }
+  #unifiedDetailDrawerV8 { inset: var(--jsm-header-height) 0 var(--jsm-nav-height) auto; z-index: 9940; width: var(--nv-list); height: auto; box-shadow: 0 0 24px rgb(17 24 21 / .24); }
   .unified-detail-hero-v8 img { max-height: min(38dvh, 340px); }
   #list .item-action-row button { padding: 0 6px; }
   #list .item[data-nv-several] .item-action-row button { padding: 0 3px; }

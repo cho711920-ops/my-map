@@ -143,23 +143,24 @@ test('a saved review shows its tick only after the account answered, and a sale 
   const panel = page.locator('#nvPurchase'), button = panel.locator('[data-buy-act=save]'); await panel.locator('[data-buy=rent]').fill('321'); await expect(button).not.toHaveAttribute('data-nv-done'); await button.click(); await expect(button).toHaveAttribute('data-nv-done', ''); await page.screenshot({path: info.outputPath('saved.png')}); await expect(panel.locator('[data-buy-status]')).toContainText('저장'); await expect(button).not.toHaveAttribute('data-nv-done'); expect(errors).toEqual([]);
 });
 
-test('the heart answers when it turns red, and the folders open with a small motion', async ({page}, info) => {
+test('the heart answers the press, then the folder that was chosen, and the folders open with a small motion', async ({page}, info) => {
   const errors = await open(page, info); await showList(page, info);
   await page.waitForFunction(() => window.JSV6ListStore && window.JSGraphV1);
   await page.evaluate(() => { JSV6ListStore.save('favorite', ['카페 손님', '병원 자리', '공장'].map((name, i) => ({id: 'fav_' + i, name, itemKeys: [], createdAt: '2026-01-01', updatedAt: '2026-01-01'}))); });
   // What moved, and what the heart said at that moment.
   await page.evaluate(() => { window.__moved = []; document.addEventListener('animationstart', event => window.__moved.push([event.animationName, event.target.closest('.nv-heart')?.getAttribute('aria-pressed') ?? null]), true); });
   const heart = page.locator('#list .item > .nv-heart').first(), panel = page.locator('#nvFavorite'), moved = name => page.evaluate(name => window.__moved.filter(one => one[0] === name), name);
-  await heart.click(); await expect(panel).toBeVisible(); expect(await moved('nv-love')).toEqual([]);
+  await heart.click(); await expect(panel).toBeVisible(); await expect.poll(() => moved('nv-love')).toEqual([['nv-love', 'false']]);
   await panel.locator('[data-folder]').first().click();
   await expect(heart).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => moved('nv-love')).toEqual([['nv-love', 'true']]); expect(await moved('nv-ring')).toEqual([['nv-ring', 'true']]);
+  // The second one is the heart of the folder: the photo in the list keeps still.
+  await expect.poll(() => moved('nv-love')).toEqual([['nv-love', 'false'], ['nv-love', null]]); await expect.poll(() => moved('nv-ring')).toEqual([['nv-ring', 'false'], ['nv-ring', null]]);
   await expect(heart).toHaveCSS('color', 'rgb(224, 68, 42)');
   await page.screenshot({path: info.outputPath('heart.png')});
   await expect(heart).not.toHaveAttribute('data-nv-loved');
   // Taken out again: no ring.
-  await heart.click(); await panel.locator('[data-fav=off]').click(); await expect(heart).toHaveAttribute('aria-pressed', 'false');
-  expect(await moved('nv-ring')).toHaveLength(1);
+  await expect(panel).toBeHidden(); await heart.click(); await panel.locator('[data-fav=off]').click(); await expect(heart).toHaveAttribute('aria-pressed', 'false');
+  expect(await moved('nv-ring')).toHaveLength(3); // The press on the photo again, and none for the taking out.
   await heart.click(); await panel.locator('[data-folder]').first().click(); await expect(heart).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => openUnifiedFavoritesV7({source: 'browse'}));
   const modal = page.locator('#unifiedFavoriteModalV7'), rows = modal.locator('.unified-favorite-folder-v7, .phone-favorite-folder-card-v2');

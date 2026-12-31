@@ -1,8 +1,8 @@
 // /new is the same application document as "/" with its own stylesheets and
 // its own extra scripts. Listing reads, saves, roles and login stay in one place.
 // Browsers keep these files for a year: raise it whenever one of them changes.
-const VERSION = 53;
-const HEAD = ['new-version-v1', 'new-version-windows-v1', 'new-version-phone-v1', 'new-version-graph-v1', 'new-version-draw-v1'].map(name => '<link rel="stylesheet" href="css/' + name + '.css?v=' + VERSION + '">').join('\n');
+const VERSION = 54;
+const HEAD = ['new-version-v1', 'new-version-windows-v1', 'new-version-phone-v1', 'new-version-graph-v1', 'new-version-draw-v1', 'new-version-look-v1'].map(name => '<link rel="stylesheet" href="css/' + name + '.css?v=' + VERSION + '">').join('\n');
 export const THEME_PREFIX = 'new-theme-';
 // The first list is asked for while the document is still arriving, instead of
 // after it. The server answers only the signed-in account named here, and
@@ -42,7 +42,7 @@ export function newVersionHtml(index) {
   // Copies of the existing sheets with the blue family repainted (see
   // new-version-palette.mjs). "/" keeps loading the originals.
   html = html.slice(0, end).replace(/(<link rel="stylesheet" href=")css\/(?!auth-gate|new-)([\w.-]+\.css)/g, '$1css/' + THEME_PREFIX + '$2') + HEAD + '\n' + html.slice(end);
-  html = replace(html, 'name="theme-color" content="#0568e8"', 'name="theme-color" content="#143d31"');
+  html = replace(html, 'name="theme-color" content="#0568e8"', 'name="theme-color" content="#ffffff"');
   // First in the body, so the frame exists before the map and list are drawn.
   html = replace(html, '<template id="jsAuthenticatedBodyAssets">', '<template id="jsAuthenticatedBodyAssets">\n' + BODY);
   // The code of the first screen is named at the end of a long document. Name

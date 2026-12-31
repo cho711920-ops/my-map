@@ -1,0 +1,102 @@
+/* The look of /new, last in the row of sheets. The frame is white and quiet, so
+ * that photos, prices and the map carry the colour. Green is kept for what is
+ * chosen and for the one thing to press; yellow for a warning or a mark. */
+:root { --nv-soft: 0 1px 2px rgb(17 24 21 / .1), 0 2px 8px rgb(17 24 21 / .1); --nv-float: 0 2px 6px rgb(17 24 21 / .08), 0 12px 32px rgb(17 24 21 / .16); }
+::selection { background: #bfe0d2; color: var(--nv-ink); }
+
+/* ---------- Computer: frame ---------- */
+@media (min-width: 769px) {
+  :root:not(.js-phone-app-v2) {
+    body { background: #fff; }
+    #sidebar, .map-list-panel-head-v1, &.js-map-list-closed-v1 #map { border-radius: 0; }
+    .header { background: #fff; box-shadow: inset 0 -1px var(--nv-line); }
+    .js-brand-name-v1 { color: var(--nv-go); font-weight: 800; }
+    .filters { background: #fff; box-shadow: inset 0 -1px var(--nv-line); }
+    .market-tabs-v249 button { border-radius: 10px; color: var(--nv-sub); font-weight: 600; }
+    .market-tabs-v249 button:hover { background: var(--nv-paper); color: var(--nv-ink); }
+    .market-tabs-v249 button[aria-pressed="true"] { background: var(--nv-go); color: #fff; font-weight: 700; }
+    .search-tell-v8 { border-radius: 10px 0 0 10px; background: var(--nv-paper); font-weight: 700; box-shadow: inset -1px 0 var(--nv-line); }
+    #keyword { background: var(--nv-paper); }
+    .search-btn { border-radius: 0 10px 10px 0; background: var(--nv-paper); }
+    .search-row:focus-within { border-radius: 10px; }
+    .customer-shortcut-v287 { color: var(--nv-sub); }
+    .customer-shortcut-v287:hover { background: var(--nv-paper); color: var(--nv-ink); }
+    #nvBasic { box-shadow: inset 0 0 0 1px var(--nv-edge); color: var(--nv-ink); }
+    #nvBasic:hover { background: var(--nv-paper); }
+    :is(.filters, #nvRail) :focus-visible { outline-color: var(--nv-go); }
+
+    #nvRail { background: #fff; box-shadow: inset -1px 0 var(--nv-line);
+      button { border-radius: 10px; color: var(--nv-sub); font-weight: 500; }
+      button:hover { background: var(--nv-paper); color: var(--nv-ink); }
+      svg { stroke-width: 1.6; }
+    }
+    .map-quick-tools-inner { border-top-color: var(--nv-line); }
+    .map-quick-tools-inner > .map-quick-tool-btn:not(#mapCurrentLocationBtnV96, #mapOfficeV313, #saleMapViewsBtnV45), .map-quick-tools-inner > .map-quick-tool-wrap > .map-quick-tool-btn:not(#mapMoreBtnV249, #mapMeasureBtnV243) { border-radius: 10px; color: var(--nv-sub);
+      > span { font-weight: 500; }
+      &:hover { background: var(--nv-paper); color: var(--nv-ink); }
+      &:is(.on, [aria-pressed="true"], [aria-expanded="true"]) { background: var(--nv-pale); color: #0a4f3f; }
+    }
+
+    /* On the map: white, without a line around, one shadow for all. */
+    .lease-filter-tools-v308 > button, .lease-filter-tools-v308 > button[data-lease-open="all"]:not(.is-applied, [aria-expanded="true"]) { border-radius: 10px; box-shadow: var(--nv-soft); }
+    #nvZoom, #mapListingCountV825 { border-radius: 10px; box-shadow: var(--nv-soft); }
+    .map-quick-tool-wrap > .map-quick-popover, .nv-around > .map-quick-layer-tools, #saleMapViewsV3:not([hidden]) { box-shadow: var(--nv-float); }
+
+    #listToolbar .list-master-checkmark { border: 1px solid #8b9891; }
+    #listToolbar :is(#typeFilter, #sortDropdownBtn) { border-color: transparent; border-radius: 10px; background-color: var(--nv-paper); font-weight: 500; }
+    #listToolbar :is(#typeFilter, #sortDropdownBtn):is(:hover, :focus-visible, [aria-expanded="true"]) { border-color: var(--nv-go); }
+    .list-search-v313 { border-color: transparent; background: var(--nv-paper); }
+    .list-search-v313:focus-within { border-color: var(--nv-go); background: #fff; }
+  }
+}
+
+/* ---------- Rows: the price first, then the place; everything else is light ---------- */
+#list .item:hover { background: #fafbfa; }
+#list .item:is(.selected, .print-selected) { background: #eef6f2; box-shadow: inset 0 0 0 1px #bfe0d2; }
+#list .item .unified-thumb-v8 { border-radius: 10px; }
+#list .item-room-badge, #list .lease-address-line-v283 { font-weight: 600; }
+#list .item-action-row button { border-radius: 8px; font-weight: 500; }
+#list .item-action-row :is(.lease-state-button-v283, .unified-expand-btn-v8, .item-contact-button-v654.has-contacts) { border-radius: 6px; font-weight: 600; }
+#list .item-head-select-v650 input { border: 1px solid #8b9891; }
+#list .item[data-nv-floor]::after { border-radius: 6px; background: var(--nv-pale); color: #0a4f3f; font-weight: 700; }
+#list .item[data-nv-nofloor]::after { background: var(--nv-paper); color: var(--nv-sub); }
+#list .item[data-nv-several] .unified-thumb-v8 { box-shadow: 0 0 0 1px #fff, 4px 4px 0 0 #c4d6cd, 4px 4px 0 1px #fff, 8px 8px 0 0 #e0eae5; }
+#selectionActionBar:not([hidden]) { border-bottom: 1px solid #bfe0d2; background: #eef6f2; color: var(--nv-ink); > strong { color: var(--nv-ink); } button { box-shadow: inset 0 0 0 1px var(--nv-line); } }
+
+/* The folder that took the listing answers with a heart of its own. */
+#nvFavorite > div > button { position: relative;
+  > i { display: none; }
+  &[data-nv-loved] { background: #fdeae5; color: var(--nv-ink); &::after { display: none; } > i { position: relative; flex: none; display: block; width: 24px; height: 24px; color: #e0442a; > svg { display: block; width: 24px; height: 24px; fill: currentColor; animation: nv-love .5s cubic-bezier(.2, .8, .2, 1); } &::after { content: ""; position: absolute; inset: -4px; border: 3px solid #e0442a; border-radius: 50%; pointer-events: none; animation: nv-ring .6s cubic-bezier(.2, .7, .3, 1) both; } } }
+}
+#nvFavorite > div > button[data-nv-loved] > i[data-still] { > svg { animation: none; } &::after { display: none; } }
+.nv-heart[data-nv-loved] { color: #e0442a; }
+@media (prefers-reduced-motion: reduce) { #nvFavorite > div > button[data-nv-loved] > i { > svg { animation: none; } &::after { display: none; } } }
+
+/* ---------- Conditions, detail ---------- */
+.lease-filter-panel-v308 { box-shadow: var(--nv-float); }
+.lease-filter-panel-v308 button { border-width: 1px; }
+.wide-detail-facts-v26, .building-money-grid-v183 { border-top: 1px solid var(--nv-line); }
+.unified-detail-photo-nav-v8::before { background: rgb(17 24 21 / .5); }
+.unified-detail-photo-count-v8, .unified-photo-download-v73 { border-radius: 6px; background: rgb(17 24 21 / .72); }
+.unified-detail-drawer-v8 > .unified-detail-utility-actions-v8 button { border-color: transparent; background: var(--nv-paper); font-weight: 600; }
+.unified-detail-drawer-v8 > .unified-detail-utility-actions-v8 button:hover { border-color: transparent; background: var(--nv-pale); }
+
+/* ---------- Windows ---------- */
+.nv-graph input[type="range"].nv-slide {
+  &::-webkit-slider-runnable-track { height: 6px; }
+  &::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9px; border: 2px solid #fff; background: var(--nv-go); box-shadow: 0 1px 5px rgb(17 24 21 / .35); }
+  &::-moz-range-thumb { width: 20px; height: 20px; border: 2px solid #fff; background: var(--nv-go); }
+}
+
+/* ---------- Phone ---------- */
+:is(.js-phone-app-v2, .js-mobile-app-v1) {
+  .jsm-app-header-v1 { background: #fff; }
+  .jsm-more-sheet-v1 { border-radius: 16px 16px 0 0; overflow-x: hidden; }
+  .jsm-search-v1 { border-radius: 12px; background: var(--nv-paper); }
+  .jsm-bottom-nav-v1 { border-top: 1px solid var(--nv-line); background: #fff; }
+  .jsm-bottom-nav-v1 button { color: var(--nv-sub); font-weight: 500; }
+  .jsm-bottom-nav-v1 button.active { color: var(--nv-go); font-weight: 700; }
+  .lease-filter-tools-v308 > button, .lease-filter-tools-v308 > button[data-lease-open="all"]:not(.is-applied, [aria-expanded="true"]) { background: var(--nv-paper); box-shadow: none; }
+  .lease-filter-tools-v308 > button:is(.is-applied, [aria-expanded="true"]) { background: var(--nv-go); }
+  .lease-filter-tools-v308 > [data-lease-reset] { background: #fff; }
+}

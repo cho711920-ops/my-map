@@ -13,7 +13,7 @@ test('the new page is the same document plus its own assets', () => {
   const html = newVersionHtml(index);
   const scripts = text => [...text.matchAll(/<script[^>]*src="([^"]+)"/g)].map(match => match[1]);
   const added = scripts(html).filter(src => !scripts(index).includes(src));
-  assert.deepEqual(added, ['js/new-version-v1.js?v=53', 'js/new-version-memo-v1.js?v=2', 'js/new-version-search-v1.js?v=3', 'js/new-version-standard-v1.js?v=3', 'js/new-version-purchase-v1.js?v=53', 'js/new-version-capacity-v1.js?v=53', 'js/new-version-graph-v1.js?v=53', 'js/new-version-draw-v1.js?v=53', 'js/new-version-lease-v1.js?v=53', 'js/new-version-estate-v1.js?v=53', 'js/new-version-register-v1.js?v=53', 'js/new-version-building-v1.js?v=53', 'js/new-version-nophoto-v1.js?v=53', 'js/new-version-lot-contacts-v1.js?v=53', 'js/new-version-favorite-v1.js?v=53', 'js/new-version-tidy-v1.js?v=53', 'js/new-version-ease-v1.js?v=53', 'js/new-version-manage-v1.js?v=53', 'js/new-version-office-v1.js?v=53', 'js/new-version-touch-v1.js?v=53', 'js/new-version-phone-v1.js?v=53']);
+  assert.deepEqual(added, ['js/new-version-v1.js?v=54', 'js/new-version-memo-v1.js?v=2', 'js/new-version-search-v1.js?v=3', 'js/new-version-standard-v1.js?v=3', 'js/new-version-purchase-v1.js?v=54', 'js/new-version-capacity-v1.js?v=54', 'js/new-version-graph-v1.js?v=54', 'js/new-version-draw-v1.js?v=54', 'js/new-version-lease-v1.js?v=54', 'js/new-version-estate-v1.js?v=54', 'js/new-version-register-v1.js?v=54', 'js/new-version-building-v1.js?v=54', 'js/new-version-nophoto-v1.js?v=54', 'js/new-version-lot-contacts-v1.js?v=54', 'js/new-version-favorite-v1.js?v=54', 'js/new-version-tidy-v1.js?v=54', 'js/new-version-ease-v1.js?v=54', 'js/new-version-manage-v1.js?v=54', 'js/new-version-office-v1.js?v=54', 'js/new-version-touch-v1.js?v=54', 'js/new-version-phone-v1.js?v=54']);
   const sheets = text => [...text.matchAll(/<link rel="stylesheet" href="css\/([^"?]+)/g)].map(match => match[1]);
   const themed = sheets(html).filter(name => name.startsWith('new-theme-')).map(name => name.slice(10));
   assert.ok(themed.length > 20);
@@ -42,7 +42,7 @@ test('the stylesheet transform marks declarations and leaves variables, keyframe
 });
 
 test('the shipped stylesheets stay balanced after the transform', async () => {
-  for (const name of ['new-version-v1.css', 'new-version-windows-v1.css', 'new-version-phone-v1.css', 'new-version-graph-v1.css', 'new-version-draw-v1.css', 'new-version-login-v1.css']) {
+  for (const name of ['new-version-v1.css', 'new-version-windows-v1.css', 'new-version-phone-v1.css', 'new-version-graph-v1.css', 'new-version-draw-v1.css', 'new-version-login-v1.css', 'new-version-look-v1.css']) {
     const css = newVersionCss(await readFile(new URL('../css/' + name, import.meta.url), 'utf8'));
     assert.equal(css.split('{').length, css.split('}').length, name);
     assert.doesNotMatch(css, /!important\s*!important/);
