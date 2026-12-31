@@ -334,6 +334,42 @@ function todaySummary(now = Date.now()) {
     ] };
 }
 
+// A simplified drawing of the five districts: outline, then where the name goes.
+const DISTRICT_SHAPES = {
+  유성구: ["M20 90 110 20 190 40 185 110 150 150 150 210 90 250 40 200Z", 100, 130],
+  서구: ["M150 150 185 110 215 165 195 210 205 290 160 345 110 310 90 250 150 210Z", 153, 258],
+  중구: ["M215 165 262 200 285 270 250 330 205 290 195 210Z", 239, 240],
+  동구: ["M270 140 300 70 375 100 385 230 330 330 285 270 262 200 215 165Z", 324, 180],
+  대덕구: ["M190 40 270 10 300 70 270 140 215 165 185 110Z", 240, 80]
+};
+
+// Colours the districts from the same states as the table, never from a guess.
+// The drawing stays in the page so that only a district that changed moves.
+function renderMap(statesOf) {
+  const map = document.getElementById("todayMap");
+  if (!map.children.length) {
+    map.innerHTML = DISTRICTS.map((name, i) => `<path d="${DISTRICT_SHAPES[name][0]}" style="--i:${i}"/>`).join("") + '<path class="now-line" d=""/>' +
+      DISTRICTS.map(name => `<text x="${DISTRICT_SHAPES[name][1]}" y="${DISTRICT_SHAPES[name][2]}">${name}<tspan x="${DISTRICT_SHAPES[name][1]}" dy="19"></tspan></text>`).join("");
+  }
+  const areas = map.querySelectorAll("path:not(.now-line)"), words = map.querySelectorAll("text");
+  let current = "";
+  const said = DISTRICTS.map((name, i) => {
+    const states = statesOf(name), of = tone => states.find(state => state.tone === tone), done = states.filter(state => state.tone === "done");
+    const shown = of("now") || of("fail") || of("check");
+    const text = !states.length ? "등록 안 됨" : shown ? `${shown.site} ${shown.text}` : done.length === states.length ? "완료" : done.length ? `${done[0].site} 완료` : states[0].text;
+    const fill = !states.length ? "none" : of("fail") ? "fail" : of("check") ? "check" : done.length === states.length ? "full" : done.length ? "half" : "wait";
+    if (of("now")) current = name;
+    if (areas[i].dataset.fill !== fill) areas[i].dataset.fill = fill;
+    if (words[i].dataset.fill !== fill) words[i].dataset.fill = fill;
+    const small = words[i].querySelector("tspan");
+    if (small.textContent !== text) small.textContent = text;
+    return `${name} ${text}`;
+  });
+  const line = map.querySelector(".now-line"), path = current ? DISTRICT_SHAPES[current][0] : "";
+  if ((line.getAttribute("d") || "") !== path) line.setAttribute("d", path);
+  map.setAttribute("aria-label", "대전 다섯 구의 수집 상태: " + said.join(", "));
+}
+
 function renderToday() {
   const view = todaySummary();
   const byId = id => document.getElementById(id);
@@ -357,14 +393,23 @@ function renderToday() {
   byId("todayNumbers").innerHTML = view.numbers.map(row => `<div><dt>${row.label}</dt><dd${/\d/.test(row.value) ? "" : ' class="none"'}>${row.value}</dd>${row.note ? `<small>${row.note}</small>` : ""}</div>`).join("");
 
   const statusOf = new Map(view.dayItems.concat(view.active ? view.items : []).map(item => [item.key, item]));
+  // Two registrations can share a cell; show the one that needs a look.
+  const stateOf = targets => {
+    const order = ["fail", "check", "now", "wait", "done"];
+    return targets.map(target => BOARD_STATUS[(statusOf.get(keyForTarget(target)) || { status: view.dayItems.length && !(view.active && view.items.some(item => item.key === keyForTarget(target))) ? "skipped" : "pending" }).status] || BOARD_STATUS.pending)
+      .sort((a, b) => order.indexOf(a[1]) - order.indexOf(b[1]))[0];
+  };
   const cell = targets => {
     if (!targets.length) return '<td class="empty-cell"><span aria-label="등록 안 됨">–</span></td>';
-    // Two registrations can share a cell; show the one that needs a look.
-    const order = ["fail", "check", "now", "wait", "done"];
-    const states = targets.map(target => BOARD_STATUS[(statusOf.get(keyForTarget(target)) || { status: view.dayItems.length && !(view.active && view.items.some(item => item.key === keyForTarget(target))) ? "skipped" : "pending" }).status] || BOARD_STATUS.pending)
-      .sort((a, b) => order.indexOf(a[1]) - order.indexOf(b[1]));
-    return `<td><span class="mark mark-${states[0][1]}">${states[0][0]}</span></td>`;
+    const [text, tone] = stateOf(targets);
+    return `<td><span class="mark mark-${tone}">${text}</span></td>`;
   };
+  renderMap(name => SOURCE_ORDER.filter(source => source !== "gongsil").map(source => {
+    const mine = view.targets.filter(target => target.source === source && targetDistrict(target) === name);
+    if (!mine.length) return null;
+    const [text, tone] = stateOf(mine);
+    return { site: SOURCE_LABELS[source], text, tone };
+  }).filter(Boolean));
   const rows = SOURCE_ORDER.filter(source => source !== "gongsil").map(source => {
     const mine = view.targets.filter(target => target.source === source);
     return `<tr><th scope="row">${SOURCE_LABELS[source]}</th>${DISTRICTS.map(name => cell(mine.filter(target => targetDistrict(target) === name))).join("")}</tr>`;

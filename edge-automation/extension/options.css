@@ -105,6 +105,26 @@ button:focus-visible,input:focus-visible{outline:3px solid #7eafff;outline-offse
 .mark-done{background:#dff5e8;color:#08673c}.mark-now{background:#1769e0;color:#fff}.mark-wait{background:#edf1f6;color:#55647b}
 .mark-check{background:#ffedcc;color:#7d4a00}.mark-fail{background:#fbdada;color:#9c1f1f}
 .empty-cell{color:#8592a6}
+.today-view{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:32px;align-items:center;margin-top:24px}
+.today-view .today-board{margin-top:0}
+.today-map{margin:0}
+.today-map svg{display:block;width:100%;max-height:340px}
+.today-map path{fill:#e1e8f0;stroke:#fff;stroke-width:5;stroke-linejoin:round}
+.today-map path[data-fill=half]{fill:#a5dcbd}.today-map path[data-fill=full]{fill:#0b8a4f}
+.today-map path[data-fill=check]{fill:#ffdc9a}.today-map path[data-fill=fail]{fill:#f7bcbc}.today-map path[data-fill=none]{fill:#f7f9fb}
+.today-map .now-line{fill:none;stroke:#1769e0;stroke-width:6}
+.today-map text{fill:#162033;font-size:17px;font-weight:800;text-anchor:middle}
+.today-map tspan{font-size:13px;font-weight:600}
+.today-map text[data-fill=full]{fill:#fff}.today-map text[data-fill=none]{fill:#5d6b82}
+.today-map figcaption{margin-top:8px;color:#5d6b82;font-size:12px;line-height:1.6;word-break:keep-all}
+@media(prefers-reduced-motion:no-preference){
+.today-map path[data-fill]{transform-box:fill-box;transform-origin:center;transition:fill .7s ease-out;animation:district .5s cubic-bezier(.2,.8,.3,1) backwards;animation-delay:calc(var(--i)*70ms)}
+.today-map text{transition:fill .7s ease-out}
+.today-map .now-line{animation:collecting 1.8s ease-in-out infinite}
+@keyframes district{from{opacity:0;transform:scale(.88)}}
+@keyframes collecting{50%{stroke-opacity:.35}}
+}
+@media(max-width:860px){.today-view{grid-template-columns:1fr;gap:20px}.today-map svg{max-height:290px}}
 .today-todo h3{margin-top:22px;font-size:16px}
 .today-todo ul{margin:8px 0 0;padding:0;list-style:none}
 .today-todo li{padding:12px 0;border-top:1px solid #e6edf5;font-size:15px;line-height:1.6;word-break:keep-all}

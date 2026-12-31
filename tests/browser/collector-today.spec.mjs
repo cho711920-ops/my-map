@@ -51,9 +51,11 @@ test("a clean day reads as finished with real totals and nothing to do", async (
   await expect(page.locator("#todayNumbers dd")).toHaveText(["8,000", "60", "30"]);
   await expect(page.locator("#todayBoard .mark")).toHaveText(Array(10).fill("완료"));
   await expect(page.locator("#todayTodo")).toBeEmpty();
+  await expect(page.locator('#todayMap path[data-fill="full"]')).toHaveCount(5);
+  await expect(page.locator("#todayMap tspan")).toHaveText(Array(5).fill("완료"));
   await expect(page.locator("#todayRetry")).toBeDisabled();
   await expect(page.locator("#targets")).toBeHidden();
-  await page.screenshot({path: info.outputPath("today-done.png"), fullPage: true});
+  await page.screenshot({path: info.outputPath("today-done.png"), fullPage: true, animations: "disabled"});
 });
 
 test("problems are named in plain words, and unknown totals are not shown as zero", async ({page, baseURL}, info) => {
@@ -66,9 +68,11 @@ test("problems are named in plain words, and unknown totals are not shown as zer
   await expect(page.locator("#todayBoard .mark-fail")).toHaveText("안 됨");
   await expect(page.locator("#todayNumbers small")).toHaveText(["10곳 중 8곳 기준", "10곳 중 8곳 기준"]);
   await expect(page.locator("#todayTodo li")).toHaveCount(2);
+  await expect(page.locator("#todayMap text")).toHaveText(["유성구완료", "서구당근 안 됨", "중구완료", "동구완료", "대덕구완료"]);
+  await expect(page.locator('#todayMap path[data-fill="fail"]')).toHaveCount(1);
   await expect(page.locator("#todayTodo")).toContainText("당근 서구로그인이 풀렸어요");
   await expect(page.locator("#todayTodo")).toContainText("내려간 광고만 다음 수집에서 다시 확인합니다");
-  await page.screenshot({path: info.outputPath("today-check.png"), fullPage: true});
+  await page.screenshot({path: info.outputPath("today-check.png"), fullPage: true, animations: "disabled"});
   await page.locator("#todayRetry").click();
   await expect(page.locator("#runPreviewBody")).toContainText("당근 서구");
   await page.locator("#runConfirmed").click();
@@ -82,7 +86,12 @@ test("a running collection shows progress and stops only after confirmation", as
   await expect(page.locator("#todayTitle")).toHaveText("상가임대 매물을 수집하고 있어요");
   await expect(page.locator("#todayDetail")).toHaveText("네이버 서구 · 10곳 중 3곳 끝");
   await expect(page.locator("#todayBoard .mark-now")).toHaveText("수집 중");
-  await page.screenshot({path: info.outputPath("today-running.png"), fullPage: true});
+  await expect(page.locator("#todayMap text")).toHaveText(["유성구네이버 완료", "서구네이버 수집 중", "중구네이버 완료", "동구대기", "대덕구네이버 완료"]);
+  await expect(page.locator("#todayMap .now-line")).toHaveAttribute("d", /^M150 150/);
+  // The next refresh keeps the drawing, so that only what changed moves.
+  await page.evaluate(async () => { document.querySelector("#todayMap path").dataset.same = "yes"; await window.load(); });
+  await expect(page.locator('#todayMap path[data-same="yes"]')).toHaveCount(1);
+  await page.screenshot({path: info.outputPath("today-running.png"), fullPage: true, animations: "disabled"});
   await page.getByRole("button", {name: "수집 중지"}).click();
   await expect(page.locator("#confirmDialog")).toBeVisible();
   await page.screenshot({path: info.outputPath("today-stop.png")});
@@ -111,6 +120,8 @@ test("before, after and without a schedule the headline never claims a collectio
   await check({runReport: broken, runReports: {lease: broken}, dayReports: {lease: broken}}, "오늘 수집이 중간에 멈췄어요");
   await check({runReport: null, runReports: {}, dayReports: {}, config: {enabled: true, schedule: "18:00", targets}}, "오늘 오후 6:00에 자동으로 시작해요");
   await expect(page.locator("#todayNumbers dd")).toHaveText(["기록 없음", "기록 없음", "기록 없음"]);
+  await expect(page.locator('#todayMap path[data-fill="wait"]')).toHaveCount(5);
+  await expect(page.locator("#todayMap .now-line")).toHaveAttribute("d", "");
 });
 
 test("removing a registered area and clearing the log ask first", async ({page, baseURL}) => {
@@ -142,7 +153,7 @@ test("after one area is collected again the whole day stays on the board", async
   await expect(page.locator("#todayBoard .mark-done")).toHaveCount(9);
   await expect(page.locator("#todayNumbers dd").first()).toHaveText("7,200");
   await expect(page.locator("#todayBoard p")).toContainText("다시 수집한 곳은 마지막 결과를 보여줍니다.");
-  await page.screenshot({path: info.outputPath("today-again.png"), fullPage: true});
+  await page.screenshot({path: info.outputPath("today-again.png"), fullPage: true, animations: "disabled"});
   await page.locator("#todayRetry").click();
   await page.locator("#runConfirmed").click();
   await expect.poll(async () => (await sent(page, "JS_AUTO_RUN_SELECTED")).map(message => message.keys)).toEqual([["daangn-서구"]]);
