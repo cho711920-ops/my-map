@@ -53,12 +53,13 @@ test('the building for sale that was opened last is filled in, and a lease is no
   await open(page, info); await page.route('**/api/data?**', route => /buildingRegister|saleLandPriceHistory/.test(route.request().url()) ? route.fulfill({status: 503, json: {ok: false}}) : route.fallback());
   const item = await page.evaluate(() => {
     const [one, two, three] = currentItems.slice(0, 3); [one, two].forEach((row, index) => { row.tradeType = 'sale'; row.salePrice = 150000 + index; row.saleDetails = {...row.saleDetails, totalDeposit: 7000, monthlyIncome: 450}; });
-    allItems = [one, two, three]; selectedItemKey = three.key; JSEstateCalculatorV1.open(); const lease = document.querySelector('[data-building=address]').value; document.getElementById('nvEstate').close(); selectedItemKey = one.key; JSEstateCalculatorV1.open(); return {lease, address: one.address, next: two.address, key: two.key};
+    window.saleRows = allItems = [one, two, three]; selectedItemKey = three.key; JSEstateCalculatorV1.open(); const lease = document.querySelector('[data-building=address]').value; document.getElementById('nvEstate').close(); selectedItemKey = one.key; JSEstateCalculatorV1.open(); return {lease, address: one.address, next: two.address, key: two.key};
   });
   const box = name => page.locator(`#nvEstate [data-building=${name}]`);
   expect(item.lease).toBe(''); await expect(box('address')).toHaveValue(item.address); await expect(box('price')).toHaveValue('150,000'); await expect(box('deposit')).toHaveValue('7,000'); await expect(box('rent')).toHaveValue('450');
   // Another listing takes its place; a building written by hand does not go away.
-  const again = key => page.evaluate(key => { document.getElementById('nvEstate').close(); if (key) selectedItemKey = key; JSEstateCalculatorV1.open(); }, key);
+  // The list may load again meanwhile, so the rows of this test are put back.
+  const again = key => page.evaluate(key => { document.getElementById('nvEstate').close(); allItems = window.saleRows; if (key) selectedItemKey = key; JSEstateCalculatorV1.open(); }, key);
   await again(item.key); await expect(box('address')).toHaveValue(item.next); await expect(box('address')).toHaveCount(1);
   await page.locator('#nvEstate [data-estate-act=reset]').click(); await box('price').fill('9억'); await again(); await expect(box('price')).toHaveValue('90,000');
 });
