@@ -393,16 +393,42 @@
     return true;
   }
 
+  // ---- Favourites ----
+  function heart(button, on) {
+    if (!moves()) return;
+    button.removeAttribute('data-nv-pop'); flash(button, on ? 'data-nv-loved' : 'data-nv-pop', on ? 650 : 420);
+    if (on) document.querySelectorAll('#nvRail [data-nv="favorite"], [data-mobile-view="favorites"]').forEach(function(place) { flash(place, 'data-nv-loved', 650); });
+  }
+  // The window of folders is drawn anew at every change, so each motion is asked for by what the person did.
+  function counts() { var store = global.JSV6ListStore, seen = {}; (store && store.load('favorite') || []).forEach(function(one) { seen[one.id] = (one.itemKeys || []).length; }); return seen; }
+  function liked(modal) {
+    var body = modal.querySelector('#unifiedFavoriteBodyV7'), open = false, before = counts();
+    function changed() { var now = modal.classList.contains('open'); if (now && !open && moves()) flash(body, 'data-nv-in', 700); open = now; }
+    new MutationObserver(changed).observe(modal, {attributes: true, attributeFilter: ['class']}); changed();
+    body.addEventListener('click', function(event) {
+      var name = event.target.closest('.unified-favorite-folder-name-v7'); if (!name || !moves()) return;
+      var at = Array.from(body.querySelectorAll('.unified-favorite-folder-v7')).indexOf(name.closest('.unified-favorite-folder-v7'));
+      global.setTimeout(function() { var now = body.querySelectorAll('.unified-favorite-folder-v7')[at]; if (now && now.classList.contains('open')) flash(now, 'data-nv-unfold', 420); }, 0);
+    }, true);
+    global.addEventListener('js-v6-list-store-change', function(event) {
+      if (!event.detail || event.detail.type !== 'favorite') return; var now = counts(), old = before; before = now; if (!open || !moves()) return;
+      global.setTimeout(function() {
+        var rows = body.querySelectorAll('.unified-favorite-folder-v7, .phone-favorite-folder-card-v2');
+        Object.keys(now).forEach(function(id, at) { if (rows[at] && old[id] !== undefined && old[id] !== now[id]) flash(rows[at].querySelector('b, small'), 'data-nv-counted', 420); });
+      }, 0);
+    });
+  }
+
   // ---- Small answers to a press ----
   document.addEventListener('click', function(event) {
-    var heart = event.target.closest && event.target.closest('.nv-heart'); if (heart && moves()) flash(heart, 'data-nv-pop', 420);
+    var pressed = event.target.closest && event.target.closest('.nv-heart'); if (pressed && moves()) flash(pressed, 'data-nv-pop', 420);
     var unit = event.target.closest && event.target.closest('#unifiedDetailDrawerV8 [data-sale-unit]'); if (unit && moves()) flash(unit.closest('#unifiedDetailDrawerV8'), 'data-nv-turn', 320);
   });
   // Turning the street with a mouse is welcome, but the wheel keeps scrolling the detail.
   global.addEventListener('wheel', function(event) { if (event.target.closest && event.target.closest('.nv-street-view')) event.stopPropagation(); }, {capture: true, passive: true});
-  function look(one) { if (one.nodeType !== 1) return; if (one.matches('.bc-dialog')) global.setTimeout(function() { capacityWindow(one); }, 0); if (one.id === 'buildingRegisterModalV640') finding(one); }
+  function look(one) { if (one.nodeType !== 1) return; if (one.matches('.bc-dialog')) global.setTimeout(function() { capacityWindow(one); }, 0); if (one.id === 'buildingRegisterModalV640') finding(one); if (one.id === 'unifiedFavoriteModalV7') liked(one); }
   new MutationObserver(function(seen) { seen.forEach(function(one) { one.addedNodes.forEach(look); }); }).observe(document.body, {childList: true}); Array.from(document.body.children).forEach(look);
   [operations, sheet].forEach(function(one) { (function start(tried) { if (!one() && tried < 150) global.setTimeout(function() { start(tried + 1); }, 100); })(0); });
 
-  global.JSGraphV1 = {estate: estate, lease: lease, buy: buy, detail: detail, past: past, register: register, ad: ad, changes: changes, merge: merge, capacity: capacityWindow};
+  global.JSGraphV1 = {estate: estate, lease: lease, buy: buy, detail: detail, past: past, register: register, ad: ad, changes: changes, merge: merge, capacity: capacityWindow, heart: heart};
 })(window);

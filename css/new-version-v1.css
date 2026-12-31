@@ -345,7 +345,7 @@ body { color: var(--nv-ink); word-break: keep-all; font-variant-numeric: tabular
 #list .item > .nv-heart { position: absolute; z-index: 3; top: 68px; left: 80px; display: grid; place-items: center; width: 36px; height: 36px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--nv-go); box-shadow: none; cursor: pointer;
   > svg { box-sizing: border-box; width: 28px; height: 28px; padding: 5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(20 61 52 / .35); fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; overflow: visible; }
   &:hover > svg { background: var(--nv-pale); }
-  &[aria-pressed="true"] > svg { fill: currentColor; }
+  &[aria-pressed="true"] { color: #e0442a; > svg { fill: currentColor; } }
   &:focus-visible { outline: 3px solid var(--nv-sun); outline-offset: -2px; }
 }
 #list .item .phone-card-favorite-v2 { display: none; }

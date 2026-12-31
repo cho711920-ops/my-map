@@ -24,10 +24,12 @@
       return Object.assign({}, folder, {itemKeys: want ? keys.concat(names[0]) : keys, updatedAt: at});
     });
     if (added) next.push({id: added.id, name: added.name, itemKeys: [names[0]], createdAt: at, updatedAt: at});
-    var store = global.JSV6ListStore, saved = false;
+    var store = global.JSV6ListStore, saved = false, pressed = heart, was = pressed && pressed.getAttribute('aria-pressed') === 'true';
     try { saved = !!store && store.save('favorite', next) !== false; } catch (error) { console.error('찜 저장 실패', error); }
     // Only a list that shows one folder changes its rows.
     if (saved && global.favoriteOnly && typeof global.applyFilter === 'function') global.applyFilter();
+    // The heart answers when it really turned red or empty, not when the folders were asked for.
+    if (saved && pressed && global.JSGraphV1 && paint(pressed, item) !== was) global.JSGraphV1.heart(pressed, !was);
     return saved;
   }
 

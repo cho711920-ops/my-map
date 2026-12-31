@@ -157,6 +157,7 @@ label[data-nv-was] .review-changed-badge-v261 { display: none; }
 /* Nothing here yet: a small drawing first */
 :is(.unified-favorite-empty-v7, #aiVisitLauncherModal .aiv-empty, .listing-attachments-v181[data-nv-none] [data-files], .list-contact-empty-v654[data-word]) { background-image: none; }
 .unified-favorite-empty-v7::before, #aiVisitLauncherModal .aiv-empty::before, .listing-attachments-v181[data-nv-none] [data-files]::before { content: ""; display: block; width: 44px; height: 44px; margin: 0 auto 10px; background: var(--nv-go); -webkit-mask: var(--nv-draw) center / contain no-repeat; mask: var(--nv-draw) center / contain no-repeat; }
+.js-phone-app-v2 .phone-favorite-remove-v2 { color: #e0442a; }
 .unified-favorite-empty-v7::before { --nv-draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.800' stroke-linejoin='round'%3E%3Cpath d='M12 20S4 15 4 9.200A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.200C20 15 12 20 12 20z'/%3E%3C/svg%3E"); }
 #aiVisitLauncherModal .aiv-empty::before { --nv-draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.800' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='18.500' r='2'/%3E%3Ccircle cx='18' cy='5.500' r='2'/%3E%3Cpath d='M8 18.500h3a3 3 0 0 0 3-3v-7a3 3 0 0 1 2-2.800'/%3E%3C/svg%3E"); }
 .listing-attachments-v181[data-nv-none] [data-files]::before { --nv-draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.800' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 3H7a1.500 1.500 0 0 0-1.500 1.500v15A1.500 1.500 0 0 0 7 21h10a1.500 1.500 0 0 0 1.500-1.500V8.500zM13 3v5.500h5.500M12 17.500v-5m-2.300 2.200L12 12.500l2.300 2.200'/%3E%3C/svg%3E"); }
@@ -168,6 +169,10 @@ label[data-nv-was] .review-changed-badge-v261 { display: none; }
 @keyframes nv-draw { from { stroke-dasharray: 100; stroke-dashoffset: 100; } to { stroke-dasharray: 100; stroke-dashoffset: 0; } }
 @keyframes nv-shake { 20% { transform: translateX(-6px); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } }
 @keyframes nv-lit { 50% { box-shadow: 0 0 0 5px rgb(255 205 46 / .55); } }
+@keyframes nv-ring { from { scale: .55; opacity: .95; } to { scale: 1.9; opacity: 0; } }
+@keyframes nv-love { 30% { scale: 1.5; } 60% { scale: .86; } }
+@keyframes nv-unfold { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@keyframes nv-aside { from { translate: 28px 0; opacity: 0; } }
 @keyframes nv-pop { 35% { scale: 1.32; } 70% { scale: .92; } }
 @keyframes nv-tick { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
 @keyframes nv-rise { from { translate: 0 14px; opacity: 0; } }
@@ -186,6 +191,17 @@ label[data-nv-was] .review-changed-badge-v261 { display: none; }
   .nv-line { animation: nv-draw .7s cubic-bezier(.3, .6, .3, 1) both; }
   :is(.nv-estate-input, .nv-lease-input, .nv-buy-input)[data-wrong] { animation: nv-shake .32s; }
   #nvPurchase .nv-buy-input[data-nv-lit] { animation: nv-lit .7s 3; }
+  .nv-heart[data-nv-loved] > svg { animation: nv-love .5s cubic-bezier(.2, .8, .2, 1); }
+  .nv-heart[data-nv-loved]::after { content: ""; position: absolute; inset: 0; margin: auto; width: 32px; height: 32px; box-sizing: border-box; border: 3px solid #e0442a; border-radius: 50%; pointer-events: none; animation: nv-ring .6s cubic-bezier(.2, .7, .3, 1) both; }
+  :is(#nvRail [data-nv="favorite"], [data-mobile-view="favorites"])[data-nv-loved] svg { animation: nv-pop .5s .12s cubic-bezier(.2, .8, .2, 1); }
+  [data-nv-in] :is(.unified-favorite-folder-v7, .phone-favorite-folder-card-v2) { animation: nv-rise .3s cubic-bezier(.2, .8, .2, 1) backwards; }
+  [data-nv-in] :is(.unified-favorite-folder-v7, .phone-favorite-folder-card-v2):nth-child(2) { animation-delay: 45ms; }
+  [data-nv-in] :is(.unified-favorite-folder-v7, .phone-favorite-folder-card-v2):nth-child(3) { animation-delay: 90ms; }
+  [data-nv-in] :is(.unified-favorite-folder-v7, .phone-favorite-folder-card-v2):nth-child(4) { animation-delay: 135ms; }
+  [data-nv-in] :is(.unified-favorite-folder-v7, .phone-favorite-folder-card-v2):nth-child(n + 5) { animation-delay: 180ms; }
+  [data-nv-unfold] .unified-favorite-items-v7 { animation: nv-unfold .32s cubic-bezier(.2, .8, .2, 1); }
+  [data-nv-counted] { display: inline-block; animation: nv-pop .4s cubic-bezier(.2, .8, .2, 1); }
+  #phoneFavoriteFolderScreenV2:not([hidden]) { animation: nv-aside .26s cubic-bezier(.2, .8, .2, 1); }
   .nv-heart[data-nv-pop] > svg { animation: nv-pop .4s cubic-bezier(.2, .8, .2, 1); }
   #nvPurchase [data-buy-act="save"][data-nv-done]::before { animation: nv-tick .3s cubic-bezier(.2, .8, .2, 1); }
   dialog.lease-popup-v283[open], :is(#unifiedMergeNoticeV8139, .jsm-save-status-v1, #asyncMutationStatusV1):not([hidden]) { animation: nv-rise .26s cubic-bezier(.2, .8, .2, 1); }
