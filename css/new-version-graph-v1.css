@@ -1,0 +1,200 @@
+/* Drawings and motion of /new, drawn by js/new-version-graph-v1.js.
+ * tools/new-version-html.mjs makes every declaration important, and an animation
+ * loses to those: a property that is animated must not also be set in a rule.
+ * Transitions and values handed over as --variables work. */
+.nv-graph { box-sizing: border-box; margin: 14px 0 0; padding: 14px 16px; border-radius: 12px; background: var(--nv-paper); color: var(--nv-ink); font: 500 14px/1.5 var(--js-app-font); word-break: keep-all;
+  * { box-sizing: border-box; }
+  h4 { margin: 0 0 10px; padding: 0; color: var(--nv-ink); font: 700 15px/1.4 var(--js-app-font); }
+  p { margin: 8px 0 0; color: var(--nv-sub); font-size: 13px; line-height: 1.55; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--nv-sub); font: 600 13px var(--js-app-font); }
+  svg .nv-spot { fill: var(--nv-ink); font-size: 15px; font-weight: 800; stroke: var(--nv-paper); stroke-width: 5px; paint-order: stroke; }
+}
+.nv-graph[hidden] { display: none; }
+.nv-graph:is([data-graph="price"], [data-graph="rate"], [data-graph="past"]) > svg { height: 150px; }
+.nv-estate-result .nv-graph { background: #fff; svg .nv-spot { stroke: #fff; } }
+.nv-ends { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; color: var(--nv-sub); font-size: 13px; font-weight: 600; }
+
+/* A handle to push. */
+.nv-graph input[type="range"].nv-slide { display: block; width: 100%; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; appearance: none; cursor: pointer; touch-action: pan-y; outline: 0;
+  &::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--nv-go) var(--at), #dfe7e1 var(--at)); }
+  &::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -10px; border: 3px solid var(--nv-frame); border-radius: 50%; background: var(--nv-sun); appearance: none; transition: scale .15s; }
+  &::-moz-range-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--nv-go) var(--at), #dfe7e1 var(--at)); }
+  &::-moz-range-thumb { width: 22px; height: 22px; border: 3px solid var(--nv-frame); border-radius: 50%; background: var(--nv-sun); }
+  &:active::-webkit-slider-thumb { scale: 1.15; }
+  &:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgb(255 205 46 / .5); }
+}
+
+/* Bars under each other */
+.nv-ways { display: grid; gap: 10px;
+  > p { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; margin: 0; color: var(--nv-ink); font-size: 14px; }
+  b { font-weight: 700; } p[data-best] b { color: #0a4f3f; }
+  u { grid-column: 1 / -1; display: block; height: 14px; border-radius: 4px; background: #dfe7e1; overflow: hidden; text-decoration: none; }
+  i { display: block; width: var(--w); height: 100%; margin-left: var(--from, 0%); border-radius: 4px; background: var(--c, #94a59b); transition: width .5s cubic-bezier(.2, .8, .2, 1), margin-left .5s cubic-bezier(.2, .8, .2, 1); }
+  p[data-best] i { background: var(--nv-go); }
+}
+/* Tax and interest of each year */
+.nv-bars { display: flex; align-items: stretch; gap: 4px; height: 96px;
+  i { position: relative; flex: 1; min-width: 0; transform-origin: bottom; }
+  i::before, i::after { content: ""; position: absolute; inset-inline: 0; }
+  i::before { bottom: 0; height: var(--base); border-radius: 0 0 3px 3px; background: var(--nv-go); }
+  i::after { bottom: var(--base); height: var(--more); border-radius: 3px 3px 0 0; background: #f08e54; }
+}
+/* Seesaw */
+#nvLease .nv-graph[data-graph="swap"] > svg { max-width: 360px; margin: 0 auto; }
+.nv-beam { transform: rotate(var(--tilt)); transform-origin: 160px 72px; transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+.nv-load { transform: scaleY(var(--a)); transform-box: fill-box; transform-origin: bottom; transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+.nv-load[data-load="rent"] { transform: scaleY(var(--b)); }
+.nv-loads { max-width: 360px; margin-inline: auto; text-align: center; > span { flex: 1; } b { display: block; color: var(--nv-ink); font-size: 16px; font-weight: 800; } }
+/* How far a rent may rise */
+.nv-gauge { position: relative; height: 16px; border-radius: 4px; background: linear-gradient(90deg, #cfe3d9 50%, #f6d9cf 50%); overflow: hidden;
+  i { display: block; width: var(--w); height: 100%; background: var(--nv-go); transition: width .45s cubic-bezier(.2, .8, .2, 1); }
+  b { position: absolute; top: 0; bottom: 0; left: calc(50% - 1.5px); width: 3px; background: var(--nv-ink); }
+}
+[data-graph="raise"][data-over] .nv-gauge i { background: var(--nv-red); }
+.nv-years { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px;
+  i { height: 22px; border-radius: 3px; background: var(--nv-go); transition: background-color .25s; } i[data-gone] { background: #d0d9d2; }
+}
+#nvLease .nv-lease-jump { display: none; }
+@media (max-width: 720px) {
+  #nvLease[data-nv-away] .nv-lease-jump { flex: none; display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 0 16px env(safe-area-inset-bottom); border: 0; border-radius: 0; background: var(--nv-frame); color: #fff; text-align: left;
+    b { flex: 1; min-width: 0; overflow: hidden; color: var(--nv-sun); font-size: 16px; font-weight: 800; text-overflow: ellipsis; }
+    em { font-size: 14px; font-style: normal; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+  }
+}
+
+/* Purchase review */
+.nv-funds { position: relative; height: 16px; border-radius: 4px; background: #dfe7e1; overflow: hidden;
+  i { display: block; width: var(--w); height: 100%; background: var(--nv-go); transition: width .5s cubic-bezier(.2, .8, .2, 1); }
+  b { position: absolute; top: 0; bottom: 0; left: calc(var(--need) - 3px); width: 3px; background: var(--nv-ink); transition: left .5s cubic-bezier(.2, .8, .2, 1); }
+}
+[data-graph="funds"][data-short] .nv-funds i { background: #e0704f; }
+#nvPurchase {
+  .nv-graph { padding: 12px 14px; }
+  .nv-buy-row [aria-pressed="true"] { border-color: var(--nv-go); background: var(--nv-go); color: #fff; }
+  .nv-buy-yield strong[data-nv-ask] { cursor: pointer; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+  .nv-buy-yield strong[data-nv-ask]:focus-visible { outline: 3px solid var(--nv-sun); outline-offset: 2px; }
+  .nv-buy-input[data-wrong] { border-color: var(--nv-red); }
+  .nv-buy-input[data-wrong] + small[data-buy-note] { color: var(--nv-red); }
+  .nv-buy-input[data-nv-lit] { border-color: #b98a00; background: #ffe58f; }
+  [data-buy-act="save"][data-nv-done] { position: relative; padding-left: 34px; opacity: 1; }
+  [data-buy-act="save"][data-nv-done]::before { content: ""; position: absolute; top: calc(50% - 8px); left: 15px; width: 7px; height: 12px; border: solid var(--nv-sun); border-width: 0 3px 3px 0; rotate: 45deg; }
+}
+
+/* New building */
+.bc-result .nv-graph { padding: 0; background: none; }
+.nv-graph[data-graph="tower"] { margin: 6px 0 10px; > svg { max-width: 380px; margin: 0 auto; } svg text { fill: var(--nv-ink); font-size: 14px; font-weight: 700; stroke: var(--nv-paper); stroke-width: 5px; paint-order: stroke; } > p { text-align: center; } }
+.nv-graph[data-graph="parcel"] { margin: 0 0 14px; padding: 12px 14px; background: var(--nv-sunwash); }
+
+/* Detail of a sale */
+.nv-graph[data-graph="plot"]:not([data-bars]) { display: flex; align-items: center; gap: 16px; margin: 12px 0; > svg { flex: none; width: 116px; height: 116px; } p { margin: 0 0 4px; font-size: 14px; } p > b { color: var(--nv-ink); font-weight: 700; } i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 3px; background: var(--c); } strong { color: var(--nv-ink); font-size: 15px; font-weight: 800; line-height: 1.45; } }
+.nv-graph[data-graph="plot"][data-bars] { margin: 12px 0; }
+.nv-graph[data-graph="past"] { margin: 12px 0; padding: 14px 8px 8px; background: #fff; svg .nv-spot { font-size: 14px; stroke: #dfe7e1; stroke-width: 4px; } }
+
+/* Building register */
+.building-register-body > .nv-graph { margin: 0 0 12px; padding: 16px 18px; background: #fff; > * + h4 { margin-top: 18px; } }
+.nv-stack { > p { display: grid; grid-template-columns: 62px minmax(60px, 1fr) minmax(0, 1.1fr); align-items: center; gap: 10px; margin: 0; padding: 2px 0; color: var(--nv-ink); font-size: 14px; }
+  span { font-weight: 700; white-space: nowrap; } em { color: var(--nv-sub); font-size: 13px; font-style: normal; line-height: 1.35; }
+  u { display: flex; gap: 2px; width: var(--w); height: 24px; border-radius: 3px; overflow: hidden; text-decoration: none; transform-origin: bottom; } i { flex: 1 1 0; background: var(--c); }
+  hr { height: 0; margin: 5px 0; border: 0; border-top: 3px solid #a88d6a; }
+}
+.nv-limits { display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+  > p { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; margin: 0; color: var(--nv-ink); font-size: 14px; } b { font-weight: 800; }
+  u { position: relative; grid-column: 1 / -1; display: block; height: 14px; border-radius: 4px; background: #dfe7e1; overflow: hidden; text-decoration: none; } u::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--need) - 3px); width: 3px; background: var(--nv-ink); }
+  [data-open] u::after { content: none; }
+  i { display: block; width: var(--w); height: 100%; background: var(--nv-go); } [data-over] i { background: #e0704f; } small { grid-column: 1 / -1; color: var(--nv-sub); font-size: 13px; }
+}
+.nv-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 14px 0; padding: 0; list-style: none; color: var(--nv-sub); font: 600 14px/1.5 var(--js-app-font);
+  li { display: flex; align-items: center; gap: 7px; } li::before { content: ""; box-sizing: border-box; width: 20px; height: 20px; border: 2.5px solid var(--nv-edge); border-radius: 50%; }
+  li[data-on] { color: var(--nv-ink); font-weight: 800; } li[data-on]::before { border-color: var(--nv-go) var(--nv-line) var(--nv-line); }
+  li[data-done] { color: #0a4f3f; } li[data-done]::before { border: 0; background: var(--nv-go) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.500' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.500 4 4 8-9'/%3E%3C/svg%3E") center / 16px no-repeat; }
+}
+@media (max-width: 520px) { .nv-steps { flex-direction: column; align-items: flex-start; width: max-content; margin-inline: auto; } .nv-limits { grid-template-columns: 1fr; } }
+/* The rooms stand as the building does: a roof, windows, the ground. */
+.reg-rooms { border: 2px solid var(--nv-frame); border-top-width: 10px; border-bottom: 5px solid #a88d6a; border-radius: 6px 6px 0 0; background: #eef3ef;
+  button { border: 1.5px solid #8fa79b; border-radius: 4px; background: #fff; transition: background-color .15s; } button[aria-pressed="true"] { border-color: #143d34; background: var(--nv-sun); color: var(--nv-ink); box-shadow: 0 0 0 2px var(--nv-frame); }
+}
+
+/* Editing: what was changed */
+label[data-nv-was] { position: relative; }
+label[data-nv-was]::before { content: attr(data-nv-was); position: absolute; top: 0; right: 0; max-width: 60%; overflow: hidden; color: #7a5600; font: 700 13px/1.5 var(--js-app-font); text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+label[data-nv-was]:is(.property-edit-dialog-v630 *) :is(input, select, textarea), .sale-property-edit-v1 label[data-nv-was] .sale-edit-control-v186, .sale-property-edit-v1 label[data-nv-was] textarea { border-color: #c99a00; background: var(--nv-sunwash); }
+/* The old sign says the same without the value. */
+label[data-nv-was] .review-changed-badge-v261 { display: none; }
+[data-nv-word] { font-size: 0; &::after { content: attr(data-nv-word); font-size: 15px; white-space: nowrap; } }
+.property-edit-dialog-v630 .property-edit-actions-v630 button[data-nv-word], .sale-property-edit-v1 [data-sale-edit-save][data-nv-word] { font-size: 0; }
+.nv-gather { position: fixed; z-index: 2147483000; inset: 0; pointer-events: none;
+  > div { position: absolute; box-sizing: border-box; display: flex; align-items: center; padding: 0 18px; border: 2px solid var(--nv-edge); border-radius: 12px; background: #fff; color: var(--nv-ink); font: 700 16px var(--js-app-font); box-shadow: 0 8px 24px rgb(20 61 52 / .22); }
+  > [data-kept] { z-index: 1; border-color: var(--nv-go); background: #eef5f1; }
+}
+
+/* Operations center */
+.nv-share { order: 3; grid-column: 1 / -1; width: 100%; margin-top: 8px;
+  u { display: block; height: 10px; border-radius: 4px; background: #d9b13b; overflow: hidden; text-decoration: none; } i { display: block; width: var(--w); height: 100%; background: var(--nv-go); }
+  p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; margin: 6px 0 0; } b { display: flex; align-items: center; gap: 6px; color: var(--nv-sub); font: 600 13px/1.5 var(--js-app-font); } b::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--nv-go); } b + b::before { background: #d9b13b; }
+}
+.nv-bones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+  > div { display: grid; gap: 12px; padding: 20px; border-radius: 12px; background: #fff; } i { position: relative; display: block; width: 100%; height: 14px; border-radius: 4px; background: #e3eae4; overflow: hidden; } i:first-child { width: 45%; } i:nth-child(2) { width: 70%; height: 30px; }
+}
+@media (max-width: 520px) { .nv-bones { grid-template-columns: 1fr; } }
+/* A narrow window of a computer took the words of the tabs away. */
+.js-mobile-app-v1:not(.js-phone-app-v2) #operationsCenter .operations-center-tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); button { font-size: 14px; } }
+
+/* The street: the picture can be turned with a mouse, so the button no longer lies over its zoom. */
+@media (hover: hover) and (pointer: fine) {
+  :root:not(.js-phone-app-v2) .nv-street { .nv-street-view { pointer-events: auto; } .nv-street-open { inset: auto auto 0 0; width: auto; height: auto; } }
+}
+
+/* A phone */
+.js-phone-app-v2 .jsm-more-sheet-v1 { .jsm-sheet-handle-v1, > header { touch-action: none; } .jsm-sheet-handle-v1 { position: relative; &::before { content: ""; position: absolute; inset: -9px -160px -8px; } } }
+
+/* Numbers that count, over the real one */
+[data-count] { position: relative; -webkit-text-fill-color: transparent;
+  &::after { content: attr(data-count); position: absolute; top: 0; left: 0; white-space: nowrap; -webkit-text-fill-color: currentColor; }
+}
+.operations-stat-card strong[data-count]::after { right: 0; left: auto; }
+
+/* Nothing here yet: a small drawing first */
+:is(.unified-favorite-empty-v7, #aiVisitLauncherModal .aiv-empty, .listing-attachments-v181[data-nv-none] [data-files], .list-contact-empty-v654[data-word]) { background-image: none; }
+.unified-favorite-empty-v7::before, #aiVisitLauncherModal .aiv-empty::before, .listing-attachments-v181[data-nv-none] [data-files]::before { content: ""; display: block; width: 44px; height: 44px; margin: 0 auto 10px; background: var(--nv-go); -webkit-mask: var(--nv-draw) center / contain no-repeat; mask: var(--nv-draw) center / contain no-repeat; }
+.unified-favorite-empty-v7::before { --nv-draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.800' stroke-linejoin='round'%3E%3Cpath d='M12 20S4 15 4 9.200A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.200C20 15 12 20 12 20z'/%3E%3C/svg%3E"); }
+#aiVisitLauncherModal .aiv-empty::before { --nv-draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.800' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='18.500' r='2'/%3E%3Ccircle cx='18' cy='5.500' r='2'/%3E%3Cpath d='M8 18.500h3a3 3 0 0 0 3-3v-7a3 3 0 0 1 2-2.800'/%3E%3C/svg%3E"); }
+.listing-attachments-v181[data-nv-none] [data-files]::before { --nv-draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.800' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 3H7a1.500 1.500 0 0 0-1.500 1.500v15A1.500 1.500 0 0 0 7 21h10a1.500 1.500 0 0 0 1.500-1.500V8.500zM13 3v5.500h5.500M12 17.500v-5m-2.300 2.200L12 12.500l2.300 2.200'/%3E%3C/svg%3E"); }
+
+/* ---------- Motion, for those who did not ask for less of it ---------- */
+@keyframes nv-grow { from { transform: scaleX(0); } }
+@keyframes nv-stand { from { transform: scaleY(0); } }
+@keyframes nv-drop { from { transform: translateY(-46px); opacity: 0; } }
+@keyframes nv-draw { from { stroke-dasharray: 100; stroke-dashoffset: 100; } to { stroke-dasharray: 100; stroke-dashoffset: 0; } }
+@keyframes nv-shake { 20% { transform: translateX(-6px); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } }
+@keyframes nv-lit { 50% { box-shadow: 0 0 0 5px rgb(255 205 46 / .55); } }
+@keyframes nv-pop { 35% { scale: 1.32; } 70% { scale: .92; } }
+@keyframes nv-tick { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes nv-rise { from { translate: 0 14px; opacity: 0; } }
+@keyframes nv-spin { to { transform: rotate(360deg); } }
+@keyframes nv-wave { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes nv-gather { to { transform: translateY(var(--down)) scale(.94); opacity: 0; } }
+@keyframes nv-keep { 60% { transform: scale(1.03); opacity: 1; } to { opacity: 0; } }
+@keyframes nv-turn { from { transform: rotateX(80deg); opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .nv-ways i { transform-origin: left; animation: nv-grow .55s calc(var(--n, 0) * 70ms) cubic-bezier(.2, .8, .2, 1) backwards; }
+  :is(.nv-limits, .nv-share, .nv-funds) i { transform-origin: left; animation: nv-grow .55s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .nv-bars i { animation: nv-stand .4s calc(var(--n) * 35ms) cubic-bezier(.2, .8, .2, 1) backwards; }
+  .nv-stack u { transform-origin: left; animation: nv-grow .4s calc(var(--n) * 45ms) cubic-bezier(.2, .8, .2, 1) backwards; }
+  .nv-floor[data-new] { animation: nv-drop .38s calc(var(--n) * var(--late)) cubic-bezier(.2, .8, .2, 1) backwards; }
+  .nv-house { transform-box: fill-box; transform-origin: 100% 100%; animation: nv-pop-in .4s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .nv-line { animation: nv-draw .7s cubic-bezier(.3, .6, .3, 1) both; }
+  :is(.nv-estate-input, .nv-lease-input, .nv-buy-input)[data-wrong] { animation: nv-shake .32s; }
+  #nvPurchase .nv-buy-input[data-nv-lit] { animation: nv-lit .7s 3; }
+  .nv-heart[data-nv-pop] > svg { animation: nv-pop .4s cubic-bezier(.2, .8, .2, 1); }
+  #nvPurchase [data-buy-act="save"][data-nv-done]::before { animation: nv-tick .3s cubic-bezier(.2, .8, .2, 1); }
+  dialog.lease-popup-v283[open], :is(#unifiedMergeNoticeV8139, .jsm-save-status-v1, #asyncMutationStatusV1):not([hidden]) { animation: nv-rise .26s cubic-bezier(.2, .8, .2, 1); }
+  .nv-steps li[data-on]::before { animation: nv-spin .8s linear infinite; }
+  .nv-steps li[data-done]::before { animation: nv-pop .3s; }
+  .nv-bones i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .8), transparent); animation: nv-wave 1.2s linear infinite; }
+  .nv-gather > div { animation: nv-gather .42s cubic-bezier(.3, .6, .3, 1) forwards; }
+  .nv-gather > [data-kept] { animation: nv-keep .6s cubic-bezier(.3, .6, .3, 1) forwards; }
+  #unifiedDetailDrawerV8[data-nv-turn] .sale-unit-value-v9 { display: inline-block; animation: nv-turn .28s cubic-bezier(.2, .8, .2, 1); }
+  .unified-favorite-empty-v7::before, #aiVisitLauncherModal .aiv-empty::before, .listing-attachments-v181[data-nv-none] [data-files]::before { animation: nv-pop .5s .1s cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes nv-pop-in { from { transform: scale(0); } }

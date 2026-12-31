@@ -251,6 +251,7 @@
       word(ask, ask.textContent === '이력 조회' ? '매매가 기록 보기' : null); if (ask.dataset.word) ask.setAttribute('aria-label', ask.dataset.word); else ask.removeAttribute('aria-label');
       var text = said.textContent, count = /확인된 이력 ([\d,]+)건/.exec(text); word(said, /확인된 호가 이력이 없습니다/.test(text) ? '모아 둔 기록에는 매매가가 없습니다' : count ? '모아 둔 기록 ' + count[1] + '건' : /읽고 있습니다/.test(text) ? '찾고 있습니다' : null);
       list.querySelectorAll('small').forEach(function(one) { word(one, CHANGES[one.textContent] || null); });
+      if (global.JSGraphV1) global.JSGraphV1.past(box, list);
     };
     var watch = new MutationObserver(tell); watch.observe(ask, {childList: true}); watch.observe(said, {childList: true, characterData: true, subtree: true}); watch.observe(list, {childList: true}); tell();
   }
@@ -416,7 +417,7 @@
   // ---- The menu of a phone ----
   function moreMenu() {
     var grid = document.querySelector('.jsm-more-grid-v1'); if (!grid) return false;
-    var draw = {'site-notes': '<path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z"/><circle cx="12" cy="11" r="2.2"/>', reset: '<path d="M5 12a7 7 0 1 0 2.3-5.2"/><path d="M5 4v4h4"/>'};
+    var draw = {filter: '<path d="M4 6h16M7 12h10M10 18h4"/>', 'site-notes': '<path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z"/><circle cx="12" cy="11" r="2.2"/>', reset: '<path d="M5 12a7 7 0 1 0 2.3-5.2"/><path d="M5 4v4h4"/>'};
     Object.keys(draw).forEach(function(name) { var icon = grid.querySelector('[data-mobile-action="' + name + '"] svg'); if (icon) icon.innerHTML = draw[name]; });
     // The conditions that the buttons above the list do not have.
     var more = grid.querySelector('[data-mobile-action="filter"] small'); if (more) more.dataset.word = '권리금 · 업종 · 중개보수';
@@ -469,6 +470,7 @@
     fixed.closest('label').classList.add('nv-fixed');
     var where = function() { word(under, fixed.value ? (fixed.value + ' ' + (room ? room.value : '')).trim() : ''); if (!under.dataset.word) delete under.dataset.word; };
     new MutationObserver(where).observe(under, {childList: true}); where();
+    if (global.JSGraphV1) global.JSGraphV1.changes(modal, '.property-edit-grid-v630 label :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea)', '#propertyEditSaveBtnV630');
   }
 
   // ---- Several listings become one ----
@@ -488,6 +490,7 @@
       var picked = choices.querySelector('input:checked'); if (dialog.open && picked) picked.focus({preventScroll: true});
     }
     new MutationObserver(named).observe(submit, {childList: true}); new MutationObserver(draw).observe(choices, {childList: true}); named(); draw();
+    if (global.JSGraphV1) global.JSGraphV1.merge(dialog);
   }
 
   var watched = null;

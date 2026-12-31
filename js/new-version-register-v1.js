@@ -168,6 +168,7 @@
       (show === 'rooms' ? rooms(ctx) : show === 'unit' ? '<details class="reg-other"><summary>다른 호실 보기</summary>' + rooms(ctx) + '</details>' : '') +
       (page ? '<article class="reg-sheet" data-reg-page="' + show + '">' + page + '</article>' : '') +
       '<p class="reg-source"><b>미제공</b>은 국토교통부 공개 자료에 없는 칸입니다. “없음”이라는 뜻이 아니니, 위반건축물 표시·소유자·변동사항은 계약 전에 발급본으로 확인해 주세요.<br>' + esc(ctx.data.source || '국토교통부 건축물대장정보') + ' · 조회 ' + esc(ctx.data.queriedAt || '-') + '</p>';
+    if (global.JSGraphV1) global.JSGraphV1.register(body, ctx, show);
     ways(body, ctx, show);
     body.querySelectorAll('[data-reg-view]').forEach(function(button) { button.addEventListener('click', function() { view = button.dataset.regView; ctx.redraw(); body.scrollTop = 0; body.querySelector('[data-reg-view][aria-pressed="true"]').focus({preventScroll: true}); }); });
     body.querySelectorAll('[data-reg-unit]').forEach(function(button) { button.addEventListener('click', function() { view = 'unit'; ctx.choose(Number(button.dataset.regUnit)); body.scrollTop = 0; }); });

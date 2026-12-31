@@ -3,6 +3,8 @@
 // spec files by subject, so that no single CI shard has to run all of them.
 import {expect, test} from '@playwright/test';
 import {createPreviewServer} from '../preview/server.mjs';
+// Only the new page has drawings: their captions are left out, every number of the page itself is compared.
+const undrawn = t => t.page.locator('.nv-graph, .nv-share').evaluateAll(nodes => nodes.forEach(node => node.replaceChildren()));
 
 const isPhone = info => info.project.name === 'mobile';
 const plain = text => text.replace(/\d{4}[-.]\s?\d{1,2}[-.]\s?\d{1,2}[ T]*|(?:오전|오후)?\s*\d{1,2}:\d{2}(?::\d{2}(?:\.\d+Z)?)?/g, '').replace(/127\.0\.0\.1:\d+/g, 'host').replace(/(?:평균|최근|최대|최소)\s*[\d,.]+\s*ms|\d+회/g, '').replace(/\s+/g, ' ')
@@ -86,7 +88,7 @@ const steps = {
     // Phones have no button for this window in either version.
     if (await t.page.locator('html.js-phone-app-v2').count()) return t.page.locator('.search-tell-v8').isVisible();
     await t.press('.search-tell-v8, [onclick*="openTell"]'); await t.page.locator('#tellModalV8 form input').fill('괴정동'); await t.page.locator('#tellModalV8 form input').press('Enter'); return t.text('#tellModalV8 .tell-results-v8 > a'); },
-  'new building size': async t => { await t.call('openBuildCapacity', '서구 괴정동 46-1'); await expect(t.page.locator('.bc-status')).toContainText('불러왔습니다'); await t.page.locator('.bc-dialog [name=use]').selectOption('근린생활시설(상가)'); await t.page.locator('.bc-dialog [name=park]').selectOption('지하·기계식 주차'); await t.page.locator('.bc-compare').evaluateAll(nodes => nodes.forEach(node => node.remove())); return t.text('.bc-dialog'); },
+  'new building size': async t => { await t.call('openBuildCapacity', '서구 괴정동 46-1'); await expect(t.page.locator('.bc-status')).toContainText('불러왔습니다'); await t.page.locator('.bc-dialog [name=use]').selectOption('근린생활시설(상가)'); await t.page.locator('.bc-dialog [name=park]').selectOption('지하·기계식 주차'); await t.page.locator('.bc-compare').evaluateAll(nodes => nodes.forEach(node => node.remove())); await undrawn(t); return t.text('.bc-dialog'); },
   'road view frame': async (t, first) => { await t.detail(first, 'roadview'); return t.text('#roadviewModal .roadview-modal-header'); },
   'purchase review': async t => {
     await t.market('building_sale'); const [id] = await t.ids(); await t.detail(id); await t.press('#unifiedDetailDrawerV8 button', '매입검토 계산'); await t.text('#saleWorkbenchDialogV1');
@@ -108,7 +110,7 @@ const steps = {
   'asking price history': async t => { await t.market('building_sale'); const [id] = await t.ids(); await t.detail(id); await t.page.locator('#unifiedDetailDrawerV8 .sale-asking-history-v9').evaluate(node => { for (let one = node; one; one = one.parentElement) if (one.tagName === 'DETAILS') one.open = true; }); await t.press('#unifiedDetailDrawerV8 .sale-asking-history-v9 button'); await t.page.waitForTimeout(900); return t.text('#unifiedDetailDrawerV8 .sale-asking-history-v9'); },
   'lookup of a lot': async t => { await t.page.evaluate(() => JSSaleWorkbenchV1.openTopLookup()); return t.text('dialog[open]'); },
   'visit launcher': async t => { await t.call('startAiVisitPreview'); return t.text('#aiVisitLauncherModal, .aiv-modal'); },
-  'operations: dashboard and candidates': async t => { await t.call('openOperationsCenter', 'dashboard'); await t.page.waitForTimeout(900); await t.call('openTransactionCandidates'); await t.page.waitForTimeout(900); return t.text('.operations-center-dialog .operations-stat-grid'); },
+  'operations: dashboard and candidates': async t => { await t.call('openOperationsCenter', 'dashboard'); await t.page.waitForTimeout(900); await t.call('openTransactionCandidates'); await t.page.waitForTimeout(900); await undrawn(t); return t.text('.operations-center-dialog .operations-stat-grid'); },
   'operations: collection': async t => { await t.call('openOperationsCenter', 'collections'); await t.page.waitForTimeout(1200); return t.text('#operationsCollectionsPanel'); },
   'operations: review': async t => { await t.call('openOperationsCenter', 'reviews'); await t.page.waitForTimeout(1200); return t.text('#operationsReviewsPanel'); },
   'operations: decide on one advertisement': async t => {

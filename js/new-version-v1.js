@@ -622,7 +622,7 @@
     var tools = part('section', 'nv-land-tools', '<button type="button" data-nv-parcel="valuemap">밸류맵 ↗</button><button type="button" data-nv-parcel="eum">토지이음 ↗</button><button type="button" data-nv-capacity>신축 규모 계산</button><p role="status" aria-live="polite"></p>');
     tools.setAttribute('aria-label', '토지 검토 도구');
     tools.querySelectorAll('[data-nv-parcel]').forEach(function(button) { button.addEventListener('click', function() { openParcel(button, address, tools); }); });
-    tools.querySelector('[data-nv-capacity]').addEventListener('click', function() { if (!global.JSCapacityBesideV1 || !global.JSCapacityBesideV1.reveal()) global.openBuildCapacity(address); });
+    tools.querySelector('[data-nv-capacity]').addEventListener('click', function() { if (global.JSGraphV1) global.JSGraphV1.ad(item); if (!global.JSCapacityBesideV1 || !global.JSCapacityBesideV1.reveal()) global.openBuildCapacity(address); });
     var review = body.querySelector('.sale-tools-v1 [data-sale-action="worksheet"]');
     if (description) { summary.prepend(description); description.after(tools); } else summary.prepend(tools);
     landPrice(drawer, tools, item);
@@ -742,7 +742,7 @@
     [['JSListingTradeV1', 'saleOverviewHtml', 0], ['JSListingTradeV1', 'saleDetailsHtml', 0], ['JSSaleWorkbenchV1', 'detailTools', 0], ['JSWideDetailV26', 'mount', 1]].forEach(function(one) {
       var owner = global[one[0]], original = owner && owner[one[1]];
       if (!original || original.nvManaged) return;
-      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail, detailMemo, lotContacts, addressOnce, photoAndFacts, shortWords, originalsShort, function(body, item) { if (global.JSTidyV1) { global.JSTidyV1.prices(body); global.JSTidyV1.brief(body, item); } }].forEach(function(step) { step(args[0], args[1]); }); if (one[1] === 'mount' && phone() && global.JSPurchaseReviewV1) global.JSPurchaseReviewV1.watch(byId('unifiedDetailDrawerV8')); return result; };
+      owner[one[1]] = function() { var args = Array.prototype.slice.call(arguments); args[one[2]] = managed(args[one[2]]); var result = original.apply(this, args); if (one[1] === 'mount') [toolsBelowDescription, briefFacts, attachmentsToActions, landDetail, detailMemo, lotContacts, addressOnce, photoAndFacts, shortWords, originalsShort, function(body, item) { if (global.JSTidyV1) { global.JSTidyV1.prices(body); global.JSTidyV1.brief(body, item); } if (global.JSGraphV1) global.JSGraphV1.detail(body, item); }].forEach(function(step) { step(args[0], args[1]); }); if (one[1] === 'mount' && phone() && global.JSPurchaseReviewV1) global.JSPurchaseReviewV1.watch(byId('unifiedDetailDrawerV8')); return result; };
       owner[one[1]].nvManaged = true;
     });
   }

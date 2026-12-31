@@ -137,6 +137,7 @@
     say('verdict', !ready ? '위에 지금 보증금부터 넣어 주세요.' : !shop ? '전입신고와 확정일자를 갖추면 보호받습니다' : free ? '법 기준을 넘어 일부만 보호받습니다' : '법 기준 안에 있습니다');
     say('safeTold', (shop ? (safe ? '보증금에 월세 100배를 더하면 ' + won(safe.sum) + '입니다(환산보증금). ' : '') + '이 금액이 ' + won(rule.limit) + ' 이하면 기준 안입니다. 세입자가 사업자등록과 확정일자를 갖춰야 합니다. ' : '') + '먼저 받는 돈은 ' + (shop ? '환산보증금이 ' : '보증금이 ') + won(rule.small) + ' 이하일 때 해당합니다. 근저당이 예전에 잡힌 건물은 그때 기준이 적용됩니다.');
     dialog.querySelectorAll('[data-lease-set]').forEach(function(button) { var name = button.dataset.leaseSet; button.setAttribute('aria-pressed', String(name === 'percent' ? !up.wrong && String(by) === button.dataset.value : state[name] === button.dataset.value)); });
+    if (global.JSGraphV1) global.JSGraphV1.lease(dialog, {view: state.view, kind: state.kind, ready: ready, deposit: deposit, rent: rent, rate: rate, nextDeposit: result == null ? null : lead === 'nextDeposit' ? next.value : result, nextRent: result == null ? null : lead === 'nextDeposit' ? result : next.value, by: by, wrongShare: up.wrong, free: !!free});
   }
   // The lease listing whose detail was opened last fills in the first two amounts.
   function chosen() {

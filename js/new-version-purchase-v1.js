@@ -371,6 +371,7 @@
     out('[data-buy-act=apply]').disabled = !changes().length;
     out('[data-buy-act=save]').disabled = state.version == null || !state.changed || !!state.saving;
     out('[data-buy-status]').textContent = state.failed || (state.saving ? '저장하는 중' : state.version == null ? '저장한 검토를 불러오는 중' : state.changed ? '아직 저장하지 않았습니다' : state.savedAt ? '내 계정에 저장됨 · ' + state.savedAt : '반영을 눌러야 매물 정보가 바뀝니다');
+    if (global.JSGraphV1) global.JSGraphV1.buy(panel, {now: now, result: result, wanted: wanted, state: state});
   }
   // What the calculator holds that differs from the listing.
   function changes() {

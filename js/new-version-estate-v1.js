@@ -284,6 +284,7 @@
     dialog.querySelectorAll('[data-estate-view]').forEach(function(part) { part.hidden = part.dataset.estateView !== state.view; });
     var now = ready ? estate(who, all) : null, entry = acquireByDeath(all.official), need = now ? now.tax + entry : 0;
     drawNow(now, who, all, entry, need, wrong); drawGift(now, who, all, need, typed); drawSell(now, who, all, need, typed);
+    if (global.JSGraphV1) global.JSGraphV1.estate(dialog, {now: now, who: who, all: all, need: need, typed: typed, one: buildings[state.sell] || buildings[0]});
     say('told', '2026년 12월 법령으로 어림한 값이며 저장하지 않습니다. ' + (all.guessed && ready ? '시세가 빈 곳은 공시가격으로 계산해 실제보다 적을 수 있습니다. ' : '') + (!state.children ? state.spouse ? '배우자 혼자 상속받는 것으로 계산했습니다. 부모님이 살아 계시면 달라집니다. ' : '부모님이나 형제가 상속받는 것으로 계산했습니다. ' : '') + '신고 금액은 세무사에게 확인해 주세요.');
   }
   function drawNow(now, who, all, entry, need, wrong) {

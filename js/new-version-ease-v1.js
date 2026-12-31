@@ -135,7 +135,7 @@
     records.forEach(function(record) { record.addedNodes.forEach(function(node) {
       if (node.id !== 'saleWorkbenchDialogV1') return;
       parcel(node); spacedWindow(node);
-      if (node.classList.contains('sale-property-edit-v1')) { new MutationObserver(function() { saleEdit(node); }).observe(node.querySelector('.sale-workbench-body'), {childList: true}); saleEdit(node); }
+      if (node.classList.contains('sale-property-edit-v1')) { new MutationObserver(function() { saleEdit(node); }).observe(node.querySelector('.sale-workbench-body'), {childList: true}); saleEdit(node); if (global.JSGraphV1) global.JSGraphV1.changes(node, '[data-sale-edit]:not([type="checkbox"], [type="radio"])', '[data-sale-edit-save]'); }
     }); });
   }).observe(document.body, {childList: true});
   [emptyList, several, viewMenu].forEach(function(one) { (function start(tried) { if (!one() && tried < 150) global.setTimeout(function() { start(tried + 1); }, 100); })(0); });
