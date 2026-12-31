@@ -29,8 +29,18 @@ for (const [provider, host] of Object.entries(hosts)) {
     await expect(fold).toBeVisible();
     const box = await panel.boundingBox();
     const viewport = page.viewportSize();
-    expect(box.x).toBeLessThan(viewport.width / 5);
-    expect(box.y + box.height).toBeGreaterThan(viewport.height - 44);
+    // Large enough to read, whole on the screen, and in the middle of it.
+    expect(await panel.evaluate(node => Math.min(...[...node.querySelectorAll("*")].filter(one => one.getClientRects().length && [...one.childNodes].some(text => text.nodeType === 3 && text.data.trim())).map(one => parseFloat(getComputedStyle(one).fontSize))))).toBeGreaterThanOrEqual(16);
+    expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    expect(box.y).toBeGreaterThanOrEqual(0); expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    if (viewport.width > 560) {
+      expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(3); expect(box.y).toBeGreaterThan(viewport.height / 5);
+      // Dragged by its head it stays there, keeps the place, and the drag does not fold it.
+      const body = panel.locator("[data-role=dock-body]");
+      await page.mouse.move(box.x + 150, box.y + 25); await page.mouse.down(); await page.mouse.move(box.x + 110, box.y + 5, {steps: 5}); await page.mouse.move(400, 120, {steps: 5}); await page.mouse.up();
+      const placed = await panel.boundingBox(); expect([Math.round(placed.x), Math.round(placed.y)]).toEqual([250, 95]); await expect(body).toBeVisible();
+      expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), `js-${provider}-collector-panel-place`)).toEqual({left: 250, top: 95});
+    }
     for (const role of ["status", "detail", "percent", "progress-bar"]) {
       await expect(panel.locator(`[data-role=${role}]`)).toHaveCount(1);
     }

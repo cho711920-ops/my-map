@@ -24,7 +24,7 @@ assert.match(collector, /metric\("updated","조건 변경"\)/);
 assert.match(collector, /metric\("detailedDuplicates","상세 중복"\)/);
 assert.match(collector, /metric\("skippedUnchanged","기존 동일 생략"\)/);
 assert.match(collector, /version === VERSION/);
-assert.match(collector, /width:min\(326px/);
+assert.match(collector, /width:min\(430px/);
 assert.match(collector, /stalePanel\.remove/);
 assert.match(collector, /__jsDaangnCollectorVersion !== VERSION/);
 assert.match(collector, /cluster_id/);

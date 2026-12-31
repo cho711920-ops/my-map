@@ -270,8 +270,8 @@ vm.runInContext(source, context, {filename: collectorPath});
   assert.strictEqual(legacyNormalized.deposit, "3000");
   assert.strictEqual(legacyNormalized.monthly, "250");
 
-  assert(source.includes("position:fixed;left:var(--dock-left);bottom:16px"));
-  assert(source.includes("width:min(326px"));
+  assert(source.includes("position:fixed;left:max(12px,calc(50vw - 215px));top:max(12px,calc(50vh - 160px))"));
+  assert(source.includes("width:min(430px"));
   assert(source.includes("선택 클러스터 합계"));
   assert(source.includes("showNaverSaveWait"));
   assert(source.includes("매물 저장을 마친 뒤 수집 결과"));

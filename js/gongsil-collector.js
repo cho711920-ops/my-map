@@ -226,49 +226,49 @@
     var style = document.createElement("style");
     style.id = STYLE_ID;
     style.textContent = `
-#js-gongsil-collector-panel{--dock-accent:#1d5296;--dock-tint:#eaf2ff;--dock-left:14px;position:fixed;left:var(--dock-left);bottom:16px;z-index:2147483647;width:min(326px,calc(100vw - var(--dock-left) - 12px));max-height:calc(100vh - 28px);overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #cfdbeb;border-radius:12px;box-shadow:0 7px 24px #203c5a30;color:#18283a;color-scheme:light;font:13px/1.5 -apple-system,BlinkMacSystemFont,'Malgun Gothic','Segoe UI',sans-serif;text-align:left}
+#js-gongsil-collector-panel{--dock-accent:#1d5296;--dock-tint:#eaf2ff;position:fixed;left:max(12px,calc(50vw - 215px));top:max(12px,calc(50vh - 160px));z-index:2147483647;width:min(430px,calc(100vw - 24px));max-height:calc(50vh + 140px);overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #cfdbeb;border-radius:12px;box-shadow:0 7px 24px #203c5a30;color:#18283a;color-scheme:light;font:17px/1.5 -apple-system,BlinkMacSystemFont,'Malgun Gothic','Segoe UI',sans-serif;text-align:left}
 #js-gongsil-collector-panel *{box-sizing:border-box}
 #js-gongsil-collector-panel [hidden]{display:none!important}
-#js-gongsil-collector-panel .jsg-head{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:11px 12px}
-#js-gongsil-collector-panel[data-collapsed]{width:fit-content;max-width:min(326px,calc(100vw - var(--dock-left) - 12px))}
+#js-gongsil-collector-panel .jsg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px;cursor:move;touch-action:none;user-select:none}
+#js-gongsil-collector-panel[data-collapsed]{width:fit-content;max-width:min(430px,calc(100vw - 24px))}
 #js-gongsil-collector-panel[data-collapsed] .jsg-head{gap:9px;padding:8px 10px;cursor:pointer}
 #js-gongsil-collector-panel[data-collapsed] .jsg-head:hover{background:#f7fbff}
 #js-gongsil-collector-panel .jsg-brand{display:flex;align-items:center;min-width:0;gap:8px}
-#js-gongsil-collector-panel .jsg-logo{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:8px;background:#095bbb;color:#fff;font-size:13px;font-weight:700}
-#js-gongsil-collector-panel .jsg-title{font-size:14px;line-height:1.35;font-weight:700}
+#js-gongsil-collector-panel .jsg-logo{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:8px;background:#095bbb;color:#fff;font-size:17px;font-weight:700}
+#js-gongsil-collector-panel .jsg-title{font-size:19px;line-height:1.35;font-weight:700}
 #js-gongsil-collector-panel .jsg-head-actions{display:flex;gap:4px;align-items:center;flex:none}
 #js-gongsil-collector-panel button,#js-gongsil-collector-panel summary{cursor:pointer}
 #js-gongsil-collector-panel button:focus-visible,#js-gongsil-collector-panel summary:focus-visible,#js-gongsil-collector-panel select:focus-visible{outline:2px solid #156ed2;outline-offset:2px}
 #js-gongsil-collector-panel button:active{transform:translateY(1px)}
-#js-gongsil-collector-panel .jsg-close,#js-gongsil-collector-panel .jsg-toggle{min-height:32px;padding:4px 7px;border:1px solid #dbe4ee;border-radius:7px;background:#fff;color:#27374b;font:inherit;font-size:12px;font-weight:600;line-height:1.25;white-space:nowrap}
+#js-gongsil-collector-panel .jsg-close,#js-gongsil-collector-panel .jsg-toggle{min-height:42px;padding:6px 12px;border:1px solid #dbe4ee;border-radius:7px;background:#fff;color:#27374b;font:inherit;font-size:16px;font-weight:600;line-height:1.25;white-space:nowrap}
 #js-gongsil-collector-panel .jsg-close:hover,#js-gongsil-collector-panel .jsg-toggle:hover{background:#edf4fc}
-#js-gongsil-collector-panel .jsg-toggle{font-size:12px}
-#js-gongsil-collector-panel .jsg-compact{display:none;color:var(--dock-accent);font-size:12px;font-weight:600;overflow-wrap:anywhere}
+#js-gongsil-collector-panel .jsg-toggle{font-size:16px}
+#js-gongsil-collector-panel .jsg-compact{display:none;color:var(--dock-accent);font-size:16px;font-weight:600;overflow-wrap:anywhere}
 #js-gongsil-collector-panel .jsg-compact:not([hidden]){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#js-gongsil-collector-panel .jsg-body{padding:0 12px 12px}
-#js-gongsil-collector-panel .jsg-status-card{padding:8px 10px;border-radius:8px;background:var(--dock-tint)}
+#js-gongsil-collector-panel .jsg-body{padding:0 16px 16px}
+#js-gongsil-collector-panel .jsg-status-card{padding:12px 14px;border-radius:8px;background:var(--dock-tint)}
 #js-gongsil-collector-panel .jsg-status-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:var(--dock-accent)}
-#js-gongsil-collector-panel [data-role=dock-title]{font-size:13px;font-weight:700;overflow-wrap:anywhere}
-#js-gongsil-collector-panel [data-role=dock-count]{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-#js-gongsil-collector-panel .jsg-detail{margin-top:3px;color:#526174;font-size:12px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
-#js-gongsil-collector-panel .jsg-progress{height:5px;margin-top:7px;border-radius:5px;background:#fff;overflow:hidden}
+#js-gongsil-collector-panel [data-role=dock-title]{font-size:17px;font-weight:700;overflow-wrap:anywhere}
+#js-gongsil-collector-panel [data-role=dock-count]{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+#js-gongsil-collector-panel .jsg-detail{margin-top:3px;color:#526174;font-size:16px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+#js-gongsil-collector-panel .jsg-progress{height:8px;margin-top:7px;border-radius:5px;background:#fff;overflow:hidden}
 #js-gongsil-collector-panel .jsg-progress>i{display:block;width:0;height:100%;border-radius:5px;background:var(--dock-accent)}
 #js-gongsil-collector-panel .jsg-grid:not([hidden]){display:grid;gap:4px;margin:9px 1px}
-#js-gongsil-collector-panel .jsg-metric{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px}
-#js-gongsil-collector-panel .jsg-metric b{font-size:13px;font-variant-numeric:tabular-nums}
+#js-gongsil-collector-panel .jsg-metric{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:16px}
+#js-gongsil-collector-panel .jsg-metric b{font-size:17px;font-variant-numeric:tabular-nums}
 #js-gongsil-collector-panel .jsg-actions{display:grid;gap:6px;margin-top:8px}
 #js-gongsil-collector-panel .jsg-actions:has(>button:disabled:only-child){margin-top:0}
-#js-gongsil-collector-panel .jsg-actions button,#js-gongsil-collector-panel [data-role=auto-settings] button,#js-gongsil-collector-panel [data-role=auto-settings] select{min-height:36px;width:100%;padding:5px 8px;border:1px solid #cbd9e9;border-radius:8px;background:#fff;color:#18283a;font:inherit;font-weight:650}
+#js-gongsil-collector-panel .jsg-actions button,#js-gongsil-collector-panel [data-role=auto-settings] button,#js-gongsil-collector-panel [data-role=auto-settings] select{min-height:48px;width:100%;padding:5px 8px;border:1px solid #cbd9e9;border-radius:8px;background:#fff;color:#18283a;font:inherit;font-weight:650}
 #js-gongsil-collector-panel .jsg-actions button:disabled{display:none}
 #js-gongsil-collector-panel .jsg-actions :is([data-action=save],[data-action=start]):not(:disabled){border-color:#095bbb;background:#095bbb;color:#fff}
 #js-gongsil-collector-panel .jsg-actions [data-action=stop]:not(:disabled){border-color:#ead3d5;color:#9f3439}
-#js-gongsil-collector-panel .jsg-warning{margin-top:8px;padding:10px 12px;border:2px solid #c62828;border-radius:8px;background:#fff4f4;color:#8f1d1d;font-size:14px;font-weight:650;line-height:1.5;white-space:pre-line}
+#js-gongsil-collector-panel .jsg-warning{margin-top:8px;padding:10px 12px;border:2px solid #c62828;border-radius:8px;background:#fff4f4;color:#8f1d1d;font-size:19px;font-weight:650;line-height:1.5;white-space:pre-line}
 #js-gongsil-collector-panel .jsg-warning[hidden]{display:none}
-#js-gongsil-collector-panel details{border-top:1px solid #dbe4ee;margin-top:8px;padding-top:5px;font-size:12px}
+#js-gongsil-collector-panel details{border-top:1px solid #dbe4ee;margin-top:8px;padding-top:5px;font-size:16px}
 #js-gongsil-collector-panel details summary{color:#095bbb;font-weight:650}
 #js-gongsil-collector-panel [data-role=auto-settings] :is(button,select){margin-top:7px}
 #js-gongsil-collector-panel [data-role=diagnostics] :is(pre,[data-role=diagnostic-items]){max-height:140px;overflow:auto;color:#526174}
-@media(max-width:560px){#js-gongsil-collector-panel{--dock-left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-height:calc(100vh - 24px)}}
+@media(max-width:560px){#js-gongsil-collector-panel{left:10px;right:auto;top:auto;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:calc(100vw - 20px);max-height:calc(100vh - 24px)}}
 @media(pointer:coarse){#js-gongsil-collector-panel .jsg-toggle,#js-gongsil-collector-panel .jsg-close,#js-gongsil-collector-panel .jsg-actions button{min-height:44px}}
 `;
     document.head.appendChild(style);
@@ -410,7 +410,43 @@
     }
 
     toggle.addEventListener("click", function () { setExpanded(body.hidden); });
+    // The window goes where its head is dragged to, and is found there again next time.
+    var headBar = element.querySelector(".jsg-head"), placeKey = PANEL_ID + "-place", held = null, moved = false;
+    function putAt(left, top) {
+      var box = element.getBoundingClientRect();
+      element.style.left = Math.round(Math.max(8, Math.min(left, window.innerWidth - box.width - 8))) + "px";
+      element.style.top = Math.round(Math.max(8, Math.min(top, window.innerHeight - Math.min(box.height, window.innerHeight - 16) - 8))) + "px";
+      element.style.right = element.style.bottom = "auto";
+      element.style.maxHeight = "calc(100vh - 16px)";
+    }
+    function putBack() {
+      if (window.innerWidth <= 560) { ["left", "top", "right", "bottom", "maxHeight"].forEach(function (side) { element.style[side] = ""; }); return; }
+      var place = null;
+      try { place = JSON.parse(localStorage.getItem(placeKey) || "null"); } catch (_) {}
+      if (place && Number.isFinite(place.left) && Number.isFinite(place.top)) putAt(place.left, place.top);
+    }
+    headBar.title = "끌어서 옮길 수 있습니다";
+    headBar.addEventListener("pointerdown", function (event) {
+      moved = false;
+      if (event.button || event.target.closest("button") || window.innerWidth <= 560) return;
+      var box = element.getBoundingClientRect();
+      held = {x: event.clientX - box.left, y: event.clientY - box.top, startX: event.clientX, startY: event.clientY};
+      headBar.setPointerCapture(event.pointerId);
+    });
+    headBar.addEventListener("pointermove", function (event) {
+      if (!held || !moved && Math.hypot(event.clientX - held.startX, event.clientY - held.startY) < 5) return;
+      moved = true;
+      putAt(event.clientX - held.x, event.clientY - held.y);
+    });
+    ["pointerup", "pointercancel"].forEach(function (kind) { headBar.addEventListener(kind, function () {
+      if (held && moved) try { localStorage.setItem(placeKey, JSON.stringify({left: parseFloat(element.style.left), top: parseFloat(element.style.top)})); } catch (_) {}
+      held = null;
+    }); });
+    if (window.ResizeObserver) new ResizeObserver(function () { if (!held) putBack(); }).observe(element);
+    window.addEventListener("resize", function () { if (element.isConnected) putBack(); });
+    putBack();
     element.querySelector(".jsg-head").addEventListener("click", function (event) {
+      if (moved) { moved = false; return; }
       if (body.hidden && event.target !== toggle) setExpanded(true);
     });
     element.addEventListener("keydown", function (event) {

@@ -98,9 +98,9 @@ assert.ok(api, "collector API should be exposed");
 assert.strictEqual(api.version, "2.3.11");
 assert(collectorSource.includes("classifySourceManifest"));
 assert(
-  collectorSource.includes("position:fixed;left:var(--dock-left);bottom:16px")
+  collectorSource.includes("position:fixed;left:max(12px,calc(50vw - 215px));top:max(12px,calc(50vh - 160px))")
 );
-assert(collectorSource.includes("width:min(326px"));
+assert(collectorSource.includes("width:min(430px"));
 assert(collectorSource.includes('data-metric="review"'));
 assert(collectorSource.includes("필수정보 제외"));
 assert(collectorSource.includes('data-action="stop"'));
